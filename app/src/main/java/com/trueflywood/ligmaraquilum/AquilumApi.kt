@@ -1,15 +1,16 @@
 package com.trueflywood.ligmaraquilum
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 
 /**
- * Клиент Android External API Aquilum.
- * Discovery — по action, вызовы — через ContentProvider.call.
+ * Клиент Android External API Aquilum (контракт после правок upstream PR).
+ * Discovery — resolveContentProvider(authority), вызовы — ContentProvider.call,
+ * ответ — одно поле Bundle "json".
  *
  * База знаний Ligmar Online живёт в Aquilum; это приложение читает её
  * через IPC и позже подключит нейросеть для советов в игре.
@@ -29,24 +30,37 @@ class AquilumApi(private val context: Context) {
         val error: String? = null,
     )
 
+    fun hasAccessPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, PERMISSION) == PackageManager.PERMISSION_GRANTED
+
     fun discover(): Discovery {
-        val intent = Intent(ACTION)
-        val services = context.packageManager.queryIntentServices(intent, PackageManager.GET_META_DATA)
-        if (services.isEmpty()) {
-            return Discovery(found = false, detail = "Aquilum не найден (нет службы EXTERNAL_API)")
+        val provider = context.packageManager.resolveContentProvider(
+            AUTHORITY,
+            PackageManager.GET_META_DATA,
+        )
+        if (provider == null) {
+            return Discovery(
+                found = false,
+                detail = "Aquilum не найден (нет ContentProvider $AUTHORITY)",
+            )
         }
-        val info = services.first().serviceInfo
-        val version = info.metaData?.getInt(META_API_VERSION)
-            ?: info.applicationInfo.metaData?.getInt(META_API_VERSION)
+        val version = provider.metaData?.getInt(META_API_VERSION) ?: 0
         return Discovery(
             found = true,
-            packageName = info.packageName,
-            apiVersion = if (version == 0) null else version,
-            detail = "Найден ${info.packageName}, api_version=${version ?: "?"}",
+            packageName = provider.packageName,
+            apiVersion = version.takeIf { it != 0 },
+            detail = "Найден ${provider.packageName}, api_version=${if (version == 0) "?" else version}",
         )
     }
 
     fun call(method: String, arguments: JSONObject = JSONObject()): Response {
+        if (!hasAccessPermission()) {
+            return Response(
+                ok = false,
+                json = "",
+                error = "Нет разрешения ACCESS_API — выдайте его в диалоге Android",
+            )
+        }
         val extras = Bundle().apply {
             putString("arguments", arguments.toString())
         }
@@ -54,17 +68,15 @@ class AquilumApi(private val context: Context) {
             val reply = context.contentResolver.call(URI, method, null, extras)
                 ?: return Response(ok = false, json = "", error = "ContentProvider вернул null")
             val json = reply.getString("json").orEmpty()
-            Response(
-                ok = reply.getBoolean("ok", false),
-                json = json.ifEmpty { prettyFallback(reply) },
-                result = reply.getString("result"),
-                error = reply.getString("error"),
-            )
+            if (json.isBlank()) {
+                return Response(ok = false, json = "", error = "В ответе нет поля json")
+            }
+            parseJsonResponse(json)
         } catch (error: SecurityException) {
             Response(
                 ok = false,
                 json = "",
-                error = "Нет доступа: проверьте permission ACCESS_API (${error.message})",
+                error = "Нет доступа: ACCESS_API или тумблер «Доступ для приложений» в Aquilum (${error.message})",
             )
         } catch (error: Exception) {
             Response(ok = false, json = "", error = error.message ?: error.toString())
@@ -78,18 +90,24 @@ class AquilumApi(private val context: Context) {
     fun searchNotes(query: String): Response =
         call("search_notes", JSONObject().put("query", query))
 
-    private fun prettyFallback(reply: Bundle): String {
-        val map = mutableMapOf<String, Any?>()
-        for (key in reply.keySet()) {
-            map[key] = reply.get(key)
+    private fun parseJsonResponse(json: String): Response {
+        return try {
+            val obj = JSONObject(json)
+            Response(
+                ok = obj.optBoolean("ok", false),
+                json = json,
+                result = obj.opt("result")?.toString(),
+                error = obj.optString("error").takeIf { it.isNotBlank() },
+            )
+        } catch (_: Exception) {
+            Response(ok = false, json = json, error = "Не удалось разобрать json ответа")
         }
-        return map.toString()
     }
 
     companion object {
-        const val ACTION = "com.dmitriy.aquilum.action.EXTERNAL_API"
+        const val PERMISSION = "com.dmitriy.aquilum.permission.ACCESS_API"
         const val AUTHORITY = "com.dmitriy.aquilum.api"
         const val META_API_VERSION = "com.dmitriy.aquilum.api_version"
-        val URI: Uri = Uri.parse("content://$AUTHORITY/v1")
+        val URI: Uri = Uri.parse("content://$AUTHORITY")
     }
 }

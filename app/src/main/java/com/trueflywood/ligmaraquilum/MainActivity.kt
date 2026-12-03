@@ -6,6 +6,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -26,6 +27,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var output: TextView
     private lateinit var query: EditText
 
+    private val requestAccess = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            output.text = "Разрешение ACCESS_API выдано.\n" +
+                "В Aquilum включите «Доступ для приложений» (раздел MCP / Другие приложения).\n" +
+                "После этого можно искать по базе Ligmar."
+            refreshStatus()
+        } else {
+            output.text = "Разрешение ACCESS_API отклонено.\nБез него советы из базы Aquilum недоступны."
+            refreshStatus()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -37,34 +52,59 @@ class MainActivity : AppCompatActivity() {
         output = findViewById(R.id.output)
         query = findViewById(R.id.query)
 
-        findViewById<Button>(R.id.check).setOnClickListener { checkAquilum() }
-        findViewById<Button>(R.id.listTools).setOnClickListener { runCall("list_tools") { api.listTools() } }
-        findViewById<Button>(R.id.syncStatus).setOnClickListener { runCall("sync_status") { api.syncStatus() } }
+        findViewById<Button>(R.id.check).setOnClickListener { ensureReadyThen { refreshStatus(explain = true) } }
+        findViewById<Button>(R.id.listTools).setOnClickListener {
+            ensureReadyThen { runCall("list_tools") { api.listTools() } }
+        }
+        findViewById<Button>(R.id.syncStatus).setOnClickListener {
+            ensureReadyThen { runCall("sync_status") { api.syncStatus() } }
+        }
         findViewById<Button>(R.id.search).setOnClickListener {
             val text = query.text?.toString()?.trim().orEmpty()
             if (text.isEmpty()) {
                 output.text = "Введите запрос по Ligmar (механики, юниты, билды…)"
                 return@setOnClickListener
             }
-            runCall("search_notes") { api.searchNotes(text) }
+            ensureReadyThen { runCall("search_notes") { api.searchNotes(text) } }
         }
 
-        checkAquilum()
+        ensureReadyThen { refreshStatus(explain = true) }
     }
 
-    private fun checkAquilum() {
+    private fun ensureReadyThen(block: () -> Unit) {
         val discovery = api.discover()
         status.text = discovery.detail
+        if (!discovery.found) {
+            output.text = "Aquilum не найден.\n" +
+                "Установите Aquilum с External API и откройте его хотя бы раз.\n" +
+                "Без базы знаний советы по Ligmar Online недоступны."
+            return
+        }
+        if (!api.hasAccessPermission()) {
+            output.text = "Нужно разрешение ACCESS_API (dangerous).\nЗапрашиваю диалог Android…"
+            requestAccess.launch(AquilumApi.PERMISSION)
+            return
+        }
+        block()
+    }
+
+    private fun refreshStatus(explain: Boolean = false) {
+        val discovery = api.discover()
+        status.text = buildString {
+            append(discovery.detail)
+            append(if (api.hasAccessPermission()) " · ACCESS_API=ok" else " · ACCESS_API=нет")
+        }
+        if (!explain) return
         output.text = if (discovery.found) {
-            "Aquilum найден — база Ligmar доступна по IPC.\n" +
+            "Aquilum найден — канал к базе Ligmar.\n" +
                 "package=${discovery.packageName}\n" +
                 "api_version=${discovery.apiVersion ?: "?"}\n\n" +
-                "Пока это проверка канала: list_tools / search_notes / sync_status.\n" +
-                "Советы нейросети появятся в следующих сборках."
+                "1) В Aquilum: «Доступ для приложений» — включить\n" +
+                "2) Здесь: ACCESS_API — ${if (api.hasAccessPermission()) "есть" else "нет"}\n\n" +
+                "Пока проверка канала: list_tools / поиск / sync_status.\n" +
+                "Советы нейросети — в следующих сборках."
         } else {
-            "Aquilum не найден.\n" +
-                "Установите Aquilum 0.3.39+ с External API и откройте его хотя бы раз.\n" +
-                "Без базы знаний советы по Ligmar Online недоступны."
+            "Aquilum не найден.\nУстановите Aquilum с External API и откройте его хотя бы раз."
         }
     }
 
@@ -86,8 +126,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pretty(raw: String): String = try {
-        val value = JSONObject(raw)
-        value.toString(2)
+        JSONObject(raw).toString(2)
     } catch (_: Exception) {
         raw
     }

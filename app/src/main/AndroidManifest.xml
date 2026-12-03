@@ -4,11 +4,7 @@
     <uses-permission android:name="com.dmitriy.aquilum.permission.ACCESS_API" />
 
     <queries>
-        <intent>
-            <action android:name="com.dmitriy.aquilum.action.EXTERNAL_API" />
-        </intent>
         <provider android:authorities="com.dmitriy.aquilum.api" />
-        <package android:name="com.dmitriy.aquilum" />
     </queries>
 
     <application

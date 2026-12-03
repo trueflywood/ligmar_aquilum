@@ -2,12 +2,14 @@
 
 Kotlin Android-приложение: советы по **Ligmar Online** с опорой на базу знаний в [Aquilum](https://github.com/trueflywood/Aquilum) и (далее) нейросеть.
 
-Сейчас это первый срез — тот же канал IPC, что у [aquilum-client](https://github.com/trueflywood/aquilum-client): discovery External API + `list_tools` / `search_notes` / `sync_status`. Логика советов и LLM появятся отдельно; `aquilum-client` остаётся тестовым стендом API.
+Сейчас это первый срез — тот же канал IPC, что у [aquilum-client](https://github.com/trueflywood/aquilum-client): `resolveContentProvider` + `ACCESS_API` + `list_tools` / `search_notes` / `sync_status`. Логика советов и LLM появятся отдельно; `aquilum-client` остаётся тестовым стендом API.
 
 ## Требования
 
 - Android **8.0+** (API 26)
-- Aquilum **0.3.39+** с External API на том же устройстве
+- Aquilum с External API на том же устройстве
+- В Aquilum включён **«Доступ для приложений»**
+- Выдан permission `ACCESS_API`
 
 ## Сборка
 
@@ -19,7 +21,7 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-[Release v0.1.1](https://github.com/trueflywood/ligmar_aquilum/releases/tag/v0.1.1) — `LigmarAdvisor_0.1.1.apk` (debug-подпись).
+[Release v0.1.2](https://github.com/trueflywood/ligmar_aquilum/releases/tag/v0.1.2) — `LigmarAdvisor_0.1.2.apk` (debug-подпись).
 
 ## Дорожная карта
 
