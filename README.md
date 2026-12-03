@@ -21,9 +21,9 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-[Release v0.1.3](https://github.com/trueflywood/ligmar_aquilum/releases/tag/v0.1.3) — `LigmarAdvisor_0.1.3.apk` (debug-подпись).
+[Release v0.1.4](https://github.com/trueflywood/ligmar_aquilum/releases/tag/v0.1.4) — `LigmarAdvisor_0.1.4.apk` (debug-подпись).
 
-Скриншот: после съёмки нажмите системное **Поделиться / Отправить** → **Ligmar Advisor**.
+Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor**. Можно несколько подряд или пачкой — они накапливаются и хранятся в приложении.
 
 ## Дорожная карта
 

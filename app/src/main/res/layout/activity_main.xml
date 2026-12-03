@@ -28,22 +28,29 @@
         android:text="@string/share_hint"
         android:textAppearance="?attr/textAppearanceBody2" />
 
-    <FrameLayout
-        android:id="@+id/sharePreviewBox"
+    <TextView
+        android:id="@+id/screenshotCount"
         android:layout_width="match_parent"
-        android:layout_height="160dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="#1A000000"
+        android:text="@string/screenshots_empty"
+        android:textAppearance="?attr/textAppearanceSubtitle2" />
+
+    <HorizontalScrollView
+        android:id="@+id/screenshotScroll"
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        android:layout_marginTop="4dp"
+        android:scrollbars="none"
         android:visibility="gone">
 
-        <ImageView
-            android:id="@+id/sharePreview"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:id="@+id/screenshotStrip"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:adjustViewBounds="true"
-            android:contentDescription="@string/share_preview_cd"
-            android:scaleType="fitCenter" />
-    </FrameLayout>
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
 
     <Button
         android:id="@+id/clearShare"
