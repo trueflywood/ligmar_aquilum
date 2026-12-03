@@ -20,3 +20,22 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 ## Готовый APK
 
 [Release v0.1.0](https://github.com/trueflywood/ligmar_aquilum/releases/tag/v0.1.0) — `LigmarAdvisor_0.1.0.apk` (debug-подпись).
+
+
+## Дорожная карта
+
+Подробный план для разработки (в т.ч. из облака): **[docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md)**.
+
+Кратко по фазам:
+
+0. Гигиена репо для агентов  
+1. Надёжный клиент Aquilum (permission, `read_note`, workspaces, sync)  
+2. Парсер карточек Ligmar Online  
+3. Детерминированный советник экипировки/флаконов  
+4. UX советника  
+5. LLM поверх фактов из базы  
+6. (Опционально) запись обратно в Aquilum  
+7. Релизный контур  
+
+Правила для агентов: [AGENTS.md](AGENTS.md).
+
