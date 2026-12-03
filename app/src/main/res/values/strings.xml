@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ligmar Advisor</string>
+    <string name="check">Проверить Aquilum</string>
+    <string name="list_tools">list_tools</string>
+    <string name="search">Поиск в базе</string>
+    <string name="sync_status">sync_status</string>
+    <string name="query_hint">Вопрос по Ligmar Online</string>
+</resources>
