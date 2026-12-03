@@ -19,8 +19,7 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-[Release v0.1.0](https://github.com/trueflywood/ligmar_aquilum/releases/tag/v0.1.0) — `LigmarAdvisor_0.1.0.apk` (debug-подпись).
-
+[Release v0.1.1](https://github.com/trueflywood/ligmar_aquilum/releases/tag/v0.1.1) — `LigmarAdvisor_0.1.1.apk` (debug-подпись).
 
 ## Дорожная карта
 
@@ -38,4 +37,3 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 7. Релизный контур  
 
 Правила для агентов: [AGENTS.md](AGENTS.md).
-
