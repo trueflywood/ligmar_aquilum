@@ -8,12 +8,8 @@ import androidx.core.content.ContextCompat
 import org.json.JSONObject
 
 /**
- * Клиент Android External API Aquilum (контракт после правок upstream PR).
- * Discovery — resolveContentProvider(authority), вызовы — ContentProvider.call,
- * ответ — одно поле Bundle "json".
- *
- * База знаний Ligmar Online живёт в Aquilum; это приложение читает её
- * через IPC и позже подключит нейросеть для советов в игре.
+ * Клиент Android External API Aquilum.
+ * Discovery — resolveContentProvider; ответ — Bundle поле `json`.
  */
 class AquilumApi(private val context: Context) {
     data class Discovery(
@@ -25,9 +21,16 @@ class AquilumApi(private val context: Context) {
 
     data class Response(
         val ok: Boolean,
+        val apiVersion: Int? = null,
         val json: String,
-        val result: String? = null,
+        val result: Any? = null,
         val error: String? = null,
+    )
+
+    data class Workspace(
+        val path: String,
+        val address: String,
+        val active: Boolean,
     )
 
     fun hasAccessPermission(): Boolean =
@@ -53,7 +56,11 @@ class AquilumApi(private val context: Context) {
         )
     }
 
-    fun call(method: String, arguments: JSONObject = JSONObject()): Response {
+    fun call(
+        method: String,
+        arguments: JSONObject = JSONObject(),
+        workspace: String? = AdvisorSettings.workspace(context),
+    ): Response {
         if (!hasAccessPermission()) {
             return Response(
                 ok = false,
@@ -61,8 +68,12 @@ class AquilumApi(private val context: Context) {
                 error = "Нет разрешения ACCESS_API — выдайте его в диалоге Android",
             )
         }
+        val args = JSONObject(arguments.toString())
+        if (!workspace.isNullOrBlank() && !args.has("workspace")) {
+            args.put("workspace", workspace)
+        }
         val extras = Bundle().apply {
-            putString("arguments", arguments.toString())
+            putString("arguments", args.toString())
         }
         return try {
             val reply = context.contentResolver.call(URI, method, null, extras)
@@ -83,20 +94,91 @@ class AquilumApi(private val context: Context) {
         }
     }
 
-    fun listTools(): Response = call("list_tools")
+    fun apiInfo(): Response = call("api_info", workspace = null)
+
+    fun listTools(): Response = call("list_tools", workspace = null)
+
+    fun listWorkspaces(): Response = call("list_workspaces", workspace = null)
 
     fun syncStatus(): Response = call("sync_status")
 
+    fun syncNow(wait: Boolean = true): Response =
+        call("sync_now", JSONObject().put("wait", wait))
+
     fun searchNotes(query: String): Response =
         call("search_notes", JSONObject().put("query", query))
+
+    fun findNotes(folder: String? = null): Response {
+        val args = JSONObject()
+        if (!folder.isNullOrBlank()) args.put("folder", folder)
+        return call("find_notes", args)
+    }
+
+    fun listNotes(
+        folder: String? = null,
+        query: String? = null,
+        offset: Int = 0,
+        limit: Int = 100,
+    ): Response {
+        val args = JSONObject()
+            .put("offset", offset)
+            .put("limit", limit)
+        if (!folder.isNullOrBlank()) args.put("folder", folder)
+        if (!query.isNullOrBlank()) args.put("query", query)
+        return call("list_notes", args)
+    }
+
+    fun readNote(
+        note: String,
+        heading: String? = null,
+        offset: Int? = null,
+        limit: Int? = null,
+    ): Response {
+        val args = JSONObject().put("note", note)
+        if (!heading.isNullOrBlank()) args.put("heading", heading)
+        if (offset != null) args.put("offset", offset)
+        if (limit != null) args.put("limit", limit)
+        return call("read_note", args)
+    }
+
+    fun parseWorkspaces(response: Response): List<Workspace> {
+        if (!response.ok) return emptyList()
+        val root = response.result as? JSONObject ?: return emptyList()
+        val array = root.optJSONArray("workspaces") ?: return emptyList()
+        val items = mutableListOf<Workspace>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            items += Workspace(
+                path = obj.optString("path"),
+                address = obj.optString("address"),
+                active = obj.optBoolean("active", false),
+            )
+        }
+        return items
+    }
+
+    fun parseNotePaths(response: Response): List<String> {
+        if (!response.ok) return emptyList()
+        val root = response.result as? JSONObject ?: return emptyList()
+        val array = root.optJSONArray("notes") ?: return emptyList()
+        val paths = mutableListOf<String>()
+        for (i in 0 until array.length()) {
+            when (val value = array.get(i)) {
+                is String -> paths += value
+                is JSONObject -> paths += value.optString("path")
+            }
+        }
+        return paths.filter { it.isNotBlank() }
+    }
 
     private fun parseJsonResponse(json: String): Response {
         return try {
             val obj = JSONObject(json)
             Response(
                 ok = obj.optBoolean("ok", false),
+                apiVersion = obj.optInt("apiVersion").takeIf { obj.has("apiVersion") },
                 json = json,
-                result = obj.opt("result")?.toString(),
+                result = obj.opt("result"),
                 error = obj.optString("error").takeIf { it.isNotBlank() },
             )
         } catch (_: Exception) {
@@ -108,6 +190,8 @@ class AquilumApi(private val context: Context) {
         const val PERMISSION = "com.dmitriy.aquilum.permission.ACCESS_API"
         const val AUTHORITY = "com.dmitriy.aquilum.api"
         const val META_API_VERSION = "com.dmitriy.aquilum.api_version"
+        const val LIGMAR_FOLDER = "Ligmar Online"
+        const val DEFAULT_CHARACTER_NOTE = "Ligmar Online/Персонажи/Воин.md"
         val URI: Uri = Uri.parse("content://$AUTHORITY")
     }
 }

@@ -157,23 +157,25 @@ UI: текущий XML можно оставить до фазы 4; предпо
 
 ---
 
-### Фаза 1 — Надёжный Aquilum-клиент — `todo`
+### Фаза 1 — Надёжный Aquilum-клиент — `done`
 
 Сейчас канал «в целом работает» как smoke; для продукта не хватает permission и методов чтения.
 
-- [ ] При старте: если нет `ACCESS_API` — `requestPermissions`; объяснить в UI, зачем.
-- [ ] Обработать отказ permission и выключенный «Доступ для приложений».
-- [ ] Расширить `AquilumApi`:
+- [x] При старте: если нет `ACCESS_API` — `requestPermissions`; объяснить в UI, зачем.
+- [x] Обработать отказ permission и выключенный «Доступ для приложений».
+- [x] Расширить `AquilumApi`:
   - `api_info`, `list_workspaces`, `list_notes`, `find_notes`, `read_note` (path + optional `heading`), `sync_now` (с `wait`);
   - единый разбор `{ ok, apiVersion, result|error }`;
   - проброс `workspace` во все вызовы.
-- [ ] Выбор workspace в UI, если баз > 1 (сохранять в `SharedPreferences`).
-- [ ] Перед серией чтений для совета — опционально `sync_now` (настройка «синхронизировать перед советом»).
-- [ ] Не логировать и не хранить секреты; ключей Aquilum нет (токен только у десктоп MCP).
+- [x] Выбор workspace в UI, если баз > 1 (сохранять в `SharedPreferences`).
+- [x] Перед серией чтений для совета — опционально `sync_now` (настройка «синхронизировать перед советом»).
+- [x] Не логировать и не хранить секреты; ключей Aquilum нет (токен только у десктоп MCP).
 
 **Критерий:** с телефона читается `Ligmar Online/Персонажи/Воин.md` (целиком или секция) и виден человекочитаемый текст, не только сырой JSON.
 
-**Ручная проверка:** Aquilum 0.3.39+ → включить доступ приложений → установить Advisor → выдать permission → list_notes по папке `Ligmar Online` → read_note персонажа.
+**Ручная проверка:** Aquilum с External API (PR #87 / `v0.3.38-external-api`) → включить доступ приложений → Advisor 0.1.5+ → permission → «Список Ligmar» → «Читать заметку».
+
+**Что сделано:** v0.1.5 — полный набор методов чтения, spinner workspace, human-readable `read_note`, sync-before checkbox.
 
 ---
 
@@ -280,9 +282,9 @@ UI: текущий XML можно оставить до фазы 4; предпо
 | `sync_status` / `sync_now` | свежесть облака |
 | create/update/delete | только фаза 6 |
 
-Discovery: `com.dmitriy.aquilum.action.EXTERNAL_API`  
-Authority: `content://com.dmitriy.aquilum.api/v1`  
-Permission: `com.dmitriy.aquilum.permission.ACCESS_API`
+Discovery: `resolveContentProvider("com.dmitriy.aquilum.api")`  
+Authority: `content://com.dmitriy.aquilum.api`  
+Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумблер в Aquilum)
 
 ---
 
@@ -292,4 +294,6 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API`
 | --- | --- | --- |
 | 2026-12-03 | — | v0.1.0: IPC smoke (discovery + 3 метода) |
 | 2026-12-03 | 0 | Добавлен этот план + AGENTS.md |
+| 2026-12-03 | — | v0.1.2–0.1.4: новый контракт API, share screenshots gallery |
+| 2026-12-03 | 1 | v0.1.5: workspace, list/read Ligmar notes, sync_now, readable content |
 

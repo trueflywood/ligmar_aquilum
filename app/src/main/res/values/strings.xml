@@ -5,7 +5,7 @@
     <string name="list_tools">list_tools</string>
     <string name="search">Поиск в базе</string>
     <string name="sync_status">sync_status</string>
-    <string name="query_hint">Вопрос по Ligmar Online</string>
+    <string name="query_hint">Поиск (search_notes)</string>
     <string name="share_hint">Скриншоты: «Поделиться» → Ligmar Advisor (можно несколько подряд)</string>
     <string name="share_preview_cd">Скриншот</string>
     <string name="clear_share">Очистить все скриншоты</string>
@@ -15,4 +15,15 @@
     <string name="screenshots_count">Скриншотов: %d (хранятся в приложении)</string>
     <string name="screenshot_removed">Скриншот удалён</string>
     <string name="screenshots_cleared">Все скриншоты удалены</string>
+    <string name="section_aquilum">База Aquilum</string>
+    <string name="workspace_label">База знаний (workspace)</string>
+    <string name="sync_before">Синхронизировать перед чтением</string>
+    <string name="note_path_hint">Путь заметки, напр. Ligmar Online/Персонажи/Воин.md</string>
+    <string name="heading_hint">Раздел (heading), необязательно</string>
+    <string name="refresh_workspaces">Базы</string>
+    <string name="list_ligmar">Список Ligmar</string>
+    <string name="read_note">Читать заметку</string>
+    <string name="sync_now">sync_now</string>
+    <string name="workspace_default">Активная база Aquilum</string>
+    <string name="permission_why">Ligmar Advisor читает вашу базу Ligmar Online в Aquilum. Нужно разрешение ACCESS_API и тумблер «Доступ для приложений» в Aquilum.</string>
 </resources>
