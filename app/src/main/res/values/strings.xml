@@ -6,4 +6,9 @@
     <string name="search">Поиск в базе</string>
     <string name="sync_status">sync_status</string>
     <string name="query_hint">Вопрос по Ligmar Online</string>
+    <string name="share_hint">Скриншот: системное «Поделиться» → Ligmar Advisor</string>
+    <string name="share_preview_cd">Полученный скриншот</string>
+    <string name="clear_share">Убрать скриншот</string>
+    <string name="share_received">Скриншот получен</string>
+    <string name="share_failed">Не удалось открыть изображение из «Поделиться»</string>
 </resources>

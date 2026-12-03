@@ -20,6 +20,39 @@
         android:text="Aquilum: ?"
         android:textAppearance="?attr/textAppearanceSubtitle1" />
 
+    <TextView
+        android:id="@+id/shareHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/share_hint"
+        android:textAppearance="?attr/textAppearanceBody2" />
+
+    <FrameLayout
+        android:id="@+id/sharePreviewBox"
+        android:layout_width="match_parent"
+        android:layout_height="160dp"
+        android:layout_marginTop="8dp"
+        android:background="#1A000000"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/sharePreview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/share_preview_cd"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
+
+    <Button
+        android:id="@+id/clearShare"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/clear_share"
+        android:visibility="gone" />
+
     <Button
         android:id="@+id/check"
         android:layout_width="match_parent"
