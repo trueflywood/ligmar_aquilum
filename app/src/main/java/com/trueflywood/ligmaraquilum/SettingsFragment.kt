@@ -4,10 +4,15 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +30,7 @@ class SettingsFragment : Fragment() {
     private lateinit var workspaceSpinner: Spinner
     private lateinit var status: TextView
     private lateinit var output: TextView
+    private val characterNoteFields = mutableListOf<EditText>()
 
     private var workspaces: List<AquilumApi.Workspace> = emptyList()
     private var suppressWorkspaceCallback = false
@@ -63,6 +69,8 @@ class SettingsFragment : Fragment() {
         syncBefore.setOnCheckedChangeListener { _, checked ->
             AdvisorSettings.setSyncBeforeAdvice(requireContext(), checked)
         }
+
+        bindCharacterNoteFields(view.findViewById(R.id.characterNotes))
 
         workspaceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
@@ -115,6 +123,40 @@ class SettingsFragment : Fragment() {
                 }
             }
             refreshStatus()
+        }
+    }
+
+    private fun bindCharacterNoteFields(container: LinearLayout) {
+        characterNoteFields.clear()
+        container.removeAllViews()
+        val density = resources.displayMetrics
+        val labelPadTop = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, density).toInt()
+        for (slot in 1..AdvisorSettings.CHARACTER_COUNT) {
+            val label = TextView(requireContext()).apply {
+                text = getString(R.string.character_slot_label, slot)
+                setPadding(0, labelPadTop, 0, 0)
+            }
+            val field = EditText(requireContext()).apply {
+                hint = getString(R.string.character_note_hint, slot)
+                setSingleLine(false)
+                maxLines = 2
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                setText(AdvisorSettings.characterNotePath(requireContext(), slot))
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        AdvisorSettings.setCharacterNotePath(
+                            requireContext(),
+                            slot,
+                            s?.toString().orEmpty(),
+                        )
+                    }
+                })
+            }
+            container.addView(label)
+            container.addView(field)
+            characterNoteFields += field
         }
     }
 

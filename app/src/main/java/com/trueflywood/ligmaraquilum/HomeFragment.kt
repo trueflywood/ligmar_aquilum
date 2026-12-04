@@ -6,10 +6,13 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
@@ -27,6 +30,7 @@ class HomeFragment : Fragment() {
     private lateinit var query: EditText
     private lateinit var notePath: EditText
     private lateinit var heading: EditText
+    private lateinit var characterSpinner: Spinner
     private lateinit var screenshotCount: TextView
     private lateinit var screenshotScroll: View
     private lateinit var screenshotStrip: LinearLayout
@@ -34,6 +38,7 @@ class HomeFragment : Fragment() {
 
     private var screenshots: List<SharedImageStore.Item> = emptyList()
     private var pendingShareIntent: Intent? = null
+    private var suppressCharacterCallback = false
 
     private val requestAccess = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -62,12 +67,13 @@ class HomeFragment : Fragment() {
         query = view.findViewById(R.id.query)
         notePath = view.findViewById(R.id.notePath)
         heading = view.findViewById(R.id.heading)
+        characterSpinner = view.findViewById(R.id.characterSpinner)
         screenshotCount = view.findViewById(R.id.screenshotCount)
         screenshotScroll = view.findViewById(R.id.screenshotScroll)
         screenshotStrip = view.findViewById(R.id.screenshotStrip)
         clearShare = view.findViewById(R.id.clearShare)
 
-        notePath.setText(AdvisorSettings.notePath(requireContext()))
+        bindCharacterSpinner()
 
         view.findViewById<Button>(R.id.check).setOnClickListener {
             ensureReadyThen { refreshStatus(explain = true) }
@@ -110,6 +116,12 @@ class HomeFragment : Fragment() {
         } else {
             ensureReadyThen { refreshStatus(explain = true) }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::characterSpinner.isInitialized) return
+        applyCharacterNote(AdvisorSettings.selectedCharacter(requireContext()))
     }
 
     fun receiveShareIntent(intent: Intent) {
@@ -195,7 +207,7 @@ class HomeFragment : Fragment() {
             output.text = NoteDisplay.formatNoteList(paths, "Папка «${AquilumApi.LIGMAR_FOLDER}»: $total")
             paths.firstOrNull { it.contains("Персонажи") && it.endsWith(".md") }?.let { sample ->
                 notePath.setText(sample)
-                AdvisorSettings.setNotePath(requireContext(), sample)
+                persistCurrentNotePath(sample)
             }
         }
     }
@@ -206,7 +218,7 @@ class HomeFragment : Fragment() {
             output.text = "Укажите путь заметки"
             return
         }
-        AdvisorSettings.setNotePath(requireContext(), path)
+        persistCurrentNotePath(path)
         val section = heading.text?.toString()?.trim().orEmpty().ifBlank { null }
         output.text = "Читаю $path…"
         viewLifecycleOwner.lifecycleScope.launch {
@@ -226,6 +238,46 @@ class HomeFragment : Fragment() {
     private suspend fun maybeSyncBefore() {
         if (!AdvisorSettings.syncBeforeAdvice(requireContext())) return
         withContext(Dispatchers.IO) { api.syncNow(wait = true) }
+    }
+
+    private fun bindCharacterSpinner() {
+        val labels = (1..AdvisorSettings.CHARACTER_COUNT).map { slot ->
+            getString(R.string.character_picker_item, slot)
+        }
+        characterSpinner.adapter = ArrayAdapter(
+            requireContext(),
+            android.R.layout.simple_spinner_dropdown_item,
+            labels,
+        )
+        characterSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                if (suppressCharacterCallback) return
+                val slot = position + 1
+                AdvisorSettings.setSelectedCharacter(requireContext(), slot)
+                applyCharacterNote(slot)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        val selected = AdvisorSettings.selectedCharacter(requireContext())
+        suppressCharacterCallback = true
+        characterSpinner.setSelection(selected - 1)
+        suppressCharacterCallback = false
+        applyCharacterNote(selected)
+    }
+
+    private fun applyCharacterNote(slot: Int) {
+        val path = AdvisorSettings.characterNotePath(requireContext(), slot)
+        notePath.setText(path)
+        if (path.isNotBlank()) {
+            AdvisorSettings.setNotePath(requireContext(), path)
+        }
+    }
+
+    private fun persistCurrentNotePath(path: String) {
+        AdvisorSettings.setNotePath(requireContext(), path)
+        val slot = AdvisorSettings.selectedCharacter(requireContext())
+        AdvisorSettings.setCharacterNotePath(requireContext(), slot, path)
     }
 
     private fun ensureReadyThen(block: () -> Unit) {
@@ -252,9 +304,9 @@ class HomeFragment : Fragment() {
                 "package=${discovery.packageName}\n" +
                 "api_version=${discovery.apiVersion ?: "?"}\n\n" +
                 "${getString(R.string.permission_why)}\n\n" +
-                "База и синхронизация — в Настройках.\n" +
-                "Дальше: «Список Ligmar» → «Читать заметку».\n" +
-                "По умолчанию путь: ${AquilumApi.DEFAULT_CHARACTER_NOTE}"
+                "База, синхронизация и пути персонажей — в Настройках.\n" +
+                "На Главной выберите персонажа — подставится его заметка.\n" +
+                "Дальше: «Список Ligmar» → «Читать заметку»."
         } else {
             "Aquilum не найден.\nУстановите сборку с External API."
         }
