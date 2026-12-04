@@ -31,6 +31,8 @@
     <string name="nav_about">О приложении</string>
     <string name="nav_header_subtitle">Советы по Ligmar Online</string>
     <string name="settings_placeholder">Раздел пока пуст. Настройки появятся позже.</string>
+    <string name="settings_workspace_hint">Выберите базу Aquilum, из которой читать Ligmar Online. Выбор сохраняется и используется на главной.</string>
+    <string name="settings_load_hint">Нажмите «Базы», чтобы обновить список из Aquilum.</string>
     <string name="about_version_line">Версия %1$s (%2$d)</string>
     <string name="about_purpose">Android-помощник по Ligmar Online: читает персональную базу знаний в Aquilum и принимает скриншоты через «Поделиться». Советы по экипировке и нейросеть — в следующих версиях.</string>
     <string name="about_package">Пакет: %1$s</string>

@@ -21,9 +21,9 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.7/LigmarAdvisor_0.1.7.apk
+APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.8/LigmarAdvisor_0.1.8.apk
 
-Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor** (накапливаются). Чтение базы: «Список Ligmar» → «Читать заметку».
+Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor** (накапливаются). Выбор базы — в **Настройках**. Чтение: «Список Ligmar» → «Читать заметку».
 
 ## Дорожная карта
 

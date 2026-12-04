@@ -6,14 +6,11 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
@@ -36,12 +33,9 @@ class HomeFragment : Fragment() {
     private lateinit var screenshotScroll: View
     private lateinit var screenshotStrip: LinearLayout
     private lateinit var clearShare: Button
-    private lateinit var workspaceSpinner: Spinner
     private lateinit var syncBefore: CheckBox
 
     private var screenshots: List<SharedImageStore.Item> = emptyList()
-    private var workspaces: List<AquilumApi.Workspace> = emptyList()
-    private var suppressWorkspaceCallback = false
     private var pendingShareIntent: Intent? = null
 
     private val requestAccess = registerForActivityResult(
@@ -49,9 +43,8 @@ class HomeFragment : Fragment() {
     ) { granted ->
         if (!isAdded) return@registerForActivityResult
         if (granted) {
-            output.text = getString(R.string.permission_why) + "\n\nРазрешение выдано. Загружаю базы…"
-            refreshStatus()
-            loadWorkspaces()
+            output.text = getString(R.string.permission_why) + "\n\nРазрешение выдано."
+            refreshStatus(explain = true)
         } else {
             output.text = "Разрешение ACCESS_API отклонено.\n\n${getString(R.string.permission_why)}"
             refreshStatus()
@@ -78,7 +71,6 @@ class HomeFragment : Fragment() {
         screenshotScroll = view.findViewById(R.id.screenshotScroll)
         screenshotStrip = view.findViewById(R.id.screenshotStrip)
         clearShare = view.findViewById(R.id.clearShare)
-        workspaceSpinner = view.findViewById(R.id.workspaceSpinner)
         syncBefore = view.findViewById(R.id.syncBefore)
 
         notePath.setText(AdvisorSettings.notePath(requireContext()))
@@ -87,25 +79,8 @@ class HomeFragment : Fragment() {
             AdvisorSettings.setSyncBeforeAdvice(requireContext(), checked)
         }
 
-        workspaceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
-                if (suppressWorkspaceCallback) return
-                val address = if (position <= 0) null else workspaces.getOrNull(position - 1)?.address
-                AdvisorSettings.setWorkspace(requireContext(), address)
-                refreshStatus()
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-
         view.findViewById<Button>(R.id.check).setOnClickListener {
-            ensureReadyThen {
-                refreshStatus(explain = true)
-                loadWorkspaces()
-            }
-        }
-        view.findViewById<Button>(R.id.refreshWorkspaces).setOnClickListener {
-            ensureReadyThen { loadWorkspaces(showOutput = true) }
+            ensureReadyThen { refreshStatus(explain = true) }
         }
         view.findViewById<Button>(R.id.listLigmar).setOnClickListener {
             ensureReadyThen { listLigmarNotes() }
@@ -138,17 +113,13 @@ class HomeFragment : Fragment() {
         }
 
         renderScreenshots(SharedImageStore.list(requireContext()))
-        bindWorkspaceSpinner(emptyList())
 
         val share = pendingShareIntent
         pendingShareIntent = null
         if (share != null && isShareIntent(share)) {
             handleShareIntent(share)
         } else {
-            ensureReadyThen {
-                refreshStatus(explain = true)
-                loadWorkspaces()
-            }
+            ensureReadyThen { refreshStatus(explain = true) }
         }
     }
 
@@ -218,61 +189,6 @@ class HomeFragment : Fragment() {
             }
             screenshotStrip.addView(thumbRoot)
         }
-    }
-
-    private fun loadWorkspaces(showOutput: Boolean = false) {
-        output.text = if (showOutput) "Загрузка list_workspaces…" else output.text
-        viewLifecycleOwner.lifecycleScope.launch {
-            val response = withContext(Dispatchers.IO) { api.listWorkspaces() }
-            if (!isAdded) return@launch
-            if (!response.ok) {
-                output.text = format("list_workspaces", response)
-                return@launch
-            }
-            workspaces = api.parseWorkspaces(response)
-            bindWorkspaceSpinner(workspaces)
-            if (showOutput || workspaces.size > 1) {
-                output.text = buildString {
-                    appendLine("Баз знаний: ${workspaces.size}")
-                    workspaces.forEachIndexed { index, ws ->
-                        append("${index + 1}. ${ws.address}")
-                        if (ws.active) append(" (активная)")
-                        append("\n   ${ws.path}")
-                        if (index < workspaces.lastIndex) append('\n')
-                    }
-                    if (workspaces.size <= 1) {
-                        append("\n\nОдна база — выбор не обязателен, используем активную.")
-                    } else {
-                        append("\n\nВыберите нужную базу в списке сверху.")
-                    }
-                }
-            }
-            refreshStatus()
-        }
-    }
-
-    private fun bindWorkspaceSpinner(items: List<AquilumApi.Workspace>) {
-        val labels = mutableListOf(getString(R.string.workspace_default))
-        labels += items.map { ws ->
-            buildString {
-                append(ws.address.ifBlank { ws.path.substringAfterLast('/') })
-                if (ws.active) append(" · активная")
-            }
-        }
-        suppressWorkspaceCallback = true
-        workspaceSpinner.adapter = ArrayAdapter(
-            requireContext(),
-            android.R.layout.simple_spinner_dropdown_item,
-            labels,
-        )
-        val saved = AdvisorSettings.workspace(requireContext())
-        val index = if (saved.isNullOrBlank()) {
-            0
-        } else {
-            items.indexOfFirst { it.address == saved }.let { if (it >= 0) it + 1 else 0 }
-        }
-        workspaceSpinner.setSelection(index.coerceIn(0, labels.lastIndex))
-        suppressWorkspaceCallback = false
     }
 
     private fun listLigmarNotes() {
@@ -357,7 +273,8 @@ class HomeFragment : Fragment() {
                 "package=${discovery.packageName}\n" +
                 "api_version=${discovery.apiVersion ?: "?"}\n\n" +
                 "${getString(R.string.permission_why)}\n\n" +
-                "Дальше: «Базы» → «Список Ligmar» → «Читать заметку».\n" +
+                "База выбирается в Настройках.\n" +
+                "Дальше: «Список Ligmar» → «Читать заметку».\n" +
                 "По умолчанию путь: ${AquilumApi.DEFAULT_CHARACTER_NOTE}"
         } else {
             "Aquilum не найден.\nУстановите сборку с External API."
