@@ -26,4 +26,18 @@
     <string name="sync_now">sync_now</string>
     <string name="workspace_default">Активная база Aquilum</string>
     <string name="permission_why">Ligmar Advisor читает вашу базу Ligmar Online в Aquilum. Нужно разрешение ACCESS_API и тумблер «Доступ для приложений» в Aquilum.</string>
+    <string name="nav_home">Главная</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="nav_about">О приложении</string>
+    <string name="nav_header_subtitle">Советы по Ligmar Online</string>
+    <string name="settings_placeholder">Раздел пока пуст. Настройки появятся позже.</string>
+    <string name="about_version_line">Версия %1$s (%2$d)</string>
+    <string name="about_purpose">Android-помощник по Ligmar Online: читает персональную базу знаний в Aquilum и принимает скриншоты через «Поделиться». Советы по экипировке и нейросеть — в следующих версиях.</string>
+    <string name="about_package">Пакет: %1$s</string>
+    <string name="about_min_sdk">Минимум Android: 8.0 (API 26)</string>
+    <string name="about_aquilum">Требуется Aquilum с External API и включённым «Доступом для приложений».</string>
+    <string name="about_repo">Репозиторий:</string>
+    <string name="about_license_note">Тестовые сборки подписаны debug-ключом.</string>
+    <string name="nav_open_drawer">Открыть меню</string>
 </resources>
+
