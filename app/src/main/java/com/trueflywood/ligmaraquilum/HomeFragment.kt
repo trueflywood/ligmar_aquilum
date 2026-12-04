@@ -7,7 +7,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -24,7 +23,6 @@ import org.json.JSONObject
 
 class HomeFragment : Fragment() {
     private lateinit var api: AquilumApi
-    private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var query: EditText
     private lateinit var notePath: EditText
@@ -33,7 +31,6 @@ class HomeFragment : Fragment() {
     private lateinit var screenshotScroll: View
     private lateinit var screenshotStrip: LinearLayout
     private lateinit var clearShare: Button
-    private lateinit var syncBefore: CheckBox
 
     private var screenshots: List<SharedImageStore.Item> = emptyList()
     private var pendingShareIntent: Intent? = null
@@ -47,7 +44,6 @@ class HomeFragment : Fragment() {
             refreshStatus(explain = true)
         } else {
             output.text = "Разрешение ACCESS_API отклонено.\n\n${getString(R.string.permission_why)}"
-            refreshStatus()
         }
     }
 
@@ -62,7 +58,6 @@ class HomeFragment : Fragment() {
         applyBottomInset(view.findViewById(R.id.homeRoot))
 
         api = AquilumApi(requireContext())
-        status = view.findViewById(R.id.status)
         output = view.findViewById(R.id.output)
         query = view.findViewById(R.id.query)
         notePath = view.findViewById(R.id.notePath)
@@ -71,13 +66,8 @@ class HomeFragment : Fragment() {
         screenshotScroll = view.findViewById(R.id.screenshotScroll)
         screenshotStrip = view.findViewById(R.id.screenshotStrip)
         clearShare = view.findViewById(R.id.clearShare)
-        syncBefore = view.findViewById(R.id.syncBefore)
 
         notePath.setText(AdvisorSettings.notePath(requireContext()))
-        syncBefore.isChecked = AdvisorSettings.syncBeforeAdvice(requireContext())
-        syncBefore.setOnCheckedChangeListener { _, checked ->
-            AdvisorSettings.setSyncBeforeAdvice(requireContext(), checked)
-        }
 
         view.findViewById<Button>(R.id.check).setOnClickListener {
             ensureReadyThen { refreshStatus(explain = true) }
@@ -109,7 +99,6 @@ class HomeFragment : Fragment() {
             SharedImageStore.clear(requireContext())
             renderScreenshots(emptyList())
             output.text = getString(R.string.screenshots_cleared)
-            refreshStatus()
         }
 
         renderScreenshots(SharedImageStore.list(requireContext()))
@@ -152,7 +141,6 @@ class HomeFragment : Fragment() {
                 renderScreenshots(items)
                 output.text = "${getString(R.string.share_received)}: +${uris.size}\n" +
                     "Всего в приложении: ${items.size}"
-                refreshStatus()
             }.onFailure { error ->
                 output.text = "${getString(R.string.share_failed)}\n${error.message ?: error}"
                 renderScreenshots(SharedImageStore.list(requireContext()))
@@ -185,7 +173,6 @@ class HomeFragment : Fragment() {
                 val remaining = SharedImageStore.remove(requireContext(), item.id)
                 renderScreenshots(remaining)
                 output.text = getString(R.string.screenshot_removed)
-                refreshStatus()
             }
             screenshotStrip.addView(thumbRoot)
         }
@@ -243,7 +230,6 @@ class HomeFragment : Fragment() {
 
     private fun ensureReadyThen(block: () -> Unit) {
         val discovery = api.discover()
-        status.text = discovery.detail
         if (!discovery.found) {
             output.text = "Aquilum не найден.\n" +
                 "Установите сборку с External API и откройте её хотя бы раз.\n" +
@@ -259,21 +245,14 @@ class HomeFragment : Fragment() {
     }
 
     private fun refreshStatus(explain: Boolean = false) {
-        val discovery = api.discover()
-        val ws = AdvisorSettings.workspace(requireContext())
-        status.text = buildString {
-            append(discovery.detail)
-            append(if (api.hasAccessPermission()) " · ACCESS_API=ok" else " · ACCESS_API=нет")
-            if (!ws.isNullOrBlank()) append(" · ws=$ws")
-            if (screenshots.isNotEmpty()) append(" · скринов ${screenshots.size}")
-        }
         if (!explain) return
+        val discovery = api.discover()
         output.text = if (discovery.found) {
             "Aquilum найден.\n" +
                 "package=${discovery.packageName}\n" +
                 "api_version=${discovery.apiVersion ?: "?"}\n\n" +
                 "${getString(R.string.permission_why)}\n\n" +
-                "База выбирается в Настройках.\n" +
+                "База и синхронизация — в Настройках.\n" +
                 "Дальше: «Список Ligmar» → «Читать заметку».\n" +
                 "По умолчанию путь: ${AquilumApi.DEFAULT_CHARACTER_NOTE}"
         } else {

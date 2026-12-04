@@ -13,14 +13,6 @@
         android:padding="16dp">
 
         <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Aquilum: ?"
-            android:textAppearance="?attr/textAppearanceSubtitle1" />
-
-        <TextView
             android:id="@+id/shareHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -67,12 +59,6 @@
             android:layout_marginTop="12dp"
             android:text="@string/section_aquilum"
             android:textAppearance="?attr/textAppearanceSubtitle1" />
-
-        <CheckBox
-            android:id="@+id/syncBefore"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/sync_before" />
 
         <EditText
             android:id="@+id/notePath"

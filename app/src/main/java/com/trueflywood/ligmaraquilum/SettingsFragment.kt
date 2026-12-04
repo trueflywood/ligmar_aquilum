@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +57,12 @@ class SettingsFragment : Fragment() {
         workspaceSpinner = view.findViewById(R.id.workspaceSpinner)
         status = view.findViewById(R.id.settingsStatus)
         output = view.findViewById(R.id.settingsOutput)
+
+        val syncBefore = view.findViewById<CheckBox>(R.id.syncBefore)
+        syncBefore.isChecked = AdvisorSettings.syncBeforeAdvice(requireContext())
+        syncBefore.setOnCheckedChangeListener { _, checked ->
+            AdvisorSettings.setSyncBeforeAdvice(requireContext(), checked)
+        }
 
         workspaceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
