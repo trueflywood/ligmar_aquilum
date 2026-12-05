@@ -1,0 +1,94 @@
+{
+  "id": "легкие-сапоги/редкий-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки; две пустые ячейки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "requirements"
+      ]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "легкие-сапоги-редкий-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 186,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по синей рамке; две точки-ячейки; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Легкие сапоги",
+    "power": 57,
+    "slot": "Ступни",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": {
+        "value": 64
+      },
+      "resistance": {
+        "value": 103
+      },
+      "evasion": {
+        "value": 19,
+        "range": [
+          9,
+          30
+        ]
+      },
+      "requirementsReduction": {
+        "value": -18,
+        "unit": "%",
+        "range": [
+          10,
+          20
+        ]
+      }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      },
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 17,
+      "strength": 16,
+      "agility": 17
+    }
+  }
+}
