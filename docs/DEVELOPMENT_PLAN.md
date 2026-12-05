@@ -352,4 +352,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-05 | 2b | v0.1.25: OCR `@-7]`/`а-2]` → `[1-2]` (Скрытность в сводке). |
 | 2026-12-05 | 2b | v0.1.26: kulon — `№→[1`, `[2]→[1-2]`, drop orphan `[…]`, icon +N enchant. |
 | 2026-12-05 | 2b | v0.1.27: home thumbs fitCenter + letterbox (no black square on dark UI). |
+| 2026-12-05 | 2b | v0.1.28: recognition summary shows icon filename `{имя}-{редкость}-{tier}[-plusN].png`. |
 

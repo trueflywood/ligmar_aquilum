@@ -75,6 +75,7 @@ class SharedScreenshotRecognizer(
                 item.enchant?.let { "+$it" },
             )
             if (meta.isNotEmpty()) appendLine(meta.joinToString(" · "))
+            IconFilename.from(item)?.let { appendLine("иконка: $it") }
             val powerSlot = listOfNotNull(
                 item.power?.let { "Мощь $it" },
                 item.slotLabel,
