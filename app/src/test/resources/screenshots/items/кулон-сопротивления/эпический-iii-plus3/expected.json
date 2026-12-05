@@ -1,0 +1,52 @@
+{
+  "id": "кулон-сопротивления/эпический-iii-plus3",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Заточка +3: бейдж на иконке и зелёный бонус к сопротивлению.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "кулон-сопротивления-эпический-iii-plus3.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 146,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "enchantBadge": "+3",
+    "note": "Иконка справа ровно по фиолетовой рамке; +3 на иконке; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Кулон сопротивления",
+    "power": 338,
+    "slot": "Шея",
+    "tier": "III",
+    "quality": "Эпический",
+    "enchant": 3,
+    "stats": {
+      "resistance": { "value": 37 },
+      "resistanceBonus": { "value": 36, "fromEnchant": true, "note": "Зелёный текст — бонус от заточки +3" },
+      "accuracy": { "value": 8, "range": [5, 17] },
+      "agility": { "value": 1, "range": [1, 2] },
+      "stealth": { "value": 1, "range": [1, 2] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 15
+    }
+  }
+}

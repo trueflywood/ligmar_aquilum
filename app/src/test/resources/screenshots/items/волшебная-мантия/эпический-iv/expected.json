@@ -1,0 +1,53 @@
+{
+  "id": "волшебная-мантия/эпический-iv",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a (диалог) / full_b (полный экран). Без заточки; одна пустая ячейка.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебная-мантия-эпический-iv.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 177,
+      "width": 168,
+      "height": 189
+    },
+    "tierBadge": "IV",
+    "note": "Иконка справа ровно по фиолетовой рамке (без полей снаружи); без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Волшебная мантия",
+    "power": 193,
+    "slot": "Грудь",
+    "tier": "IV",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 36 },
+      "resistance": { "value": 322 },
+      "mana": { "value": 49, "range": [35, 90] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 21,
+      "strength": 15,
+      "intellect": 35
+    }
+  }
+}

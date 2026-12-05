@@ -1,0 +1,51 @@
+{
+  "id": "волшебные-перчатки/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Отдельный вариант от эпический-iv-plus2. Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебные-перчатки-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 183,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке (без полей снаружи); без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Волшебные перчатки",
+    "power": 83,
+    "slot": "Руки",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 12 },
+      "resistance": { "value": 112 },
+      "mana": { "value": 47, "range": [25, 70] },
+      "manaRegen": { "value": 1, "range": [1, 2] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 15,
+      "strength": 12,
+      "intellect": 25
+    }
+  }
+}
