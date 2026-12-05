@@ -161,11 +161,39 @@ class AquilumApi(private val context: Context) {
         if (!response.ok) return emptyList()
         val root = response.result as? JSONObject ?: return emptyList()
         val array = root.optJSONArray("notes") ?: return emptyList()
+        return pathsFromJsonArray(array)
+    }
+
+    /**
+     * Пути заметок из ответа search_notes / list_notes / find_notes.
+     * Поддерживает notes / results / hits и строковые элементы.
+     */
+    fun parseSearchNotePaths(response: Response): List<String> {
+        if (!response.ok) return emptyList()
+        when (val result = response.result) {
+            is JSONObject -> {
+                val array = result.optJSONArray("notes")
+                    ?: result.optJSONArray("results")
+                    ?: result.optJSONArray("hits")
+                    ?: return emptyList()
+                return pathsFromJsonArray(array).distinct()
+            }
+            is org.json.JSONArray -> return pathsFromJsonArray(result).distinct()
+            else -> return emptyList()
+        }
+    }
+
+    private fun pathsFromJsonArray(array: org.json.JSONArray): List<String> {
         val paths = mutableListOf<String>()
         for (i in 0 until array.length()) {
             when (val value = array.get(i)) {
                 is String -> paths += value
-                is JSONObject -> paths += value.optString("path")
+                is JSONObject -> {
+                    val path = value.optString("path")
+                        .ifBlank { value.optString("note") }
+                        .ifBlank { value.optString("file") }
+                    if (path.isNotBlank()) paths += path
+                }
             }
         }
         return paths.filter { it.isNotBlank() }

@@ -121,7 +121,11 @@ class HomeFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (!::characterSpinner.isInitialized) return
-        applyCharacterNote(AdvisorSettings.selectedCharacter(requireContext()))
+        val selected = AdvisorSettings.selectedCharacter(requireContext())
+        suppressCharacterCallback = true
+        characterSpinner.setSelection(CharacterRole.entries.indexOf(selected))
+        suppressCharacterCallback = false
+        applyCharacterNote(selected)
     }
 
     fun receiveShareIntent(intent: Intent) {
@@ -207,7 +211,7 @@ class HomeFragment : Fragment() {
             output.text = NoteDisplay.formatNoteList(paths, "Папка «${AquilumApi.LIGMAR_FOLDER}»: $total")
             paths.firstOrNull { it.contains("Персонажи") && it.endsWith(".md") }?.let { sample ->
                 notePath.setText(sample)
-                persistCurrentNotePath(sample)
+                AdvisorSettings.setNotePath(requireContext(), sample)
             }
         }
     }
@@ -215,10 +219,10 @@ class HomeFragment : Fragment() {
     private fun readSelectedNote() {
         val path = notePath.text?.toString()?.trim().orEmpty()
         if (path.isEmpty()) {
-            output.text = "Укажите путь заметки"
+            output.text = "Укажите путь заметки или выберите персонажа в Настройках"
             return
         }
-        persistCurrentNotePath(path)
+        AdvisorSettings.setNotePath(requireContext(), path)
         val section = heading.text?.toString()?.trim().orEmpty().ifBlank { null }
         output.text = "Читаю $path…"
         viewLifecycleOwner.lifecycleScope.launch {
@@ -241,9 +245,7 @@ class HomeFragment : Fragment() {
     }
 
     private fun bindCharacterSpinner() {
-        val labels = (1..AdvisorSettings.CHARACTER_COUNT).map { slot ->
-            getString(R.string.character_picker_item, slot)
-        }
+        val labels = CharacterRole.entries.map { it.displayName }
         characterSpinner.adapter = ArrayAdapter(
             requireContext(),
             android.R.layout.simple_spinner_dropdown_item,
@@ -252,32 +254,24 @@ class HomeFragment : Fragment() {
         characterSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
                 if (suppressCharacterCallback) return
-                val slot = position + 1
-                AdvisorSettings.setSelectedCharacter(requireContext(), slot)
-                applyCharacterNote(slot)
+                val role = CharacterRole.fromIndex(position)
+                AdvisorSettings.setSelectedCharacter(requireContext(), role)
+                applyCharacterNote(role)
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
         val selected = AdvisorSettings.selectedCharacter(requireContext())
         suppressCharacterCallback = true
-        characterSpinner.setSelection(selected - 1)
+        characterSpinner.setSelection(CharacterRole.entries.indexOf(selected))
         suppressCharacterCallback = false
         applyCharacterNote(selected)
     }
 
-    private fun applyCharacterNote(slot: Int) {
-        val path = AdvisorSettings.characterNotePath(requireContext(), slot)
+    private fun applyCharacterNote(role: CharacterRole) {
+        val path = AdvisorSettings.characterNotePath(requireContext(), role)
         notePath.setText(path)
-        if (path.isNotBlank()) {
-            AdvisorSettings.setNotePath(requireContext(), path)
-        }
-    }
-
-    private fun persistCurrentNotePath(path: String) {
         AdvisorSettings.setNotePath(requireContext(), path)
-        val slot = AdvisorSettings.selectedCharacter(requireContext())
-        AdvisorSettings.setCharacterNotePath(requireContext(), slot, path)
     }
 
     private fun ensureReadyThen(block: () -> Unit) {
@@ -304,8 +298,8 @@ class HomeFragment : Fragment() {
                 "package=${discovery.packageName}\n" +
                 "api_version=${discovery.apiVersion ?: "?"}\n\n" +
                 "${getString(R.string.permission_why)}\n\n" +
-                "База, синхронизация и пути персонажей — в Настройках.\n" +
-                "На Главной выберите персонажа — подставится его заметка.\n" +
+                "База, синхронизация и заметки ролей — в Настройках.\n" +
+                "На Главной выберите Маг/Воин/… — подставится выбранная заметка.\n" +
                 "Дальше: «Список Ligmar» → «Читать заметку»."
         } else {
             "Aquilum не найден.\nУстановите сборку с External API."

@@ -1,17 +1,14 @@
 package com.trueflywood.ligmaraquilum
 
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.text.Editable
-import android.text.TextWatcher
-import android.util.TypedValue
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
@@ -21,6 +18,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -30,8 +30,16 @@ class SettingsFragment : Fragment() {
     private lateinit var workspaceSpinner: Spinner
     private lateinit var status: TextView
     private lateinit var output: TextView
-    private val characterNoteFields = mutableListOf<EditText>()
+    private lateinit var characterNotes: LinearLayout
 
+    private data class CharacterRow(
+        val role: CharacterRole,
+        val spinner: Spinner,
+        var options: List<String> = emptyList(),
+        var suppress: Boolean = false,
+    )
+
+    private val characterRows = mutableListOf<CharacterRow>()
     private var workspaces: List<AquilumApi.Workspace> = emptyList()
     private var suppressWorkspaceCallback = false
 
@@ -43,6 +51,7 @@ class SettingsFragment : Fragment() {
             output.text = getString(R.string.permission_why) + "\n\nРазрешение выдано. Загружаю базы…"
             refreshStatus()
             loadWorkspaces(showOutput = true)
+            loadCharacterNoteOptions()
         } else {
             output.text = "Разрешение ACCESS_API отклонено.\n\n${getString(R.string.permission_why)}"
             refreshStatus()
@@ -63,6 +72,7 @@ class SettingsFragment : Fragment() {
         workspaceSpinner = view.findViewById(R.id.workspaceSpinner)
         status = view.findViewById(R.id.settingsStatus)
         output = view.findViewById(R.id.settingsOutput)
+        characterNotes = view.findViewById(R.id.characterNotes)
 
         val syncBefore = view.findViewById<CheckBox>(R.id.syncBefore)
         syncBefore.isChecked = AdvisorSettings.syncBeforeAdvice(requireContext())
@@ -70,7 +80,7 @@ class SettingsFragment : Fragment() {
             AdvisorSettings.setSyncBeforeAdvice(requireContext(), checked)
         }
 
-        bindCharacterNoteFields(view.findViewById(R.id.characterNotes))
+        buildCharacterRows()
 
         workspaceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
@@ -78,13 +88,20 @@ class SettingsFragment : Fragment() {
                 val address = if (position <= 0) null else workspaces.getOrNull(position - 1)?.address
                 AdvisorSettings.setWorkspace(requireContext(), address)
                 refreshStatus()
+                loadCharacterNoteOptions()
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
         view.findViewById<Button>(R.id.refreshWorkspaces).setOnClickListener {
-            ensureReadyThen { loadWorkspaces(showOutput = true) }
+            ensureReadyThen {
+                loadWorkspaces(showOutput = true)
+                loadCharacterNoteOptions()
+            }
+        }
+        view.findViewById<Button>(R.id.refreshCharacterNotes).setOnClickListener {
+            ensureReadyThen { loadCharacterNoteOptions(showOutput = true) }
         }
 
         bindWorkspaceSpinner(emptyList())
@@ -92,7 +109,98 @@ class SettingsFragment : Fragment() {
         ensureReadyThen {
             refreshStatus()
             loadWorkspaces(showOutput = false)
+            loadCharacterNoteOptions()
         }
+    }
+
+    private fun buildCharacterRows() {
+        characterRows.clear()
+        characterNotes.removeAllViews()
+        val density = resources.displayMetrics
+        val labelPadTop = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12f, density).toInt()
+        for (role in CharacterRole.entries) {
+            val label = TextView(requireContext()).apply {
+                text = role.displayName
+                setPadding(0, labelPadTop, 0, 0)
+            }
+            val spinner = Spinner(requireContext())
+            val row = CharacterRow(role = role, spinner = spinner)
+            spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                    if (row.suppress) return
+                    val path = if (position <= 0) null else row.options.getOrNull(position - 1)
+                    AdvisorSettings.setCharacterNotePath(requireContext(), role, path)
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+            bindCharacterSpinner(row, emptyList())
+            characterNotes.addView(label)
+            characterNotes.addView(spinner)
+            characterRows += row
+        }
+    }
+
+    private fun loadCharacterNoteOptions(showOutput: Boolean = false) {
+        if (showOutput) {
+            output.text = "Поиск заметок персонажей…"
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    CharacterRole.entries.map { role ->
+                        async {
+                            val response = api.searchNotes(role.searchQuery)
+                            role to Pair(response, api.parseSearchNotePaths(response))
+                        }
+                    }.awaitAll()
+                }
+            }
+            if (!isAdded) return@launch
+            val summary = StringBuilder()
+            var anyError = false
+            for ((role, pair) in results) {
+                val (response, paths) = pair
+                val row = characterRows.firstOrNull { it.role == role } ?: continue
+                if (!response.ok) {
+                    anyError = true
+                    summary.appendLine("${role.displayName}: ошибка — ${response.error ?: "search_notes"}")
+                    bindCharacterSpinner(row, emptyList())
+                } else {
+                    summary.appendLine("${role.displayName}: ${paths.size} замет(ок) («${role.searchQuery}»)")
+                    bindCharacterSpinner(row, paths)
+                }
+            }
+            if (showOutput || anyError) {
+                output.text = summary.toString().trimEnd()
+            }
+        }
+    }
+
+    private fun bindCharacterSpinner(row: CharacterRow, paths: List<String>) {
+        val saved = AdvisorSettings.characterNotePath(requireContext(), row.role)
+        val options = paths.toMutableList()
+        if (saved.isNotBlank() && saved !in options) {
+            options.add(0, saved)
+        }
+        row.options = options
+        val labels = mutableListOf(getString(R.string.character_note_none))
+        labels += options.map { path ->
+            path.substringAfterLast('/').ifBlank { path }
+        }
+        row.suppress = true
+        row.spinner.adapter = ArrayAdapter(
+            requireContext(),
+            android.R.layout.simple_spinner_dropdown_item,
+            labels,
+        )
+        val index = if (saved.isBlank()) {
+            0
+        } else {
+            options.indexOf(saved).let { if (it >= 0) it + 1 else 0 }
+        }
+        row.spinner.setSelection(index.coerceIn(0, labels.lastIndex))
+        row.suppress = false
     }
 
     private fun loadWorkspaces(showOutput: Boolean) {
@@ -123,40 +231,6 @@ class SettingsFragment : Fragment() {
                 }
             }
             refreshStatus()
-        }
-    }
-
-    private fun bindCharacterNoteFields(container: LinearLayout) {
-        characterNoteFields.clear()
-        container.removeAllViews()
-        val density = resources.displayMetrics
-        val labelPadTop = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, density).toInt()
-        for (slot in 1..AdvisorSettings.CHARACTER_COUNT) {
-            val label = TextView(requireContext()).apply {
-                text = getString(R.string.character_slot_label, slot)
-                setPadding(0, labelPadTop, 0, 0)
-            }
-            val field = EditText(requireContext()).apply {
-                hint = getString(R.string.character_note_hint, slot)
-                setSingleLine(false)
-                maxLines = 2
-                inputType = android.text.InputType.TYPE_CLASS_TEXT
-                setText(AdvisorSettings.characterNotePath(requireContext(), slot))
-                addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                    override fun afterTextChanged(s: Editable?) {
-                        AdvisorSettings.setCharacterNotePath(
-                            requireContext(),
-                            slot,
-                            s?.toString().orEmpty(),
-                        )
-                    }
-                })
-            }
-            container.addView(label)
-            container.addView(field)
-            characterNoteFields += field
         }
     }
 

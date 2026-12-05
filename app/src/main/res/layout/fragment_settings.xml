@@ -59,6 +59,13 @@
             android:text="@string/settings_characters_hint"
             android:textAppearance="?attr/textAppearanceBody2" />
 
+        <Button
+            android:id="@+id/refreshCharacterNotes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/refresh_character_notes" />
+
         <LinearLayout
             android:id="@+id/characterNotes"
             android:layout_width="match_parent"
