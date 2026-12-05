@@ -1,0 +1,38 @@
+{
+  "id": "magic_pants",
+  "phase": "2b",
+  "note": "Полный предмет = склейка двух кадров (top + bottom) по вертикали; tooltip со скроллом.",
+  "frames": [
+    {
+      "file": "magic_pants_top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "requirements_partial"]
+    },
+    {
+      "file": "magic_pants_bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "expected": {
+    "name": "Волшебные брюки",
+    "power": 196,
+    "slot": "Ноги",
+    "tier": "IV",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 34, "bonus": 12 },
+      "resistance": { "value": 322, "bonus": 114 },
+      "evasion": { "value": 19, "range": [9, 24] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 23,
+      "strength": 17,
+      "intellect": 40
+    }
+  }
+}
