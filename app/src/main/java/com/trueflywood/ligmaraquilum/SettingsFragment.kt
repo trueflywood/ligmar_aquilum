@@ -28,6 +28,7 @@ import org.json.JSONObject
 class SettingsFragment : Fragment() {
     private lateinit var api: AquilumApi
     private lateinit var workspaceSpinner: Spinner
+    private lateinit var stashSpinner: Spinner
     private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var characterNotes: LinearLayout
@@ -40,6 +41,8 @@ class SettingsFragment : Fragment() {
     )
 
     private val characterRows = mutableListOf<CharacterRow>()
+    private var stashOptions: List<String> = emptyList()
+    private var suppressStashCallback = false
     private var workspaces: List<AquilumApi.Workspace> = emptyList()
     private var suppressWorkspaceCallback = false
 
@@ -51,7 +54,7 @@ class SettingsFragment : Fragment() {
             output.text = getString(R.string.permission_why) + "\n\nРазрешение выдано. Загружаю базы…"
             refreshStatus()
             loadWorkspaces(showOutput = true)
-            loadCharacterNoteOptions()
+            loadNoteOptions()
         } else {
             output.text = "Разрешение ACCESS_API отклонено.\n\n${getString(R.string.permission_why)}"
             refreshStatus()
@@ -70,6 +73,7 @@ class SettingsFragment : Fragment() {
 
         api = AquilumApi(requireContext())
         workspaceSpinner = view.findViewById(R.id.workspaceSpinner)
+        stashSpinner = view.findViewById(R.id.stashSpinner)
         status = view.findViewById(R.id.settingsStatus)
         output = view.findViewById(R.id.settingsOutput)
         characterNotes = view.findViewById(R.id.characterNotes)
@@ -80,6 +84,23 @@ class SettingsFragment : Fragment() {
             AdvisorSettings.setSyncBeforeAdvice(requireContext(), checked)
         }
 
+        stashSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                if (suppressStashCallback) return
+                val path = if (position <= 0) null else stashOptions.getOrNull(position - 1)
+                AdvisorSettings.setStashNotePath(requireContext(), path)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        bindPathSpinner(
+            spinner = stashSpinner,
+            savedPath = AdvisorSettings.stashNotePath(requireContext()),
+            paths = emptyList(),
+            onBound = { options -> stashOptions = options },
+            setSuppress = { suppressStashCallback = it },
+        )
+
         buildCharacterRows()
 
         workspaceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -88,7 +109,7 @@ class SettingsFragment : Fragment() {
                 val address = if (position <= 0) null else workspaces.getOrNull(position - 1)?.address
                 AdvisorSettings.setWorkspace(requireContext(), address)
                 refreshStatus()
-                loadCharacterNoteOptions()
+                loadNoteOptions()
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -97,11 +118,11 @@ class SettingsFragment : Fragment() {
         view.findViewById<Button>(R.id.refreshWorkspaces).setOnClickListener {
             ensureReadyThen {
                 loadWorkspaces(showOutput = true)
-                loadCharacterNoteOptions()
+                loadNoteOptions()
             }
         }
         view.findViewById<Button>(R.id.refreshCharacterNotes).setOnClickListener {
-            ensureReadyThen { loadCharacterNoteOptions(showOutput = true) }
+            ensureReadyThen { loadNoteOptions(showOutput = true) }
         }
 
         bindWorkspaceSpinner(emptyList())
@@ -109,10 +130,9 @@ class SettingsFragment : Fragment() {
         ensureReadyThen {
             refreshStatus()
             loadWorkspaces(showOutput = false)
-            loadCharacterNoteOptions()
+            loadNoteOptions()
         }
     }
-
     private fun buildCharacterRows() {
         characterRows.clear()
         characterNotes.removeAllViews()
@@ -141,9 +161,9 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun loadCharacterNoteOptions(showOutput: Boolean = false) {
+    private fun loadNoteOptions(showOutput: Boolean = false) {
         if (showOutput) {
-            output.text = "Поиск заметок персонажей…"
+            output.text = "Поиск заметок (тайник и персонажи)…"
         }
         viewLifecycleOwner.lifecycleScope.launch {
             data class RoleSearch(
@@ -153,6 +173,9 @@ class SettingsFragment : Fragment() {
                 val paths: List<String>,
             )
             data class SearchBatch(
+                val stashOk: Boolean,
+                val stashError: String?,
+                val stashPaths: List<String>,
                 val personazhOk: Boolean,
                 val personazhError: String?,
                 val personazhPaths: List<String>,
@@ -160,6 +183,14 @@ class SettingsFragment : Fragment() {
             )
             val batch = withContext(Dispatchers.IO) {
                 coroutineScope {
+                    val stashDeferred = async {
+                        val response = api.searchNotes(AdvisorSettings.STASH_SEARCH_QUERY)
+                        Triple(
+                            response.ok,
+                            response.error,
+                            if (response.ok) api.parseSearchNotePaths(response) else emptyList(),
+                        )
+                    }
                     val personazhDeferred = async {
                         val response = api.searchNotes(CharacterRole.PERSONAZH_SEARCH_QUERY)
                         Triple(
@@ -174,6 +205,7 @@ class SettingsFragment : Fragment() {
                             Triple(role, response, if (response.ok) api.parseSearchNotePaths(response) else emptyList())
                         }
                     }
+                    val (stashOk, stashError, stashPaths) = stashDeferred.await()
                     val (personazhOk, personazhError, personazhPaths) = personazhDeferred.await()
                     val roles = roleDeferred.awaitAll().map { (role, response, rolePaths) ->
                         // Сначала роль, потом «персонаж»; дубли из «персонаж» отбрасываем.
@@ -183,12 +215,32 @@ class SettingsFragment : Fragment() {
                         }.toList()
                         RoleSearch(role, response.ok, response.error, merged)
                     }
-                    SearchBatch(personazhOk, personazhError, personazhPaths, roles)
+                    SearchBatch(
+                        stashOk, stashError, stashPaths,
+                        personazhOk, personazhError, personazhPaths,
+                        roles,
+                    )
                 }
             }
             if (!isAdded) return@launch
             val summary = StringBuilder()
-            var anyError = !batch.personazhOk
+            var anyError = !batch.stashOk || !batch.personazhOk
+            if (!batch.stashOk) {
+                summary.appendLine(
+                    "«${AdvisorSettings.STASH_SEARCH_QUERY}»: ошибка — ${batch.stashError ?: "search_notes"}",
+                )
+            } else {
+                summary.appendLine(
+                    "«${AdvisorSettings.STASH_SEARCH_QUERY}»: ${batch.stashPaths.size} замет(ок)",
+                )
+            }
+            bindPathSpinner(
+                spinner = stashSpinner,
+                savedPath = AdvisorSettings.stashNotePath(requireContext()),
+                paths = batch.stashPaths,
+                onBound = { options -> stashOptions = options },
+                setSuppress = { suppressStashCallback = it },
+            )
             if (!batch.personazhOk) {
                 summary.appendLine(
                     "«${CharacterRole.PERSONAZH_SEARCH_QUERY}»: ошибка — ${batch.personazhError ?: "search_notes"}",
@@ -222,29 +274,44 @@ class SettingsFragment : Fragment() {
     }
 
     private fun bindCharacterSpinner(row: CharacterRow, paths: List<String>) {
-        val saved = AdvisorSettings.characterNotePath(requireContext(), row.role)
+        bindPathSpinner(
+            spinner = row.spinner,
+            savedPath = AdvisorSettings.characterNotePath(requireContext(), row.role),
+            paths = paths,
+            onBound = { options -> row.options = options },
+            setSuppress = { row.suppress = it },
+        )
+    }
+
+    private fun bindPathSpinner(
+        spinner: Spinner,
+        savedPath: String,
+        paths: List<String>,
+        onBound: (List<String>) -> Unit,
+        setSuppress: (Boolean) -> Unit,
+    ) {
         val options = paths.toMutableList()
-        if (saved.isNotBlank() && saved !in options) {
-            options.add(0, saved)
+        if (savedPath.isNotBlank() && savedPath !in options) {
+            options.add(0, savedPath)
         }
-        row.options = options
+        onBound(options)
         val labels = mutableListOf(getString(R.string.character_note_none))
         labels += options.map { path ->
             path.substringAfterLast('/').ifBlank { path }
         }
-        row.suppress = true
-        row.spinner.adapter = ArrayAdapter(
+        setSuppress(true)
+        spinner.adapter = ArrayAdapter(
             requireContext(),
             android.R.layout.simple_spinner_dropdown_item,
             labels,
         )
-        val index = if (saved.isBlank()) {
+        val index = if (savedPath.isBlank()) {
             0
         } else {
-            options.indexOf(saved).let { if (it >= 0) it + 1 else 0 }
+            options.indexOf(savedPath).let { if (it >= 0) it + 1 else 0 }
         }
-        row.spinner.setSelection(index.coerceIn(0, labels.lastIndex))
-        row.suppress = false
+        spinner.setSelection(index.coerceIn(0, labels.lastIndex))
+        setSuppress(false)
     }
 
     private fun loadWorkspaces(showOutput: Boolean) {
