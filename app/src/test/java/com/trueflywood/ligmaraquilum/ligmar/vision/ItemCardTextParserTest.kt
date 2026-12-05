@@ -1,0 +1,208 @@
+package com.trueflywood.ligmaraquilum.ligmar.vision
+
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class ItemCardTextParserTest {
+    @Test
+    fun scores_parsed_item_against_all_expected_json() {
+        val parser = ItemCardTextParser()
+        val variants = FixtureImages.listVariantDirs()
+        var pass = 0
+        val failures = ArrayList<String>()
+
+        for (variant in variants) {
+            val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+            val ocr = FixtureImages.loadText("screenshots/items/$variant/ocr.txt")
+            val parsed = parser.parse(ocr)
+            val score = scoreAgainstExpected(parsed, expected.getJSONObject("expected"))
+            if (score.ok) {
+                pass++
+            } else {
+                failures += "$variant: ${score.detail}"
+            }
+        }
+
+        val rate = pass.toFloat() / variants.size
+        assertTrue(
+            "OCR parse pass $pass/${variants.size}. Failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty() && rate >= 0.85f,
+        )
+    }
+
+    @Test
+    fun sample_hood_fields() {
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/волшебный-капюшон/редкий-ii-plus2/ocr.txt",
+        )
+        val item = ItemCardTextParser().parse(ocr)
+        assertEquals("Волшебный капюшон", item.name)
+        assertEquals(51, item.power)
+        assertEquals(Slot.HELMET, item.slot)
+        assertEquals(ItemRank.II, item.tier)
+        assertEquals(ItemQuality.RARE, item.quality)
+        assertEquals(2, item.enchant)
+        assertTrue(item.stats.any { it.key == "mana" && it.value == 22.0 })
+        assertEquals(7, item.requirements.level)
+    }
+
+    companion object {
+        data class Score(val ok: Boolean, val detail: String = "")
+
+        fun scoreAgainstExpected(parsed: ParsedItem, expected: JSONObject): Score {
+            val problems = ArrayList<String>()
+
+            val expName = expected.getString("name")
+            if (!expName.equals(parsed.name, ignoreCase = true)) {
+                problems += "name got=${parsed.name} want=$expName"
+            }
+
+            if (expected.has("power")) {
+                val want = expected.getInt("power")
+                if (parsed.power != want) problems += "power got=${parsed.power} want=$want"
+            }
+
+            if (expected.has("slot")) {
+                val wantLabel = expected.getString("slot")
+                val wantSlot = Slot.parse(wantLabel)
+                if (parsed.slot != wantSlot && parsed.slotLabel?.equals(wantLabel, true) != true) {
+                    problems += "slot got=${parsed.slotLabel}/${parsed.slot} want=$wantLabel"
+                }
+            }
+
+            if (expected.has("tier")) {
+                val want = ItemRank.parse(expected.getString("tier"))
+                if (parsed.tier != want) problems += "tier got=${parsed.tier} want=$want"
+            }
+
+            if (expected.has("quality")) {
+                val want = ItemQuality.parse(expected.getString("quality"))
+                val ui = if (expected.has("qualityUiLabel")) {
+                    ItemQuality.parse(expected.getString("qualityUiLabel"))
+                } else {
+                    want
+                }
+                if (parsed.quality != want && parsed.quality != ui) {
+                    problems += "quality got=${parsed.quality} want=$want"
+                }
+            }
+
+            if (expected.has("enchant")) {
+                val want = expected.getInt("enchant")
+                if (parsed.enchant != want) problems += "enchant got=${parsed.enchant} want=$want"
+            }
+
+            if (expected.has("stats")) {
+                val stats = expected.getJSONObject("stats")
+                val keys = stats.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val exp = stats.getJSONObject(key)
+                    val got = parsed.stats.filter { it.key == canonicalStatKey(key) }
+                    if (got.isEmpty()) {
+                        // affix/bonus keys may map to same base key; allow any matching value
+                        val soft = parsed.stats.filter { softStatMatch(key, it.key) }
+                        if (soft.isEmpty()) {
+                            problems += "missing stat $key"
+                            continue
+                        }
+                        if (!statValuesMatch(soft, exp)) {
+                            problems += "stat $key mismatch soft=${soft.map { it.value }}"
+                        }
+                    } else if (!statValuesMatch(got, exp)) {
+                        problems += "stat $key mismatch got=${got.map { "${it.value}/${it.min}-${it.max}" }}"
+                    }
+                }
+            }
+
+            if (expected.has("gemSockets")) {
+                val arr = expected.getJSONArray("gemSockets")
+                val wantEmpty = (0 until arr.length()).count {
+                    arr.getJSONObject(it).optString("state") == "empty"
+                }
+                if (parsed.gemSockets.empty != wantEmpty) {
+                    problems += "sockets empty got=${parsed.gemSockets.empty} want=$wantEmpty"
+                }
+            }
+
+            if (expected.has("requirements")) {
+                val req = expected.getJSONObject("requirements")
+                if (req.has("level") && parsed.requirements.level != req.getInt("level")) {
+                    problems += "req.level got=${parsed.requirements.level} want=${req.getInt("level")}"
+                }
+                if (req.has("strength") && parsed.requirements.strength != req.getInt("strength")) {
+                    problems += "req.str got=${parsed.requirements.strength}"
+                }
+                if (req.has("agility") && parsed.requirements.agility != req.getInt("agility")) {
+                    problems += "req.agi got=${parsed.requirements.agility}"
+                }
+                if (req.has("intellect") && parsed.requirements.intellect != req.getInt("intellect")) {
+                    problems += "req.int got=${parsed.requirements.intellect}"
+                }
+            }
+
+            if (expected.has("effect")) {
+                val eff = expected.getJSONObject("effect")
+                if (parsed.effect?.amount != eff.optInt("amount") ||
+                    parsed.effect?.restores != eff.optString("restores")
+                ) {
+                    problems += "effect mismatch got=${parsed.effect}"
+                }
+            }
+
+            return if (problems.isEmpty()) Score(true) else Score(false, problems.joinToString("; "))
+        }
+
+        private fun canonicalStatKey(key: String): String = when (key) {
+            "defenseAffix" -> "defense"
+            "resistanceAffix", "resistanceBonus" -> "resistance"
+            "physicalAttackAffix" -> "physicalAttack"
+            else -> key
+        }
+
+        private fun softStatMatch(expectedKey: String, parsedKey: String): Boolean =
+            canonicalStatKey(expectedKey) == parsedKey
+
+        private fun statValuesMatch(got: List<com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat>, exp: JSONObject): Boolean {
+            if (exp.has("min") && exp.has("max")) {
+                val min = exp.getDouble("min")
+                val max = exp.getDouble("max")
+                return got.any {
+                    close(it.min, min) && close(it.max, max) ||
+                        (close(it.value, min) && close(it.rangeMax, max))
+                }
+            }
+            if (exp.has("value")) {
+                val value = exp.getDouble("value")
+                val rangeOk = if (exp.has("range")) {
+                    val range = exp.getJSONArray("range")
+                    val r0 = range.getDouble(0)
+                    val r1 = range.getDouble(1)
+                    got.any { close(it.value, value) && close(it.rangeMin, r0) && close(it.rangeMax, r1) } ||
+                        got.any { close(it.value, value) }
+                } else {
+                    got.any { close(it.value, value) }
+                }
+                if (!rangeOk) return false
+                if (exp.has("bonus")) {
+                    val bonus = exp.getDouble("bonus")
+                    if (got.none { close(it.bonus, bonus) }) return false
+                }
+                return true
+            }
+            return true
+        }
+
+        private fun close(a: Double?, b: Double?, eps: Double = 0.011): Boolean {
+            if (a == null || b == null) return false
+            return abs(a - b) <= eps
+        }
+    }
+}

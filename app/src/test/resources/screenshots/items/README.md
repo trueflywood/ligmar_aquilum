@@ -80,6 +80,7 @@ screenshots/items/{slug-имени}/{редкость}-{tier}[-plusN]/
 | `top.jpg` / `bottom.jpg` | Кадры при скролле; полный предмет = склейка по вертикали |
 | `{slug}-{редкость}-{tier}[-plusN].png` | Crop иконки ровно по рамке качества (без полей снаружи, без кнопок) |
 | `expected.json` | Эталон: имя, статы, требования, `icon.file` + `icon.bbox` |
+| `ocr.txt` | Синтетический/эталонный текст tooltip для JVM-тестов `ItemCardTextParser` (не сырой ML Kit) |
 
 `icon.bbox` — координаты crop в пикселях исходного кадра (`source`): `{ x, y, width, height }`.  
 Заточка: `expected.enchant`; бейдж/точки на иконке (`enchantBadge` / `enchantDots`); зелёные статы — `fromEnchant: true`.  

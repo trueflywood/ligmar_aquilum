@@ -21,7 +21,9 @@ enum class ItemQuality(val displayName: String, val rank: Int) {
                         lower.startsWith(quality.displayName.lowercase()) ||
                         // усечённые формы в таблицах: «Эпик», «Легенд.»
                         when (quality) {
-                            COMMON -> lower.startsWith("обыч")
+                            // «Обычный» (UI) и «Обыкновенный» (slug/expected)
+                            COMMON -> (lower.startsWith("обыч") || lower.startsWith("обыкнов")) &&
+                                !lower.startsWith("необыч")
                             UNCOMMON -> lower.startsWith("необыч")
                             RARE -> lower.startsWith("редк")
                             EPIC -> lower.startsWith("эпик")
