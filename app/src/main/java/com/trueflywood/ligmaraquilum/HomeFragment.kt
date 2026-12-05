@@ -248,7 +248,7 @@ class HomeFragment : Fragment() {
             }
             thumb.scaleType = ImageView.ScaleType.FIT_CENTER
             thumb.setOnClickListener {
-                output.text = "Скриншот: ${item.displayName}\n${item.file.absolutePath}"
+                showScreenshotPreview(item.file)
             }
             remove.setOnClickListener {
                 val remaining = SharedImageStore.remove(requireContext(), item.id)
@@ -278,6 +278,12 @@ class HomeFragment : Fragment() {
             if (!bmp.isRecycled) bmp.recycle()
         }
         thumbBitmaps.clear()
+    }
+
+    private fun showScreenshotPreview(file: File) {
+        if (!isAdded || !file.isFile) return
+        ScreenshotPreviewDialog.newInstance(file)
+            .show(parentFragmentManager, ScreenshotPreviewDialog.TAG)
     }
 
     private fun recognizeScreenshots() {
