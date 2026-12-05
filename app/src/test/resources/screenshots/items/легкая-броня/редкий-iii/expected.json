@@ -1,0 +1,104 @@
+{
+  "id": "легкая-броня/редкий-iii",
+  "phase": "2b",
+  "note": "Отдельный вариант от эпический-iii / эпический-iv. Инвентарь (не надето): «Надеть», trash/star chrome; красные compare-дельты; top+bottom. Без заточки; четыре пустые ячейки.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "inventory_chrome",
+        "compare_deltas"
+      ]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": [
+        "stats",
+        "gem_sockets",
+        "requirements",
+        "inventory_chrome"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "легкая-броня-редкий-iii.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 682,
+      "y": 119,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по синей рамке; III; четыре точки-ячейки; без кнопок «Надеть» / «В тайник» / trash / star."
+  },
+  "expected": {
+    "name": "Легкая броня",
+    "power": 56,
+    "slot": "Грудь",
+    "tier": "III",
+    "quality": "Редкий",
+    "equipped": false,
+    "ui": {
+      "context": "inventory",
+      "primaryAction": "Надеть",
+      "chrome": [
+        "trash",
+        "favorite_star",
+        "dismantle"
+      ],
+      "compareDeltas": true
+    },
+    "stats": {
+      "defense": {
+        "value": 74,
+        "compareDelta": -7
+      },
+      "resistance": {
+        "value": 114,
+        "compareDelta": -10
+      },
+      "requirementsReduction": {
+        "value": -18,
+        "unit": "%",
+        "range": [
+          10,
+          20
+        ]
+      }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      },
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      },
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      },
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 13,
+      "strength": 12,
+      "agility": 13,
+      "unmet": []
+    }
+  }
+}

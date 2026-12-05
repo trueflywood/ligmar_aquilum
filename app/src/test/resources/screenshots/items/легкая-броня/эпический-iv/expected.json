@@ -1,0 +1,112 @@
+{
+  "id": "легкая-броня/эпический-iv",
+  "phase": "2b",
+  "note": "Отдельный вариант от эпический-iii / редкий-iii. Инвентарь (не надето): «Надеть», trash/star chrome; зелёные compare-дельты; top+bottom (требования на bottom с красными unmet). Без заточки; две пустые ячейки.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "inventory_chrome",
+        "compare_deltas",
+        "requirements_partial"
+      ]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": [
+        "requirements",
+        "unmet_requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "легкая-броня-эпический-iv.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 122,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "IV",
+    "note": "Иконка справа ровно по фиолетовой рамке; IV; зелёная стрелка сравнения; две точки-ячейки; без кнопок «Надеть» / «В тайник» / trash / star."
+  },
+  "expected": {
+    "name": "Легкая броня",
+    "power": 199,
+    "slot": "Грудь",
+    "tier": "IV",
+    "quality": "Эпический",
+    "equipped": false,
+    "ui": {
+      "context": "inventory",
+      "primaryAction": "Надеть",
+      "chrome": [
+        "trash",
+        "favorite_star",
+        "dismantle"
+      ],
+      "compareDeltas": true
+    },
+    "stats": {
+      "defense": {
+        "value": 139,
+        "compareDelta": 58
+      },
+      "resistance": {
+        "value": 214,
+        "compareDelta": 90
+      },
+      "health": {
+        "value": 14,
+        "range": [
+          10,
+          30
+        ]
+      },
+      "physicalDamageTaken": {
+        "value": -1,
+        "unit": "%",
+        "range": [
+          1,
+          1
+        ]
+      },
+      "stealth": {
+        "value": 1,
+        "range": [
+          1,
+          2
+        ]
+      }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      },
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 21,
+      "strength": 25,
+      "agility": 26,
+      "unmet": [
+        "level",
+        "strength"
+      ]
+    }
+  }
+}
