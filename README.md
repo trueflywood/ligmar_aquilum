@@ -1,8 +1,8 @@
 # Ligmar Aquilum
 
-Kotlin Android-приложение: советы по **Ligmar Online** с опорой на базу знаний в [Aquilum](https://github.com/trueflywood/Aquilum) и (далее) нейросеть.
+Kotlin Android-приложение: **скриншот предмета → распознавание → совет** по **Ligmar Online**, с опорой на базу в [Aquilum](https://github.com/trueflywood/Aquilum) и детерминированный советник (далее — LLM).
 
-Фаза 1: надёжный IPC к Aquilum — `resolveContentProvider`, `ACCESS_API`, workspace, `list_notes` / `read_note` / `sync_now`, человекочитаемый текст заметок. Скриншоты через Share. Советы и LLM — следующие фазы; `aquilum-client` остаётся стендом API.
+Уже есть: IPC к Aquilum, Share-галерея скринов, настройки ролей/тайника, доменная модель и md-парсер карточек (фаза 2). Дальше по плану: распознавание скрина (фаза **2b**, по команде владельца), советник по `ParsedItem`, UX, LLM. `aquilum-client` остаётся стендом API.
 
 ## Требования
 
@@ -21,9 +21,9 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.8/LigmarAdvisor_0.1.8.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.15/LigmarAdvisor_0.1.15.apk
 
-Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor** (накапливаются). Выбор базы — в **Настройках**. Чтение: «Список Ligmar» → «Читать заметку».
+Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor** (накапливаются; распознавание — фаза 2b). Выбор базы и ролей — в **Настройках**.
 
 ## Дорожная карта
 
@@ -33,8 +33,9 @@ APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.8/Ligm
 
 0. Гигиена репо для агентов  
 1. Надёжный клиент Aquilum (permission, `read_note`, workspaces, sync)  
-2. Парсер карточек Ligmar Online  
-3. Детерминированный советник экипировки/флаконов  
+2. Парсер md-карточек Ligmar Online (контекст из Aquilum)  
+2b. Распознавание предмета со скриншота (crop + OCR/vision → `ParsedItem`) — **не начинать без «делай»**  
+3. Детерминированный советник (вход: распознанный предмет + база)  
 4. UX советника  
 5. LLM поверх фактов из базы  
 6. (Опционально) запись обратно в Aquilum  
