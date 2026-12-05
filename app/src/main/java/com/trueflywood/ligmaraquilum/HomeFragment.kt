@@ -1,6 +1,7 @@
 package com.trueflywood.ligmaraquilum
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -19,6 +20,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,11 +36,17 @@ class HomeFragment : Fragment() {
     private lateinit var screenshotCount: TextView
     private lateinit var screenshotScroll: View
     private lateinit var screenshotStrip: LinearLayout
+    private lateinit var screenshotActions: View
     private lateinit var clearShare: Button
+    private lateinit var recognizeShare: Button
+    private lateinit var recognitionHeader: TextView
+    private lateinit var recognitionResults: LinearLayout
 
     private var screenshots: List<SharedImageStore.Item> = emptyList()
     private var pendingShareIntent: Intent? = null
     private var suppressCharacterCallback = false
+    private var recognizing = false
+    private val iconBitmaps = ArrayList<Bitmap>()
 
     private val requestAccess = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -71,7 +79,11 @@ class HomeFragment : Fragment() {
         screenshotCount = view.findViewById(R.id.screenshotCount)
         screenshotScroll = view.findViewById(R.id.screenshotScroll)
         screenshotStrip = view.findViewById(R.id.screenshotStrip)
+        screenshotActions = view.findViewById(R.id.screenshotActions)
         clearShare = view.findViewById(R.id.clearShare)
+        recognizeShare = view.findViewById(R.id.recognizeShare)
+        recognitionHeader = view.findViewById(R.id.recognitionHeader)
+        recognitionResults = view.findViewById(R.id.recognitionResults)
 
         bindCharacterSpinner()
 
@@ -103,9 +115,11 @@ class HomeFragment : Fragment() {
         }
         clearShare.setOnClickListener {
             SharedImageStore.clear(requireContext())
+            clearRecognitionResults()
             renderScreenshots(emptyList())
             output.text = getString(R.string.screenshots_cleared)
         }
+        recognizeShare.setOnClickListener { recognizeScreenshots() }
 
         renderScreenshots(SharedImageStore.list(requireContext()))
 
@@ -170,12 +184,13 @@ class HomeFragment : Fragment() {
         if (items.isEmpty()) {
             screenshotCount.text = getString(R.string.screenshots_empty)
             screenshotScroll.visibility = View.GONE
-            clearShare.visibility = View.GONE
+            screenshotActions.visibility = View.GONE
             return
         }
         screenshotCount.text = getString(R.string.screenshots_count, items.size)
         screenshotScroll.visibility = View.VISIBLE
-        clearShare.visibility = View.VISIBLE
+        screenshotActions.visibility = View.VISIBLE
+        recognizeShare.isEnabled = !recognizing
         val inflater = LayoutInflater.from(requireContext())
         for (item in items) {
             val thumbRoot = inflater.inflate(R.layout.item_screenshot_thumb, screenshotStrip, false)
@@ -192,6 +207,82 @@ class HomeFragment : Fragment() {
             }
             screenshotStrip.addView(thumbRoot)
         }
+    }
+
+    private fun recognizeScreenshots() {
+        if (recognizing) return
+        val items = screenshots.ifEmpty { SharedImageStore.list(requireContext()) }
+        if (items.isEmpty()) {
+            output.text = getString(R.string.recognize_empty)
+            return
+        }
+        recognizing = true
+        recognizeShare.isEnabled = false
+        output.text = getString(R.string.recognize_running)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                val recognizer = SharedScreenshotRecognizer.createDefault(requireContext())
+                try {
+                    runCatching { recognizer.recognize(items) }
+                } finally {
+                    recognizer.close()
+                }
+            }
+            if (!isAdded) return@launch
+            recognizing = false
+            recognizeShare.isEnabled = screenshots.isNotEmpty()
+            result.onSuccess { cards ->
+                renderRecognitionResults(cards)
+                output.text = getString(R.string.recognize_done, cards.size)
+            }.onFailure { error ->
+                clearRecognitionResults()
+                output.text = getString(
+                    R.string.recognize_failed,
+                    error.message ?: error.toString(),
+                )
+            }
+        }
+    }
+
+    private fun renderRecognitionResults(cards: List<SharedScreenshotRecognizer.Card>) {
+        clearRecognitionResults()
+        if (cards.isEmpty()) {
+            recognitionHeader.visibility = View.GONE
+            recognitionResults.visibility = View.GONE
+            return
+        }
+        recognitionHeader.visibility = View.VISIBLE
+        recognitionResults.visibility = View.VISIBLE
+        val inflater = LayoutInflater.from(requireContext())
+        for (card in cards) {
+            val row = inflater.inflate(R.layout.item_recognition_result, recognitionResults, false)
+            val icon = row.findViewById<ImageView>(R.id.resultIcon)
+            val summary = row.findViewById<TextView>(R.id.resultSummary)
+            val bmp = card.iconBitmap
+            if (bmp != null) {
+                iconBitmaps += bmp
+                icon.setImageBitmap(bmp)
+            } else {
+                icon.setImageDrawable(null)
+            }
+            summary.text = card.summary
+            recognitionResults.addView(row)
+        }
+    }
+
+    private fun clearRecognitionResults() {
+        recognitionResults.removeAllViews()
+        recognitionHeader.visibility = View.GONE
+        recognitionResults.visibility = View.GONE
+        iconBitmaps.forEach { bmp ->
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        iconBitmaps.clear()
+    }
+
+    override fun onDestroyView() {
+        clearRecognitionResults()
+        super.onDestroyView()
     }
 
     private fun listLigmarNotes() {

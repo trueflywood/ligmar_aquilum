@@ -45,12 +45,44 @@
                 android:orientation="horizontal" />
         </HorizontalScrollView>
 
-        <Button
-            android:id="@+id/clearShare"
+        <LinearLayout
+            android:id="@+id/screenshotActions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="@string/clear_share"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/recognizeShare"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/recognize_share" />
+
+            <Button
+                android:id="@+id/clearShare"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="@string/clear_share" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/recognitionHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/recognition_section"
+            android:textAppearance="?attr/textAppearanceSubtitle2"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/recognitionResults"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
             android:visibility="gone" />
 
         <TextView

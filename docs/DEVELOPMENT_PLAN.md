@@ -218,7 +218,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 - [x] Модель `ParsedItem` (название, слот/тип если есть, статы, качество/ранг если удалось, crop иконки, confidence, сырой OCR-текст).
 - [x] Пайплайн (библиотека): кадр → **вырезка иконки** (`IconCropper`) → **OCR** (`TextRecognizer` / ML Kit) → `ItemCardTextParser` → `ParsedItem`.
 - [ ] Сопоставление с базой Aquilum по имени (`search_notes` / заметки в `Предметы/`), если найдено — дополнить полями из md.
-- [ ] UI: превью распознанного (иконка + поля) с возможностью поправить название вручную до совета.
+- [x] UI smoke: на Главной «Распознать» / «Очистить»; превью иконки + parsed/OCR summary (правка названия вручную — позже).
 - [x] Фикстуры: ~40 вариантов в `screenshots/items/…` + `expected.json` + `ocr.txt`; JVM-тесты crop (IoU≥0.85) и скоринг полей.
 - [x] Стек OCR: on-device **ML Kit Text Recognition** (latin model, best-effort Cyrillic) + детерминированный текстовый парсер; при необходимости позже tess-two(rus) за тем же `TextRecognizer`.
 
@@ -226,7 +226,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 
 **Зависимости:** Share-галерея (уже есть); фаза 2 (md) желательна для обогащения из Aquilum, но crop+OCR можно прототипировать на фикстурах изображений.
 
-**Что сделано (срез):** пакет `ligmar/vision` — crop рамки редкости, парсер tooltip-текста, `ScreenshotItemParser`, ML Kit-обёртка; тесты на 40 фикстурах.
+**Что сделано (срез):** пакет `ligmar/vision` — crop рамки редкости, парсер tooltip-текста, `ScreenshotItemParser`, ML Kit-обёртка; тесты на 40 фикстурах. v0.1.16 — кнопки «Распознать»/«Очистить» на Главной, группировка top+bottom, карточки результата.
 
 ---
 
@@ -340,4 +340,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-05 | 2 | v0.1.15: domain model, md table parser, LigmarRepository, fixture unit tests |
 | 2026-12-05 | — | **Уточнение владельца:** цель продукта = screenshot → parse item → advice; добавлена фаза **2b** (OCR/vision); фаза 3 явно потребляет `ParsedItem`. OCR не кодить до «делай». |
 | 2026-12-05 | 2b | Первый рабочий срез: `IconCropper` + `ItemCardTextParser` + `ParsedItem` + ML Kit `TextRecognizer`; фикстуры/тесты ~40 вариантов; UI и Aquilum-match ещё todo. |
+| 2026-12-05 | 2b | v0.1.16: Главная — «Распознать»/«Очистить», превью crop+OCR; `ScreenshotGrouper` для пар top+bottom. |
 

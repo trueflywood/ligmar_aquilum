@@ -21,9 +21,9 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.15/LigmarAdvisor_0.1.15.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.16/LigmarAdvisor_0.1.16.apk
 
-Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor** (накапливаются; пайплайн crop+OCR — `ligmar/vision`, UI распознавания ещё в работе). Выбор базы и ролей — в **Настройках**.
+Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor** → **Распознать** (crop иконки + OCR на устройстве). **Очистить** сбрасывает список. Выбор базы и ролей — в **Настройках**.
 
 ### OCR / vision (фаза 2b)
 
@@ -40,7 +40,7 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 0. Гигиена репо для агентов  
 1. Надёжный клиент Aquilum (permission, `read_note`, workspaces, sync)  
 2. Парсер md-карточек Ligmar Online (контекст из Aquilum)  
-2b. Распознавание предмета со скриншота (crop + ML Kit OCR → `ParsedItem`) — **doing** (библиотека+тесты; UI ещё todo)  
+2b. Распознавание предмета со скриншота (crop + ML Kit OCR → `ParsedItem`) — **doing** (библиотека + кнопка «Распознать» на Главной)  
 3. Детерминированный советник (вход: распознанный предмет + база)  
 4. UX советника  
 5. LLM поверх фактов из базы  

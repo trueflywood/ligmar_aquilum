@@ -8,7 +8,14 @@
     <string name="query_hint">Поиск (search_notes)</string>
     <string name="share_hint">Скриншоты: «Поделиться» → Ligmar Advisor (можно несколько подряд)</string>
     <string name="share_preview_cd">Скриншот</string>
-    <string name="clear_share">Очистить все скриншоты</string>
+    <string name="clear_share">Очистить</string>
+    <string name="recognize_share">Распознать</string>
+    <string name="recognize_running">Распознаю скриншоты…</string>
+    <string name="recognize_empty">Нет скриншотов для распознавания</string>
+    <string name="recognize_done">Распознано предметов: %d</string>
+    <string name="recognize_failed">Ошибка распознавания: %1$s</string>
+    <string name="recognition_section">Результат распознавания</string>
+    <string name="recognized_icon_cd">Иконка предмета</string>
     <string name="share_received">Скриншоты добавлены</string>
     <string name="share_failed">Не удалось открыть изображение из «Поделиться»</string>
     <string name="screenshots_empty">Скриншотов пока нет</string>

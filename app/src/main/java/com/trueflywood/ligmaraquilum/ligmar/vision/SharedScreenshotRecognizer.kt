@@ -1,0 +1,139 @@
+package com.trueflywood.ligmaraquilum.ligmar.vision
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.trueflywood.ligmaraquilum.SharedImageStore
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import java.io.File
+
+/**
+ * Запуск Phase 2b на списке Share-скринов: группировка → crop + OCR → карточки для UI.
+ */
+class SharedScreenshotRecognizer(
+    private val textRecognizer: TextRecognizer = MlKitTextRecognizer(),
+) {
+    data class Card(
+        val sourceIds: List<String>,
+        val multiFrame: Boolean,
+        val item: ParsedItem,
+        val iconBitmap: Bitmap?,
+        val summary: String,
+    )
+
+    suspend fun recognize(items: List<SharedImageStore.Item>): List<Card> {
+        if (items.isEmpty()) return emptyList()
+        val parser = ScreenshotItemParser(textRecognizer = textRecognizer)
+        val cropper = IconCropper()
+        val groups = ScreenshotGrouper.group(items)
+        val cards = ArrayList<Card>(groups.size)
+        for (group in groups) {
+            val frames = group.frames.mapIndexed { index, shared ->
+                val image = loadArgb(shared.file)
+                val role = when {
+                    !group.multiFrame -> ScreenshotItemParser.Frame.Role.FULL
+                    index == 0 -> ScreenshotItemParser.Frame.Role.TOP
+                    else -> ScreenshotItemParser.Frame.Role.BOTTOM
+                }
+                ScreenshotItemParser.Frame(image, role)
+            }
+            val parsed = parser.parse(frames)
+            val iconSource = frames.first().image
+            val iconBitmap = parsed.iconBounds?.let { bounds ->
+                iconSource.crop(bounds).toBitmap()
+            } ?: cropper.find(iconSource)?.let { found ->
+                iconSource.crop(found.bounds).toBitmap()
+            }
+            cards += Card(
+                sourceIds = group.frames.map { it.id },
+                multiFrame = group.multiFrame,
+                item = parsed,
+                iconBitmap = iconBitmap,
+                summary = formatSummary(parsed, group.multiFrame),
+            )
+        }
+        return cards
+    }
+
+    fun close() {
+        (textRecognizer as? MlKitTextRecognizer)?.close()
+    }
+
+    companion object {
+        fun formatSummary(item: ParsedItem, multiFrame: Boolean): String = buildString {
+            val title = item.name?.ifBlank { null } ?: "(без названия)"
+            appendLine(title)
+            val meta = listOfNotNull(
+                item.quality.takeIf { it != ItemQuality.UNKNOWN }?.displayName,
+                item.tier.takeIf { it != ItemRank.UNKNOWN }?.label,
+                item.enchant?.let { "+$it" },
+            )
+            if (meta.isNotEmpty()) appendLine(meta.joinToString(" · "))
+            val powerSlot = listOfNotNull(
+                item.power?.let { "Мощь $it" },
+                item.slotLabel,
+            )
+            if (powerSlot.isNotEmpty()) appendLine(powerSlot.joinToString(" · "))
+            if (item.stats.isNotEmpty()) {
+                appendLine(
+                    item.stats.take(6).joinToString("\n") { stat ->
+                        when {
+                            stat.min != null && stat.max != null ->
+                                "${stat.label}: ${fmt(stat.min)}–${fmt(stat.max)}"
+                            else -> {
+                                val range = if (stat.rangeMin != null && stat.rangeMax != null) {
+                                    " (${fmt(stat.rangeMin)}–${fmt(stat.rangeMax)})"
+                                } else {
+                                    ""
+                                }
+                                val bonus = stat.bonus?.let { " +${fmt(it)}" }.orEmpty()
+                                "${stat.label}: ${fmt(stat.value)}${stat.unit.orEmpty()}$bonus$range"
+                            }
+                        }
+                    },
+                )
+            }
+            item.effect?.let { effect ->
+                appendLine(
+                    effect.text
+                        ?: "Эффект: ${effect.restores} ${effect.amount}/${effect.durationSec}с",
+                )
+            }
+            if (item.gemSockets.total > 0) {
+                appendLine("Ячейки: ${item.gemSockets.empty} пустых / ${item.gemSockets.total}")
+            }
+            if (multiFrame) appendLine("(склейка top+bottom)")
+            appendLine("уверенность ${"%.0f".format(item.confidence * 100)}%")
+            val raw = item.rawOcrText.trim()
+            if (raw.isNotEmpty()) {
+                appendLine("--- OCR ---")
+                append(raw.lines().take(12).joinToString("\n"))
+                if (raw.lines().size > 12) append("\n…")
+            }
+        }.trimEnd()
+
+        private fun fmt(value: Double?): String {
+            if (value == null) return "?"
+            return if (value % 1.0 == 0.0) value.toInt().toString()
+            else "%.2f".format(value).trimEnd('0').trimEnd('.')
+        }
+
+        fun loadArgb(file: File): ArgbImage {
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts)
+                ?: error("Не удалось декодировать ${file.name}")
+            return argbImageFromBitmap(bitmap)
+        }
+
+        fun createDefault(context: Context): SharedScreenshotRecognizer {
+            // context reserved for future tess data / prefs
+            @Suppress("UNUSED_PARAMETER")
+            val unused = context
+            return SharedScreenshotRecognizer()
+        }
+    }
+}
