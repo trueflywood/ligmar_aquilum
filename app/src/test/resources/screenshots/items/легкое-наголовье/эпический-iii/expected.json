@@ -1,0 +1,49 @@
+{
+  "id": "легкое-наголовье/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкое-наголовье-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 153,
+      "width": 168,
+      "height": 189
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Легкое наголовье",
+    "power": 83,
+    "slot": "Голова",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "evasion": { "value": 24 },
+      "defenseAffix": { "value": 17, "range": [12, 45] },
+      "physicalDamageTaken": { "value": -1, "unit": "%", "range": [1, 1] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 14,
+      "strength": 18
+    }
+  }
+}

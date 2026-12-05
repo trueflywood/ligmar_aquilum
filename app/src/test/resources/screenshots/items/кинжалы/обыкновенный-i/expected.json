@@ -1,0 +1,51 @@
+{
+  "id": "кинжалы/обыкновенный-i",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. В UI «Обычный»; slug — обыкновенный. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "кинжалы-обыкновенный-i.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 193,
+      "width": 172,
+      "height": 180
+    },
+    "tierBadge": "I",
+    "note": "Иконка справа ровно по серо-голубой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Кинжалы",
+    "power": 1,
+    "slot": "Оружие",
+    "tier": "I",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "physicalAttack": { "min": 15, "max": 25 },
+      "attackSpeed": { "value": 1.25, "unit": "удар/с" }
+    },
+    "requirements": {
+      "world": "I",
+      "classes": ["Убийца"],
+      "level": 1,
+      "strength": 5,
+      "agility": 5
+    }
+  }
+}

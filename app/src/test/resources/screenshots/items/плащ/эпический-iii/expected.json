@@ -1,0 +1,47 @@
+{
+  "id": "плащ/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Отдельный вариант от обыкновенный-iii и редкий-iii-plus3. Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "плащ-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 150,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Плащ",
+    "power": 81,
+    "slot": "Плечи",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "evasion": { "value": 49 },
+      "mana": { "value": 25, "range": [15, 50] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 17
+    }
+  }
+}
