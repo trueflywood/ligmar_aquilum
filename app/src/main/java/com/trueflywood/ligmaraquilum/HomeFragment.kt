@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -39,6 +40,7 @@ class HomeFragment : Fragment() {
     private lateinit var screenshotActions: View
     private lateinit var clearShare: Button
     private lateinit var recognizeShare: Button
+    private lateinit var pickFromGallery: Button
     private lateinit var recognitionHeader: TextView
     private lateinit var recognitionResults: LinearLayout
 
@@ -58,6 +60,17 @@ class HomeFragment : Fragment() {
         } else {
             output.text = "Разрешение ACCESS_API отклонено.\n\n${getString(R.string.permission_why)}"
         }
+    }
+
+    private val pickImages = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { uris ->
+        if (!isAdded) return@registerForActivityResult
+        if (uris.isEmpty()) {
+            output.text = getString(R.string.pick_cancelled)
+            return@registerForActivityResult
+        }
+        importImageUris(uris, fromGallery = true)
     }
 
     override fun onCreateView(
@@ -82,6 +95,7 @@ class HomeFragment : Fragment() {
         screenshotActions = view.findViewById(R.id.screenshotActions)
         clearShare = view.findViewById(R.id.clearShare)
         recognizeShare = view.findViewById(R.id.recognizeShare)
+        pickFromGallery = view.findViewById(R.id.pickFromGallery)
         recognitionHeader = view.findViewById(R.id.recognitionHeader)
         recognitionResults = view.findViewById(R.id.recognitionResults)
 
@@ -120,6 +134,11 @@ class HomeFragment : Fragment() {
             output.text = getString(R.string.screenshots_cleared)
         }
         recognizeShare.setOnClickListener { recognizeScreenshots() }
+        pickFromGallery.setOnClickListener {
+            pickImages.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        }
 
         renderScreenshots(SharedImageStore.list(requireContext()))
 
@@ -161,7 +180,15 @@ class HomeFragment : Fragment() {
             output.text = getString(R.string.share_failed)
             return
         }
-        output.text = "Сохраняю скриншоты (${uris.size})…"
+        importImageUris(uris, fromGallery = false)
+    }
+
+    private fun importImageUris(uris: List<Uri>, fromGallery: Boolean) {
+        output.text = if (fromGallery) {
+            getString(R.string.pick_importing, uris.size)
+        } else {
+            "Сохраняю скриншоты (${uris.size})…"
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             val imported = withContext(Dispatchers.IO) {
                 runCatching { SharedImageStore.importAll(requireContext(), uris) }
@@ -172,7 +199,12 @@ class HomeFragment : Fragment() {
                 output.text = "${getString(R.string.share_received)}: +${uris.size}\n" +
                     "Всего в приложении: ${items.size}"
             }.onFailure { error ->
-                output.text = "${getString(R.string.share_failed)}\n${error.message ?: error}"
+                val failLabel = if (fromGallery) {
+                    getString(R.string.pick_from_gallery)
+                } else {
+                    getString(R.string.share_failed)
+                }
+                output.text = "$failLabel\n${error.message ?: error}"
                 renderScreenshots(SharedImageStore.list(requireContext()))
             }
         }

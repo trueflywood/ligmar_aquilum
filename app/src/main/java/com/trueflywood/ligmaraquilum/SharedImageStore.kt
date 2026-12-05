@@ -10,7 +10,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Накопление скриншотов из Share / «Отправить».
+ * Накопление скриншотов из Share / «Отправить» / выбора из галереи.
  * Файлы живут в filesDir (не в cache), индекс — SharedPreferences.
  */
 object SharedImageStore {

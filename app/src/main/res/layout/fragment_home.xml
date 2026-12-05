@@ -20,6 +20,13 @@
             android:text="@string/share_hint"
             android:textAppearance="?attr/textAppearanceBody2" />
 
+        <Button
+            android:id="@+id/pickFromGallery"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/pick_from_gallery" />
+
         <TextView
             android:id="@+id/screenshotCount"
             android:layout_width="match_parent"

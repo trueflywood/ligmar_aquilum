@@ -6,7 +6,10 @@
     <string name="search">Поиск в базе</string>
     <string name="sync_status">sync_status</string>
     <string name="query_hint">Поиск (search_notes)</string>
-    <string name="share_hint">Скриншоты: «Поделиться» → Ligmar Advisor (можно несколько подряд)</string>
+    <string name="share_hint">Скриншоты: «Поделиться» → Ligmar Advisor или кнопка «Из галереи» (можно несколько)</string>
+    <string name="pick_from_gallery">Из галереи</string>
+    <string name="pick_cancelled">Выбор изображений отменён</string>
+    <string name="pick_importing">Добавляю из галереи (%d)…</string>
     <string name="share_preview_cd">Скриншот</string>
     <string name="clear_share">Очистить</string>
     <string name="recognize_share">Распознать</string>
