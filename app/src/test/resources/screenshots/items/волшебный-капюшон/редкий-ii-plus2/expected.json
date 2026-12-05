@@ -1,18 +1,18 @@
 {
-  "id": "magic_hood",
+  "id": "волшебный-капюшон/редкий-ii-plus2",
   "phase": "2b",
   "singleFrame": true,
   "note": "Один кадр без скролла: весь tooltip предмета виден целиком.",
   "frames": [
     {
-      "file": "magic_hood.jpg",
+      "file": "full.jpg",
       "role": "full",
       "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
     }
   ],
   "icon": {
-    "file": "волшебный-капюшон-редкий-ii-plus2.png",
-    "source": "magic_hood.jpg",
+    "file": "icon.png",
+    "source": "full.jpg",
     "bbox": {
       "x": 689,
       "y": 137,

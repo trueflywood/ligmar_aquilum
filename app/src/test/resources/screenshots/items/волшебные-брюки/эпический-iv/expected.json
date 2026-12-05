@@ -1,22 +1,22 @@
 {
-  "id": "magic_pants",
+  "id": "волшебные-брюки/эпический-iv",
   "phase": "2b",
   "note": "Полный предмет = склейка двух кадров (top + bottom) по вертикали; tooltip со скроллом.",
   "frames": [
     {
-      "file": "magic_pants_top.jpg",
+      "file": "top.jpg",
       "role": "top",
       "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "requirements_partial"]
     },
     {
-      "file": "magic_pants_bottom.jpg",
+      "file": "bottom.jpg",
       "role": "bottom",
       "covers": ["requirements"]
     }
   ],
   "icon": {
-    "file": "волшебные-брюки-эпический-iv.png",
-    "source": "magic_pants_top.jpg",
+    "file": "icon.png",
+    "source": "top.jpg",
     "bbox": {
       "x": 696,
       "y": 117,

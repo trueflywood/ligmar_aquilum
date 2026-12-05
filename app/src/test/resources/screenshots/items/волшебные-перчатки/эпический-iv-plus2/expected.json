@@ -1,22 +1,22 @@
 {
-  "id": "magic_gloves",
+  "id": "волшебные-перчатки/эпический-iv-plus2",
   "phase": "2b",
   "note": "Полный предмет = склейка двух кадров (top + bottom) по вертикали; tooltip со скроллом. Заточка +2: две точки на иконке и зелёные бонусы к защите/сопротивлению.",
   "frames": [
     {
-      "file": "magic_gloves_top.jpg",
+      "file": "top.jpg",
       "role": "top",
       "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements_partial"]
     },
     {
-      "file": "magic_gloves_bottom.jpg",
+      "file": "bottom.jpg",
       "role": "bottom",
       "covers": ["requirements"]
     }
   ],
   "icon": {
-    "file": "волшебные-перчатки-эпический-iv-plus2.png",
-    "source": "magic_gloves_top.jpg",
+    "file": "icon.png",
+    "source": "top.jpg",
     "bbox": {
       "x": 666,
       "y": 119,
