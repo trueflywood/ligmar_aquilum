@@ -1,0 +1,81 @@
+{
+  "id": "легкие-штаны/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "requirements"
+      ]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "легкие-штаны-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 184,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Легкие штаны",
+    "power": 83,
+    "slot": "Ноги",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "defense": {
+        "value": 87
+      },
+      "resistance": {
+        "value": 136
+      },
+      "evasion": {
+        "value": 15,
+        "range": [
+          9,
+          30
+        ]
+      },
+      "manaRegen": {
+        "value": 1,
+        "range": [
+          1,
+          2
+        ]
+      }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 16,
+      "strength": 17,
+      "agility": 18
+    }
+  }
+}

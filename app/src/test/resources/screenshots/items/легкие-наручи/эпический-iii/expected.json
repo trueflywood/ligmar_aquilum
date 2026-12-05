@@ -1,0 +1,93 @@
+{
+  "id": "легкие-наручи/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки; две пустые ячейки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "requirements"
+      ]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "легкие-наручи-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 129,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; две точки-ячейки; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Легкие наручи",
+    "power": 83,
+    "slot": "Руки",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "defense": {
+        "value": 46
+      },
+      "resistance": {
+        "value": 70
+      },
+      "evasion": {
+        "value": 21,
+        "range": [
+          9,
+          30
+        ]
+      },
+      "strength": {
+        "value": 1,
+        "range": [
+          1,
+          2
+        ]
+      }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      },
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 15,
+      "strength": 18,
+      "agility": 19
+    }
+  }
+}

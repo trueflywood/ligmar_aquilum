@@ -1,0 +1,69 @@
+{
+  "id": "металлическое-кольцо/редкий-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Отдельный вариант от эпический-iii. Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "requirements"
+      ]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "металлическое-кольцо-редкий-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 191,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по синей рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Металлическое кольцо",
+    "power": 56,
+    "slot": "Палец",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "physicalAttack": {
+        "value": 25
+      },
+      "physicalAttackAffix": {
+        "value": 8,
+        "range": [
+          3,
+          10
+        ]
+      }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 19
+    }
+  }
+}
