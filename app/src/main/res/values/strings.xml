@@ -34,7 +34,7 @@
     <string name="settings_workspace_hint">Выберите базу Aquilum, из которой читать Ligmar Online. Выбор сохраняется и используется на главной.</string>
     <string name="settings_load_hint">Нажмите «Базы», чтобы обновить список из Aquilum.</string>
     <string name="settings_characters_label">Персонажи</string>
-    <string name="settings_characters_hint">Для каждой роли список заметок — объединение поиска «персонаж» и поиска по роли («воин», «маг», …) без дублей. Можно оставить без выбора.</string>
+    <string name="settings_characters_hint">Для каждой роли сначала заметки из поиска по роли («воин», «маг», …), затем из «персонаж» без повторов. Можно оставить без выбора.</string>
     <string name="refresh_character_notes">Обновить заметки персонажей</string>
     <string name="character_note_none">Не выбрано</string>
     <string name="character_picker_label">Персонаж</string>

@@ -176,10 +176,10 @@ class SettingsFragment : Fragment() {
                     }
                     val (personazhOk, personazhError, personazhPaths) = personazhDeferred.await()
                     val roles = roleDeferred.awaitAll().map { (role, response, rolePaths) ->
-                        // «персонаж» ∪ роль, без дублей; сначала общий поиск, потом уникальные по роли.
+                        // Сначала роль, потом «персонаж»; дубли из «персонаж» отбрасываем.
                         val merged = LinkedHashSet<String>().apply {
-                            addAll(personazhPaths)
                             addAll(rolePaths)
+                            addAll(personazhPaths)
                         }.toList()
                         RoleSearch(role, response.ok, response.error, merged)
                     }
@@ -209,7 +209,7 @@ class SettingsFragment : Fragment() {
                 } else {
                     summary.appendLine(
                         "${item.role.displayName}: ${item.paths.size} уникальн. " +
-                            "(«${CharacterRole.PERSONAZH_SEARCH_QUERY}» ∪ «${item.role.roleSearchQuery}»)",
+                            "(«${item.role.roleSearchQuery}» → «${CharacterRole.PERSONAZH_SEARCH_QUERY}»)",
                     )
                 }
                 // Даже при ошибке одного из поисков показываем то, что удалось собрать.
