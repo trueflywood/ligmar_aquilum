@@ -355,4 +355,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-05 | 2b | v0.1.28: recognition summary shows icon filename `{имя}-{редкость}-{tier}[-plusN].png`. |
 | 2026-12-05 | 2b | v0.1.29: `© Молот`→имя; `148-349 Физ. атака`; класс в сводке. |
 | 2026-12-05 | 2b | v0.1.30: tap home thumb → fullscreen preview (× / swipe up / Back). |
+| 2026-12-05 | 2b | v0.1.31: weapon `удар/с` + физ. атака range in recognition summary. |
 

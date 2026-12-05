@@ -454,6 +454,13 @@ class OcrTextNormalizerTest {
             },
         )
         assertTrue(
+            "attack speed 0.83 удар/с, got=${item.stats}",
+            item.stats.any {
+                it.key == "attackSpeed" && it.value == 0.83 &&
+                    (it.unit?.contains("удар") == true)
+            },
+        )
+        assertTrue(
             "class Страж, got=${item.requirements.classes}",
             item.requirements.classes.any { it.equals("Страж", ignoreCase = true) },
         )
@@ -463,8 +470,20 @@ class OcrTextNormalizerTest {
         val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = true)
         assertTrue(summary, summary.startsWith("Молот") || summary.contains("Молот\n"))
         assertTrue(summary, summary.contains("Физ") || summary.contains("148"))
+        assertTrue(summary, summary.contains("349"))
+        assertTrue(summary, summary.contains("0.83") && summary.contains("удар"))
         assertTrue(summary, summary.contains("Страж"))
         assertTrue(summary, summary.contains("иконка: молот-эпический-iv.png"))
+    }
+
+    @Test
+    fun parses_attack_speed_line() {
+        val item = ItemCardTextParser().parse("0.83 удар/с")
+        assertTrue(
+            item.stats.any { it.key == "attackSpeed" && it.value == 0.83 },
+        )
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        assertTrue(summary, summary.contains("0.83") && summary.contains("удар/с"))
     }
 
     @Test

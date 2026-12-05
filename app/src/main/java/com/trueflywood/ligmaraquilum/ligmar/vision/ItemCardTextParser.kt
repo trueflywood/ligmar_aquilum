@@ -271,6 +271,23 @@ class ItemCardTextParser {
                 }
             }
 
+            // `0.83 удар/с` — скорость атаки оружия.
+            val attackSpeed = ATTACK_SPEED.find(line)
+            if (attackSpeed != null) {
+                val value = attackSpeed.groupValues[1].replace(',', '.').toDoubleOrNull()
+                if (value != null) {
+                    stats.add(
+                        ParsedStat(
+                            key = "attackSpeed",
+                            label = "Скорость атаки",
+                            value = value,
+                            unit = " удар/с",
+                        ),
+                    )
+                    continue
+                }
+            }
+
             // `27 Маг. атака (+24)` — хвост (+N)/(-N) = compare vs надетое, не стат предмета.
             val valueFirst = VALUE_FIRST_STAT.find(line)
             if (valueFirst != null) {
@@ -278,12 +295,15 @@ class ItemCardTextParser {
                 label = COMPARE_DELTA_TAIL.replace(label, "").trim()
                 val key = statKey(label)
                 if (key != null) {
-                    val value = valueFirst.groupValues[1].toDouble()
+                    val value = valueFirst.groupValues[1].replace(',', '.').toDouble()
+                    val unit = if (key == "attackSpeed") " удар/с" else null
+                    val displayLabel = if (key == "attackSpeed") "Скорость атаки" else label
                     stats.add(
                         ParsedStat(
                             key = key,
-                            label = label,
+                            label = displayLabel,
                             value = value,
+                            unit = unit,
                         ),
                     )
                     continue
@@ -452,7 +472,8 @@ class ItemCardTextParser {
             l.contains("физ") && l.contains("атак") -> "physicalAttack"
             (l.contains("маг") && l.contains("атак")) || l == "маг. атака" || l.startsWith("маг.") ->
                 "magicAttack"
-            l.contains("скорость атак") -> "attackSpeed"
+            l.contains("скорость атак") || l.contains("удар") && l.contains("/с") ||
+                l == "удар/с" || l.startsWith("удар/") -> "attackSpeed"
             l.startsWith("мана") && !l.contains("восст") -> "mana"
             l.contains("восстановление маны") || l.contains("регенерация маны") -> "manaRegen"
             l.startsWith("здоров") && !l.contains("восст") -> "health"
@@ -511,6 +532,11 @@ class ItemCardTextParser {
         )
         private val VALUE_FIRST_STAT = Regex(
             """^(\d+(?:[.,]\d+)?)\s+(.+)$""",
+        )
+        /** Live UI оружия: `0.83 удар/с` */
+        private val ATTACK_SPEED = Regex(
+            """^(\d+[.,]\d+)\s*удар\s*/\s*с\s*$""",
+            RegexOption.IGNORE_CASE,
         )
         /** Инвентарный compare vs надетое: `(+24)` / `(-7)` — не бонус предмета. */
         private val COMPARE_DELTA_TAIL = Regex(

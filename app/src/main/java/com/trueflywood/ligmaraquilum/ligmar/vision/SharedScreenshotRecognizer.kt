@@ -82,11 +82,21 @@ class SharedScreenshotRecognizer(
             )
             if (powerSlot.isNotEmpty()) appendLine(powerSlot.joinToString(" · "))
             if (item.stats.isNotEmpty()) {
+                // Оружие: сначала физ./маг. атака и скорость, затем остальные аффиксы.
+                val ordered = item.stats.sortedBy { stat ->
+                    when (stat.key) {
+                        "physicalAttack", "magicAttack" -> 0
+                        "attackSpeed" -> 1
+                        else -> 2
+                    }
+                }
                 appendLine(
-                    item.stats.take(6).joinToString("\n") { stat ->
+                    ordered.take(8).joinToString("\n") { stat ->
                         when {
                             stat.min != null && stat.max != null ->
                                 "${stat.label}: ${fmt(stat.min)}–${fmt(stat.max)}"
+                            stat.key == "attackSpeed" ->
+                                "${fmt(stat.value)}${stat.unit ?: " удар/с"}"
                             else -> {
                                 val range = if (stat.rangeMin != null && stat.rangeMax != null) {
                                     " (${fmt(stat.rangeMin)}–${fmt(stat.rangeMax)})"
