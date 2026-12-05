@@ -1,0 +1,56 @@
+{
+  "id": "флакон-здоровья/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Зелье. Отдельный вариант от эпический-ii. В UI «Обычный»; slug — обыкновенный. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "effect", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "effect", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "флакон-здоровья-обыкновенный-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 158,
+      "width": 172,
+      "height": 180
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по серо-голубой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Флакон здоровья",
+    "power": 27,
+    "slot": "Зелье",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "kind": "potion",
+    "effect": {
+      "restores": "health",
+      "amount": 160,
+      "durationSec": 10,
+      "text": "Магический флакон, восстанавливает 160 здоровья за 10 с."
+    },
+    "activation": {
+      "needs": "порошок здоровья",
+      "note": "Для активации необходим порошок здоровья."
+    },
+    "requirements": {
+      "world": "I",
+      "level": 13,
+      "healthPowder": 3
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "id": "тяжелые-сапоги/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "тяжелые-сапоги-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 228,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Тяжелые сапоги",
+    "power": 84,
+    "slot": "Ступни",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 165 },
+      "resistance": { "value": 70 },
+      "agility": { "value": 1, "range": [1, 2] },
+      "evasion": { "value": 16, "range": [9, 30] },
+      "mana": { "value": 22, "range": [8, 30] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 17,
+      "strength": 41,
+      "agility": 12
+    }
+  }
+}

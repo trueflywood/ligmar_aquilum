@@ -1,0 +1,56 @@
+{
+  "id": "флакон-маны/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Зелье. Отдельный вариант от эпический-iv. В UI «Обычный»; slug — обыкновенный. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "effect", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "effect", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "флакон-маны-обыкновенный-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 203,
+      "width": 172,
+      "height": 180
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по серо-голубой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Флакон маны",
+    "power": 27,
+    "slot": "Зелье",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "kind": "potion",
+    "effect": {
+      "restores": "mana",
+      "amount": 160,
+      "durationSec": 10,
+      "text": "Магический флакон, восстанавливает 160 маны за 10 с."
+    },
+    "activation": {
+      "needs": "порошок маны",
+      "note": "Для активации необходим порошок маны."
+    },
+    "requirements": {
+      "world": "I",
+      "level": 13,
+      "manaPowder": 3
+    }
+  }
+}
