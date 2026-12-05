@@ -1,0 +1,50 @@
+{
+  "id": "тяжелый-шлем/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "тяжелый-шлем-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 774,
+      "y": 284,
+      "width": 167,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Тяжелый шлем",
+    "power": 85,
+    "slot": "Голова",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "health": { "value": 40 },
+      "healthRegen": { "value": 1, "range": [1, 3] },
+      "manaRegen": { "value": 2, "range": [1, 4] },
+      "physicalDamageTaken": { "value": -1, "unit": "%", "range": [1, 1] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 14,
+      "strength": 21
+    }
+  }
+}

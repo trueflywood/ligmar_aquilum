@@ -1,0 +1,51 @@
+{
+  "id": "кастеты/обыкновенный-ii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. В UI качество «Обычный»; slug — обыкновенный. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "кастеты-обыкновенный-ii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 150,
+      "width": 172,
+      "height": 180
+    },
+    "tierBadge": "II",
+    "note": "Иконка справа ровно по серо-голубой рамке обыкновенного качества; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Кастеты",
+    "power": 8,
+    "slot": "Оружие",
+    "tier": "II",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "physicalAttack": { "min": 24, "max": 28 },
+      "attackSpeed": { "value": 1.43, "unit": "удар/с" }
+    },
+    "requirements": {
+      "world": "I",
+      "classes": ["Воин"],
+      "level": 6,
+      "strength": 13,
+      "agility": 13
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "плащ/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Отдельный вариант от плащ/редкий-iii-plus3. В UI «Обычный»; slug — обыкновенный. Без заточки; две пустые ячейки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "плащ-обыкновенный-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 164,
+      "width": 172,
+      "height": 180
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по серо-голубой рамке; две точки-ячейки; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Плащ",
+    "power": 27,
+    "slot": "Плечи",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "evasion": { "value": 41 }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 17
+    }
+  }
+}
