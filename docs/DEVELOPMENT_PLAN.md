@@ -179,18 +179,20 @@ UI: текущий XML можно оставить до фазы 4; предпо
 
 ---
 
-### Фаза 2 — Доменная модель и парсер — `todo`
+### Фаза 2 — Доменная модель и парсер — `done`
 
-- [ ] Модели: `CharacterCard`, `Stats`, `EquippedItem`, `BackpackItem`, `Stash`, `ItemQuality`, `ItemRank`, `Slot`, `GemSockets`.
-- [ ] Парсер markdown-таблиц из карточек и `Тайник.md` (устойчивый к HTML-комментариям `<!--q-table:…-->` и wiki-ссылкам `[[Имя]]`).
-- [ ] `LigmarRepository`:
+- [x] Модели: `CharacterCard`, `Stats`, `EquippedItem`, `BackpackItem`, `Stash`, `ItemQuality`, `ItemRank`, `Slot`, `GemSockets`.
+- [x] Парсер markdown-таблиц из карточек и `Тайник.md` (устойчивый к HTML-комментариям `<!--q-table:…-->` и wiki-ссылкам `[[Имя]]`).
+- [x] `LigmarRepository`:
   - список персонажей (`Ligmar Online/Персонажи/`);
   - загрузка карточки;
   - тайник;
   - при необходимости — заметка предмета / чертежа (узкий `read_note`, помнить про 512 КБ).
-- [ ] Юнит-тесты парсера на фикстурах (скопировать обезличенные фрагменты таблиц в `app/src/test/resources/…`).
+- [x] Юнит-тесты парсера на фикстурах (скопировать обезличенные фрагменты таблиц в `app/src/test/resources/…`).
 
 **Критерий:** тест «Воин: уровень, N надетых слотов, M строк рюкзака» зелёный на фикстуре.
+
+**Что сделано:** v0.1.15 — пакеты `ligmar/model`, `ligmar/parse`, `LigmarRepository`; фикстуры `warrior.md` / `stash.md`; `./gradlew :app:test` зелёный.
 
 ---
 
@@ -296,4 +298,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-03 | 0 | Добавлен этот план + AGENTS.md |
 | 2026-12-03 | — | v0.1.2–0.1.4: новый контракт API, share screenshots gallery |
 | 2026-12-03 | 1 | v0.1.5: workspace, list/read Ligmar notes, sync_now, readable content |
+| 2026-12-05 | 2 | v0.1.15: domain model, md table parser, LigmarRepository, fixture unit tests |
 

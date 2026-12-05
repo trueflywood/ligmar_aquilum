@@ -1,0 +1,50 @@
+package com.trueflywood.ligmaraquilum.ligmar.parse
+
+import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.model.Stash
+import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
+
+object StashParser {
+    fun parse(markdown: String, notePath: String): Stash {
+        val cleaned = MarkdownTables.stripHtmlComments(markdown)
+        val section = MarkdownTables.findSection(cleaned, "Тайник", "Склад", "Хранилище")
+        val scope = section?.body?.takeIf { it.isNotBlank() } ?: cleaned
+        val table = MarkdownTables.parseTables(scope).firstOrNull { table ->
+            table.columnIndex("предмет", "название", "имя", "вещь") >= 0
+        } ?: MarkdownTables.firstTable(scope)
+
+        if (table == null) {
+            return Stash(notePath = notePath, items = emptyList())
+        }
+
+        val nameIdx = table.columnIndex("предмет", "название", "имя", "вещь")
+        val qualityIdx = table.columnIndex("качество", "редкость")
+        val rankIdx = table.columnIndex("ранг", "tier")
+        val qtyIdx = table.columnIndex("кол", "шт", "количество", "qty")
+        val socketIdx = table.columnIndex("ячейк", "сокет", "камн", "◆")
+        val slotIdx = table.columnIndex("слот", "тип")
+        if (nameIdx < 0) {
+            return Stash(notePath = notePath, items = emptyList())
+        }
+
+        val items = table.rows.mapNotNull { row ->
+            val name = table.cell(row, nameIdx)
+            if (name.isBlank() || name == "-" || name == "—") return@mapNotNull null
+            val raw = table.headers.mapIndexed { i, h -> h to table.cell(row, i) }.toMap()
+            val qty = MarkdownTables.parseIntLoose(table.cell(row, qtyIdx)) ?: 1
+            StashItem(
+                name = name,
+                quality = ItemQuality.parse(table.cell(row, qualityIdx)),
+                rank = ItemRank.parse(table.cell(row, rankIdx)),
+                quantity = qty.coerceAtLeast(1),
+                sockets = GemSockets.parse(table.cell(row, socketIdx)),
+                slotHint = table.cell(row, slotIdx).takeIf { it.isNotBlank() }?.let { Slot.parse(it) },
+                raw = raw,
+            )
+        }
+        return Stash(notePath = notePath, items = items)
+    }
+}

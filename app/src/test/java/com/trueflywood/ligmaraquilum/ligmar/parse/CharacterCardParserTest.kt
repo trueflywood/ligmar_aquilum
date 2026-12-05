@@ -1,0 +1,67 @@
+package com.trueflywood.ligmaraquilum.ligmar.parse
+
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CharacterCardParserTest {
+    @Test
+    fun warrior_fixture_level_equipped_backpack() {
+        val markdown = readFixture("fixtures/ligmar/warrior.md")
+        val card = CharacterCardParser.parse(
+            markdown = markdown,
+            notePath = "Ligmar Online/Персонажи/Воин.md",
+            fallbackName = "Воин",
+        )
+
+        assertEquals("Воин", card.name)
+        assertEquals("Воин", card.role)
+        assertEquals(47, card.level)
+
+        // Критерий фазы 2: уровень, N надетых слотов, M строк рюкзака
+        assertEquals(5, card.equipped.size)
+        assertEquals(4, card.backpack.size)
+
+        val helmet = card.equipped.first { it.slot == Slot.HELMET }
+        assertEquals("Шлем берсерка", helmet.name)
+        assertEquals(ItemQuality.EPIC, helmet.quality)
+        assertEquals(ItemRank.III, helmet.rank)
+        assertEquals(2, helmet.sockets.empty)
+
+        val weapon = card.equipped.first { it.slot == Slot.WEAPON }
+        assertEquals("Двуручный меч бури", weapon.name)
+        assertEquals(ItemQuality.LEGENDARY, weapon.quality)
+        assertEquals(ItemRank.IV, weapon.rank)
+
+        assertEquals(105, card.stats.totalOrBase("Сила"))
+        assertTrue(card.backpack.any { it.name == "Плащ тумана" && it.quantity == 1 })
+        assertTrue(card.backpack.any { it.name == "Хлам" && it.quantity == 12 })
+    }
+
+    @Test
+    fun strips_html_comments_and_wiki_links() {
+        val md = """
+            # Текущее состояние
+            Уровень: 10
+            <!--q-table:noise-->
+            ## Надетое
+            | Слот | Предмет |
+            | --- | --- |
+            | Шлем | [[Папка/Шлем героя\|Шлем героя]] |
+        """.trimIndent()
+        val card = CharacterCardParser.parse(md, "x.md", "Тест")
+        assertEquals(10, card.level)
+        assertEquals(1, card.equipped.size)
+        assertEquals("Шлем героя", card.equipped[0].name)
+    }
+
+    private fun readFixture(path: String): String {
+        val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(path)) {
+            "fixture missing: $path"
+        }
+        return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+}

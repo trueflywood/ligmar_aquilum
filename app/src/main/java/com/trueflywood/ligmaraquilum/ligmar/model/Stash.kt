@@ -1,0 +1,16 @@
+package com.trueflywood.ligmaraquilum.ligmar.model
+
+data class StashItem(
+    val name: String,
+    val quality: ItemQuality = ItemQuality.UNKNOWN,
+    val rank: ItemRank = ItemRank.UNKNOWN,
+    val quantity: Int = 1,
+    val sockets: GemSockets = GemSockets.NONE,
+    val slotHint: Slot? = null,
+    val raw: Map<String, String> = emptyMap(),
+)
+
+data class Stash(
+    val notePath: String,
+    val items: List<StashItem> = emptyList(),
+)
