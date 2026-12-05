@@ -1,0 +1,52 @@
+{
+  "id": "легкая-броня/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a (диалог) / full_b (полный экран). Inbox10: armor_c/armor_d отброшены как дубли (c — другой кроп того же диалога; d ≈ b по пикселям). Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкая-броня-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 157,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Легкая броня",
+    "power": 85,
+    "slot": "Грудь",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 81 },
+      "resistance": { "value": 124 },
+      "mana": { "value": 37, "range": [15, 50] },
+      "resistanceAffix": { "value": 32, "range": [22, 80] },
+      "stealth": { "value": 1, "range": [1, 2] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 13,
+      "strength": 14,
+      "agility": 15
+    }
+  }
+}

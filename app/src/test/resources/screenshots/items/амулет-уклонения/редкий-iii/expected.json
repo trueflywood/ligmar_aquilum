@@ -1,0 +1,48 @@
+{
+  "id": "амулет-уклонения/редкий-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "амулет-уклонения-редкий-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 167,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по синей рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Амулет уклонения",
+    "power": 56,
+    "slot": "Шея",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "evasion": { "value": 22 },
+      "defenseAffix": { "value": 15, "range": [8, 17] },
+      "health": { "value": 20, "range": [20, 40] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 15
+    }
+  }
+}
