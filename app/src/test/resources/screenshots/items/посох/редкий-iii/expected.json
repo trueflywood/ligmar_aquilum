@@ -1,0 +1,51 @@
+{
+  "id": "посох/редкий-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Два дубля одного кадра tooltip (full_a — полный экран телефона, full_b — крупнее диалог). Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "посох-редкий-iii.png",
+    "source": "full_b.jpg",
+    "bbox": {
+      "x": 723,
+      "y": 204,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по синей рамке (без полей снаружи); без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Посох",
+    "power": 56,
+    "slot": "Оружие",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "magicAttack": { "min": 80, "max": 150 },
+      "requirementsReduction": { "value": -14, "unit": "%", "range": [10, 20] },
+      "strength": { "value": 1, "range": [1, 1] }
+    },
+    "requirements": {
+      "world": "I",
+      "classes": ["Маг", "Жрец"],
+      "level": 16,
+      "strength": 12,
+      "intellect": 37
+    }
+  }
+}

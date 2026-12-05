@@ -2,11 +2,23 @@
   "id": "волшебный-капюшон/редкий-ii-plus2",
   "phase": "2b",
   "singleFrame": true,
-  "note": "Один кадр без скролла: весь tooltip предмета виден целиком.",
+  "note": "Один кадр без скролла. full.jpg — исходный кадр; full_a/full_b — дополнительные дубли того же варианта (не затирают full.jpg).",
   "frames": [
     {
       "file": "full.jpg",
       "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
       "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
     }
   ],

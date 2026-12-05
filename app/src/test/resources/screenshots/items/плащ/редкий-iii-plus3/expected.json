@@ -1,0 +1,51 @@
+{
+  "id": "плащ/редкий-iii-plus3",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Два дубля одного кадра tooltip (full_a — полный экран, full_b — диалог). Заточка +3: бейдж на иконке и зелёный бонус к здоровью.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "плащ-редкий-iii-plus3.png",
+    "source": "full_b.jpg",
+    "bbox": {
+      "x": 684,
+      "y": 145,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "enchantBadge": "+3",
+    "note": "Иконка справа ровно по синей рамке (без полей снаружи); +3 на иконке; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Плащ",
+    "power": 229,
+    "slot": "Плечи",
+    "tier": "III",
+    "quality": "Редкий",
+    "enchant": 3,
+    "stats": {
+      "evasion": { "value": 45 },
+      "health": { "value": 42, "fromEnchant": true, "note": "Зелёный текст — бонус от заточки +3" },
+      "resistance": { "value": 73, "range": [22, 80] },
+      "stealth": { "value": 1, "range": [1, 2] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 17
+    }
+  }
+}
