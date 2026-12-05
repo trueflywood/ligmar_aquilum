@@ -1,0 +1,47 @@
+{
+  "id": "драгоценное-кольцо/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. В UI качество подписано «Обычный»; slug папки — обыкновенный. Без заточки. Серая рамка иконки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "драгоценное-кольцо-обыкновенный-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 194,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по серой рамке обыкновенного качества; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Драгоценное кольцо",
+    "power": 27,
+    "slot": "Палец",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "magicAttack": { "value": 23 }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 19
+    }
+  }
+}

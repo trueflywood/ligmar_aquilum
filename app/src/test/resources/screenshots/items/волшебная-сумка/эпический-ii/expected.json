@@ -1,0 +1,48 @@
+{
+  "id": "волшебная-сумка/эпический-ii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебная-сумка-эпический-ii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 203,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "II",
+    "note": "Иконка справа ровно по фиолетовой рамке (без полей снаружи); без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Волшебная сумка",
+    "power": 24,
+    "slot": "Пояс",
+    "tier": "II",
+    "quality": "Эпический",
+    "stats": {
+      "resistance": { "value": 25 },
+      "accuracy": { "value": 5, "range": [2, 10] },
+      "evasion": { "value": 2, "range": [2, 4] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 11
+    }
+  }
+}

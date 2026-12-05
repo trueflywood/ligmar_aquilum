@@ -1,0 +1,56 @@
+{
+  "id": "волшебные-брюки/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Отдельный вариант от эпический-iv. Дубли full_a/full_b. Без заточки; три пустые ячейки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебные-брюки-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 774,
+      "y": 168,
+      "width": 167,
+      "height": 189
+    },
+    "tierBadge": "III",
+    "enchantDots": 0,
+    "note": "Иконка справа ровно по фиолетовой рамке; три точки-ячейки на иконке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Волшебные брюки",
+    "power": 83,
+    "slot": "Ноги",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 22 },
+      "resistance": { "value": 208 },
+      "defenseAffix": { "value": 20, "range": [8, 24] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 16,
+      "strength": 11,
+      "intellect": 23
+    }
+  }
+}
