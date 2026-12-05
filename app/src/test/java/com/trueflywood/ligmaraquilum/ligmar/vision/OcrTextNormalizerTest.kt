@@ -4,6 +4,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -96,5 +97,61 @@ class OcrTextNormalizerTest {
         assertEquals(ItemQuality.EPIC, item.quality)
         assertEquals(19, item.requirements.level)
         assertEquals(ItemRank.I, item.requirements.world)
+    }
+
+    @Test
+    fun fixes_v017_inbox_ocr_bug2_artifacts() {
+        // Фактический OCR с устройства после v0.1.17 (result.jpg).
+        val raw = """
+            Драгоценное кольцо
+            85 Мощь предмета 2
+            Палец
+            Уровень Эпический
+            27 Маг. атака (+24)
+            +5 Меткость [4-8]
+            +3 Ловкость п-4
+            +2 Интеллект п-4
+            Требования
+            Мир: I
+            Уровень: 19
+        """.trimIndent()
+
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertFalse("spurious trailing digit", Regex("""мощь предмета\s+\d""", RegexOption.IGNORE_CASE).containsMatchIn(normalized))
+        assertTrue(normalized, normalized.contains("1-4") || normalized.contains("[1-4]") || normalized.contains("[1 - 4]"))
+        assertFalse(normalized, normalized.contains("п-4"))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Драгоценное кольцо", item.name)
+        assertEquals(85, item.power)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertTrue(
+            "agility range 1-4, got=${item.stats}",
+            item.stats.any { it.key == "agility" && it.value == 3.0 && it.rangeMin == 1.0 && it.rangeMax == 4.0 },
+        )
+        assertTrue(
+            "intellect range 1-4, got=${item.stats}",
+            item.stats.any { it.key == "intellect" && it.value == 2.0 && it.rangeMin == 1.0 && it.rangeMax == 4.0 },
+        )
+        assertEquals(19, item.requirements.level)
+        assertEquals(ItemRank.I, item.requirements.world)
+    }
+
+    @Test
+    fun strips_spurious_digit_after_power() {
+        val line = OcrTextNormalizer.normalizeLine("85 Мощь предмета 2")
+        assertEquals("85 Мощь предмета", line)
+    }
+
+    @Test
+    fun fixes_pe_as_one_in_ranges() {
+        assertEquals(
+            "+3 Ловкость 1-4",
+            OcrTextNormalizer.normalizeLine("+3 Ловкость п-4"),
+        )
+        assertEquals(
+            "+2 Интеллект [1-4]",
+            OcrTextNormalizer.normalizeLine("+2 Интеллект [п-4]"),
+        )
     }
 }

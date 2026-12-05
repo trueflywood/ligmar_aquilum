@@ -342,4 +342,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-05 | 2b | Первый рабочий срез: `IconCropper` + `ItemCardTextParser` + `ParsedItem` + ML Kit `TextRecognizer`; фикстуры/тесты ~40 вариантов; UI и Aquilum-match ещё todo. |
 | 2026-12-05 | 2b | v0.1.16: Главная — «Распознать»/«Очистить», превью crop+OCR; `ScreenshotGrouper` для пар top+bottom. |
 | 2026-12-05 | 2b | v0.1.17: Tesseract rus + Latin→Cyrillic normalizer + text ROI; парсер живого UI tooltip. |
+| 2026-12-05 | 2b | v0.1.18: OCR harden — strip power junk digit, `п→1` ranges, requirements band ROI, icon tier badge. |
 

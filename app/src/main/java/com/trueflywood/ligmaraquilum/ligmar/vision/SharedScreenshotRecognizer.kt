@@ -99,6 +99,14 @@ class SharedScreenshotRecognizer(
                     },
                 )
             }
+            val reqBits = listOfNotNull(
+                item.requirements.world?.takeIf { it != ItemRank.UNKNOWN }?.let { "Мир ${it.label}" },
+                item.requirements.level?.let { "Ур. $it" },
+                item.requirements.strength?.let { "Сила $it" },
+                item.requirements.agility?.let { "Ловк. $it" },
+                item.requirements.intellect?.let { "Инт. $it" },
+            )
+            if (reqBits.isNotEmpty()) appendLine("Требования: ${reqBits.joinToString(" · ")}")
             item.effect?.let { effect ->
                 appendLine(
                     effect.text
@@ -113,8 +121,8 @@ class SharedScreenshotRecognizer(
             val raw = item.rawOcrText.trim()
             if (raw.isNotEmpty()) {
                 appendLine("--- OCR ---")
-                append(raw.lines().take(12).joinToString("\n"))
-                if (raw.lines().size > 12) append("\n…")
+                append(raw.lines().take(24).joinToString("\n"))
+                if (raw.lines().size > 24) append("\n…")
             }
         }.trimEnd()
 

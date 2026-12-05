@@ -2,7 +2,7 @@ package com.trueflywood.ligmaraquilum.ligmar.vision
 
 /**
  * Постобработка сырого OCR: Latin lookalikes → кириллица + словарь игровых токенов.
- * JVM-дружелюбен (без Android API). Чинит типичный мусор ML Kit latin на русской UI.
+ * JVM-дружелюбен (без Android API). Чинит типичный мусор ML Kit latin / Tesseract на русской UI.
  */
 object OcrTextNormalizer {
 
@@ -20,32 +20,52 @@ object OcrTextNormalizer {
         'T' to 'Т',
         'X' to 'Х', 'x' to 'х',
         'Y' to 'У', 'y' to 'у',
-        // частые OCR-глифы вместо кириллицы
         'Ļ' to 'ц', 'ļ' to 'ц',
         'Ł' to 'л', 'ł' to 'л',
         'Ý' to 'и', 'ý' to 'и',
         'Į' to 'л', 'į' to 'л',
     )
 
-    /** Многосимвольные артефакты (в т.ч. inbox-ocr-bug / ML Kit latin). */
+    /** Цифры, которые Tesseract/rus путает в диапазонах статов (`п-4` ← `1-4`). */
+    private val DIGIT_CONFUSABLES = mapOf(
+        'п' to '1', 'П' to '1',
+        'л' to '1', 'Л' to '1',
+        'i' to '1', 'I' to '1', 'l' to '1', '|' to '1', '!' to '1',
+        'о' to '0', 'О' to '0',
+        'з' to '3', 'З' to '3',
+        'б' to '6', 'Б' to '6',
+        'ч' to '4',
+    )
+
+    /** Java CASE_INSENSITIVE + UNICODE_CASE — иначе кириллица не матчится. */
+    private fun rx(pattern: String): Regex =
+        java.util.regex.Pattern.compile(
+            pattern,
+            java.util.regex.Pattern.CASE_INSENSITIVE or java.util.regex.Pattern.UNICODE_CASE,
+        ).toRegex()
+
     private val PHRASE_FIXES = listOf(
-        Regex("""(?i)aparo[ļĺlł]?e?h+noe""") to "драгоценное",
-        Regex("""(?i)konb[lłļĺ]?[cс]?[oо]""") to "кольцо",
-        Regex("""(?i)mo[lłļĺ]b""") to "мощь",
-        Regex("""(?i)ip[eе][dn]m[eе][tт]a?""") to "предмета",
-        Regex("""(?i)ipe[gq]m[eе][tт]""") to "предмет",
-        Regex("""(?i)ypo[vb]e[nh][bь]?""") to "уровень",
-        Regex("""(?i)3n[miи][vyу][eе]?[cс][kк][miиý]?""") to "эпический",
-        Regex("""(?i)me[tт][kк][oо][cс][tт][bь]?""") to "меткость",
-        Regex("""(?i)[jл][1il]?[oо][vb][kк][oо][cс][tт][bь]?""") to "ловкость",
-        Regex("""(?i)[mn][hiи][tт][eе][ln]{1,2}[eе]?[kк][tт]""") to "интеллект",
-        Regex("""(?i)\bm[iuи][rpр](?:\s*[:|]\s*[il1|]?)?""") to "мир",
-        Regex("""(?i)[tт][rр][eе][bб][oо][vb][aа][nh][nm][aаи]?""") to "требования",
-        Regex("""(?i)[mn][aа][rg]\.?""") to "маг.",
-        Regex("""(?i)a[tт][aа][kк][aа]""") to "атака",
-        Regex("""(?i)\b(?:lll|ill|iiı|ııı)\b""") to "III",
-        Regex("""(?i)maney""") to "палец",
-        Regex("""(?i)nale[uy]""") to "палец",
+        rx("""aparo[ļĺlł]?e?h+noe""") to "драгоценное",
+        rx("""konb[lłļĺ]?[cс]?[oо]""") to "кольцо",
+        rx("""mo[lłļĺ]b""") to "мощь",
+        rx("""ip[eе][dn]m[eе][tт]a?""") to "предмета",
+        rx("""ipe[gq]m[eе][tт]""") to "предмет",
+        rx("""ypo[vb]e[nh][bь]?""") to "уровень",
+        rx("""3n[miи][vyу][eе]?[cс][kк][miиý]?""") to "эпический",
+        rx("""me[tт][kк][oо][cс][tт][bь]?""") to "меткость",
+        rx("""[jл][1il]?[oо][vb][kк][oо][cс][tт][bь]?""") to "ловкость",
+        rx("""[mn][hiи][tт][eе][ln]{1,2}[eе]?[kк][tт]""") to "интеллект",
+        // Только слово «мир»; значение после «:» не трогаем (иначе теряется «Мир: I»).
+        rx("""\bm[iuи][rpр]\b""") to "мир",
+        rx("""\bмир\s*[|:]\s*[|lIі]\b""") to "мир: I",
+        rx("""[tт][rр][eе][bб][oо][vb][aа][nh][nm][aаи]?""") to "требования",
+        rx("""[mn][aа][rg]\.?""") to "маг.",
+        rx("""a[tт][aа][kк][aа]""") to "атака",
+        rx("""\b(?:lll|ill|iiı|ııı|ш{2,3})\b""") to "III",
+        rx("""maney""") to "палец",
+        rx("""nale[uy]""") to "палец",
+        // иконки справа от «Мощь предмета» → ложная цифра
+        rx("""(\d+\s+мощь(?:\s+предмета)?)\s+\d+\s*$""") to "$1",
     )
 
     private val DICTIONARY = linkedSetOf(
@@ -80,8 +100,38 @@ object OcrTextNormalizer {
             line = pattern.replace(line, replacement)
         }
         line = mapConfusableChars(line)
+        line = fixNumericRanges(line)
         line = rewriteWithDictionary(line)
+        line = fixNumericRanges(line) // ещё раз после словаря
         return line.trim()
+    }
+
+    /** Чинит `п-4`, `[п - 4]`, `[l-4]` внутри/после статов. */
+    fun fixNumericRanges(line: String): String {
+        var s = line
+        s = Regex("""\[([^\[\]]+)\]""").replace(s) { m ->
+            "[" + fixDigitsInToken(m.groupValues[1]) + "]"
+        }
+        // без скобок в конце строки: «Ловкость п-4»
+        s = Regex(
+            """(?<=\s)([${DIGIT_CONFUSABLES.keys.joinToString("")}\d])\s*[-–—]\s*([${DIGIT_CONFUSABLES.keys.joinToString("")}\d]+)\s*$""",
+        ).replace(s) { m ->
+            val a = fixDigitsInToken(m.groupValues[1])
+            val b = fixDigitsInToken(m.groupValues[2])
+            "$a-$b"
+        }
+        return s
+    }
+
+    fun fixDigitsInToken(token: String): String = buildString(token.length) {
+        for (ch in token) {
+            when {
+                ch.isDigit() -> append(ch)
+                DIGIT_CONFUSABLES.containsKey(ch) -> append(DIGIT_CONFUSABLES.getValue(ch))
+                ch in "-–— \t" -> append(if (ch == '\t') ' ' else ch)
+                else -> append(ch)
+            }
+        }
     }
 
     private fun mapConfusableChars(text: String): String {
@@ -97,7 +147,10 @@ object OcrTextNormalizer {
     }
 
     private fun rewriteWithDictionary(line: String): String {
-        // Не схлопывать «85 мощь предмета» в «мощь предмета» через fuzzy всей строки.
+        // Не схлопывать «Мир: I» / «Уровень: 19» в одно словарное слово.
+        if (':' in line) {
+            return rewriteTokensOnly(line)
+        }
         val leadingNums = Regex("""^\d+\s*""").find(line)
         val core = if (leadingNums != null) line.substring(leadingNums.range.last + 1) else line
         val prefix = leadingNums?.value.orEmpty()
@@ -107,7 +160,10 @@ object OcrTextNormalizer {
         if (leadingNums == null) {
             matchDictionary(line, allowFuzzy = true)?.let { return restoreCasing(line, it) }
         }
+        return rewriteTokensOnly(line)
+    }
 
+    private fun rewriteTokensOnly(line: String): String {
         val tokens = Regex("""[^\s\[\]()+:,./|—–\-]+|[\s\[\]()+:,./|—–\-]+""")
             .findAll(line)
             .map { it.value }
@@ -119,12 +175,18 @@ object OcrTextNormalizer {
                 rebuilt.append(token)
                 continue
             }
+            // Одиночные римские/короткие токены не трогаем fuzzy («I», «II»).
+            if (token.length <= 2) {
+                rebuilt.append(token)
+                continue
+            }
             rebuilt.append(matchDictionary(token, allowFuzzy = true) ?: token)
         }
         return matchMultiWord(rebuilt.toString())
     }
 
     private fun matchMultiWord(line: String): String {
+        if (':' in line) return line
         val words = line.split(Regex("""\s+""")).filter { it.isNotBlank() }
         if (words.size < 2) return line
         val out = words.toMutableList()
@@ -133,8 +195,8 @@ object OcrTextNormalizer {
             var matched = false
             for (len in 3 downTo 2) {
                 if (i + len > out.size) continue
-                // Не трогаем окна, где первое «слово» — число (мощь/статы).
                 if (out[i].all { it.isDigit() }) continue
+                if (out.subList(i, i + len).any { ':' in it || it.length <= 2 }) continue
                 val phrase = out.subList(i, i + len).joinToString(" ")
                 val hit = matchDictionary(phrase, allowFuzzy = true)
                 if (hit != null) {
@@ -154,7 +216,6 @@ object OcrTextNormalizer {
         if (folded.length < 3) return null
         DICTIONARY.firstOrNull { foldForMatch(it) == folded }?.let { return restoreCasing(raw, it) }
         if (!allowFuzzy) return null
-        // Не fuzzy-матчить строки с цифрами на чисто буквенный словарь.
         if (folded.any { it.isDigit() }) return null
         var best: String? = null
         var bestDist = Int.MAX_VALUE
@@ -175,7 +236,6 @@ object OcrTextNormalizer {
         return best?.let { restoreCasing(raw, it) }
     }
 
-    /** Схлопывает lookalikes для сравнения. */
     fun foldForMatch(text: String): String {
         val mapped = mapConfusableChars(text).lowercase()
         return buildString(mapped.length) {
@@ -193,7 +253,6 @@ object OcrTextNormalizer {
         val letters = original.filter { it.isLetter() }
         if (letters.isNotEmpty() && letters.all { it.isUpperCase() }) return canonical.uppercase()
         val firstLetter = original.firstOrNull { it.isLetter() }
-        // OCR-мусор часто начинается с цифры/символа — для имён/лейблов даём заглавную.
         if (firstLetter == null || firstLetter.isUpperCase() || !original.first().isLetter()) {
             return canonical.replaceFirstChar { it.uppercaseChar() }
         }

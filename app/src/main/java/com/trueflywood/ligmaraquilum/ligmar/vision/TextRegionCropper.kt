@@ -3,28 +3,69 @@ package com.trueflywood.ligmaraquilum.ligmar.vision
 import com.trueflywood.ligmaraquilum.ligmar.model.IntRect
 
 /**
- * Вырезает ROI с текстом tooltip (слева от иконки), чтобы OCR не читал весь экран.
+ * Вырезает ROI с текстом tooltip, чтобы OCR не читал весь экран / кнопки справа.
  */
 object TextRegionCropper {
+    /**
+     * Основной текстовый столбец слева от иконки (имя, мощь, статы).
+     * Правую границу держим чуть правее левого края иконки, чтобы не срезать длинные строки.
+     */
     fun forItemCard(image: ArgbImage, iconBounds: IntRect?): ArgbImage {
         val w = image.width
         val h = image.height
-        val left = (w * 0.04f).toInt().coerceAtLeast(0)
+        val left = (w * 0.03f).toInt().coerceAtLeast(0)
         val right = when {
-            iconBounds != null -> (iconBounds.x - (w * 0.02f).toInt()).coerceAtMost(w)
-            else -> (w * 0.62f).toInt()
+            iconBounds != null -> {
+                // Чуть захватываем под иконкой/рядом — требования и длинные лейблы.
+                val soft = (iconBounds.x + iconBounds.width * 0.12f).toInt()
+                soft.coerceIn(left + 64, (w * 0.78f).toInt())
+            }
+            else -> (w * 0.72f).toInt()
         }.coerceAtLeast(left + 64)
         val top = when {
-            iconBounds != null -> (iconBounds.y - (h * 0.08f).toInt()).coerceAtLeast(0)
-            else -> (h * 0.08f).toInt()
+            iconBounds != null -> (iconBounds.y - (h * 0.12f).toInt()).coerceAtLeast(0)
+            else -> (h * 0.05f).toInt()
         }
         val bottom = h
-        val box = IntRect(
-            x = left,
-            y = top,
-            width = (right - left).coerceAtLeast(64),
-            height = (bottom - top).coerceAtLeast(64),
+        return image.crop(
+            IntRect(
+                x = left,
+                y = top,
+                width = (right - left).coerceAtLeast(64),
+                height = (bottom - top).coerceAtLeast(64),
+            ),
         )
-        return image.crop(box)
+    }
+
+    /**
+     * Нижняя полоса карточки (требования: Мир / Уровень) — отдельный проход OCR,
+     * если основной ROI/контраст их пропускает.
+     */
+    fun requirementsBand(image: ArgbImage, iconBounds: IntRect?): ArgbImage {
+        val w = image.width
+        val h = image.height
+        val left = (w * 0.03f).toInt().coerceAtLeast(0)
+        val right = when {
+            iconBounds != null ->
+                (iconBounds.x + iconBounds.width * 0.35f).toInt()
+                    .coerceIn(left + 64, (w * 0.82f).toInt())
+            else -> (w * 0.75f).toInt()
+        }
+        val top = (h * 0.52f).toInt().coerceAtMost(h - 64)
+        return image.crop(
+            IntRect(
+                x = left,
+                y = top,
+                width = (right - left).coerceAtLeast(64),
+                height = (h - top).coerceAtLeast(64),
+            ),
+        )
+    }
+
+    /** Бейдж tier в левом верхнем углу иконки (римская цифра). */
+    fun iconTierBadge(icon: ArgbImage): ArgbImage {
+        val w = (icon.width * 0.42f).toInt().coerceAtLeast(16)
+        val h = (icon.height * 0.32f).toInt().coerceAtLeast(16)
+        return icon.crop(IntRect(0, 0, w.coerceAtMost(icon.width), h.coerceAtMost(icon.height)))
     }
 }

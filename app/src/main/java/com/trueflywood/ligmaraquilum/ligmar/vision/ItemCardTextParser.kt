@@ -82,24 +82,56 @@ class ItemCardTextParser {
 
             val lowerLine = lowerProbe
 
-            // `85 Мощь предмета` / `Мощь 85` / `Мощь предмета 85`
+            // `85 Мощь предмета` / `85 Мощь предмета 2` (мусор от иконок)
             val powerInline = POWER_INLINE.find(line)
             if (powerInline != null) {
                 power = powerInline.groupValues[1].toIntOrNull()
                     ?: powerInline.groupValues.getOrNull(2)?.toIntOrNull()
                 continue
             }
-            if (lowerLine.startsWith("мощь") || lowerLine.startsWith("сила предмета")) {
-                power = INT.find(line)?.value?.toIntOrNull()
+            if (lowerLine.contains("мощь") && INT.containsMatchIn(line)) {
+                // Берём первое число строки как мощь, если есть «мощь».
+                power = INT.find(line)?.value?.toIntOrNull() ?: power
                 continue
             }
 
-            // `III уровень — Эпический`
+            // Требования раньше tier-строки: «Уровень: 19» ≠ «Уровень Эпический».
+            if (REQ_WORLD.find(line) != null) {
+                inRequirements = true
+                val body = line.substringAfter(':', line.substringAfter(' ')).trim()
+                world = ItemRank.parse(body)
+                continue
+            }
+            if (REQ_LEVEL.find(line) != null) {
+                inRequirements = true
+                level = INT.find(line)?.value?.toIntOrNull()
+                continue
+            }
+
+            // `III уровень — Эпический` / `Уровень Эпический` (не «Уровень 7» из требований)
             val tierQuality = TIER_QUALITY.find(line)
             if (tierQuality != null) {
-                tier = ItemRank.parse(tierQuality.groupValues[1])
-                val q = ItemQuality.parse(tierQuality.groupValues[2])
+                val roman = tierQuality.groupValues[1]
+                val rest = tierQuality.groupValues[2].trim()
+                val parsedTier = if (roman.isNotBlank()) ItemRank.parse(roman) else ItemRank.UNKNOWN
+                val q = ItemQuality.parse(rest)
+                // «Уровень 7» даёт rest=цифру без качества — не tier-строка, падаем дальше.
+                if (parsedTier != ItemRank.UNKNOWN || q != ItemQuality.UNKNOWN) {
+                    if (parsedTier != ItemRank.UNKNOWN) tier = parsedTier
+                    if (q != ItemQuality.UNKNOWN) quality = q
+                    continue
+                }
+            }
+            if (lowerLine.contains("уровень") && !lowerLine.contains(':') &&
+                ItemQuality.parse(line) != ItemQuality.UNKNOWN
+            ) {
+                val q = ItemQuality.parse(line)
                 if (q != ItemQuality.UNKNOWN) quality = q
+                val roman = ROMAN_TOKEN.find(line)?.value
+                if (roman != null) {
+                    val parsedTier = ItemRank.parse(roman)
+                    if (parsedTier != ItemRank.UNKNOWN) tier = parsedTier
+                }
                 continue
             }
 
@@ -150,7 +182,7 @@ class ItemCardTextParser {
                 continue
             }
 
-            val rangeOnly = RANGE_ONLY.find(line)
+            val rangeOnly = RANGE_ONLY.find(OcrTextNormalizer.fixNumericRanges(line))
             if (rangeOnly != null && pendingRangeFor.isNotEmpty()) {
                 val idx = pendingRangeFor.removeAt(pendingRangeFor.lastIndex)
                 val prev = stats[idx]
@@ -160,7 +192,7 @@ class ItemCardTextParser {
                 )
                 continue
             }
-            val rangeBracket = RANGE_BRACKET.find(line)
+            val rangeBracket = RANGE_BRACKET.find(OcrTextNormalizer.fixNumericRanges(line))
             if (rangeBracket != null && pendingRangeFor.isNotEmpty()) {
                 val idx = pendingRangeFor.removeAt(pendingRangeFor.lastIndex)
                 val prev = stats[idx]
@@ -208,15 +240,21 @@ class ItemCardTextParser {
                 continue
             }
 
-            // `+5 Меткость` / `+5 Меткость [4 - 8]`
-            val plusAffix = PLUS_AFFIX.find(line)
+            // `+5 Меткость` / `+5 Меткость [4 - 8]` / `+3 Ловкость п-4`
+            val plusLine = OcrTextNormalizer.fixNumericRanges(line)
+            val plusAffix = PLUS_AFFIX.find(plusLine)
             if (plusAffix != null) {
                 val label = plusAffix.groupValues[2].trim()
+                    .replace(Regex("""\s*\[.*$"""), "")
+                    .replace(Regex("""\s+\d+\s*[-–—]\s*\d+\s*$"""), "")
+                    .trim()
                 val key = statKey(label)
                 if (key != null) {
                     val value = plusAffix.groupValues[1].toDouble()
-                    val rMin = plusAffix.groupValues.getOrNull(3)?.takeIf { it.isNotBlank() }?.toDoubleOrNull()
-                    val rMax = plusAffix.groupValues.getOrNull(4)?.takeIf { it.isNotBlank() }?.toDoubleOrNull()
+                    val rMin = plusAffix.groupValues.getOrNull(3)?.takeIf { it.isNotBlank() }
+                        ?.let { OcrTextNormalizer.fixDigitsInToken(it) }?.toDoubleOrNull()
+                    val rMax = plusAffix.groupValues.getOrNull(4)?.takeIf { it.isNotBlank() }
+                        ?.let { OcrTextNormalizer.fixDigitsInToken(it) }?.toDoubleOrNull()
                     stats.add(
                         ParsedStat(
                             key = key,
@@ -405,16 +443,27 @@ class ItemCardTextParser {
         private val RANGE_ONLY = Regex("""^(\d+)\s*[-–—]\s*(\d+)$""")
         private val RANGE_BRACKET = Regex("""^\[(\d+)\s*[-–—]\s*(\d+)\]$""")
         private val BONUS_ONLY = Regex("""^\+(\d+(?:[.,]\d+)?)$""")
-        private val POWER_INLINE = Regex(
-            """^(?:(\d+)\s+мощь(?:\s+предмета)?|мощь(?:\s+предмета)?\s+(\d+))$""",
+        private fun cyr(pattern: String): Regex =
+            java.util.regex.Pattern.compile(
+                pattern,
+                java.util.regex.Pattern.CASE_INSENSITIVE or java.util.regex.Pattern.UNICODE_CASE,
+            ).toRegex()
+
+        private val POWER_INLINE = cyr(
+            """^(?:(\d+)\s+мощь(?:\s+предмета)?(?:\s+\S+)*|мощь(?:\s+предмета)?\s+(\d+))$""",
+        )
+        private val TIER_QUALITY = cyr(
+            // цифровой rest («Уровень 7») отсекается в коде.
+            """^(?:(VIII|VII|VI|IV|V|III|II|I)\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
+        )
+        private val ROMAN_TOKEN = Regex(
+            """\b(VIII|VII|VI|IV|V|III|II|I)\b""",
             RegexOption.IGNORE_CASE,
         )
-        private val TIER_QUALITY = Regex(
-            """^(VIII|VII|VI|IV|V|III|II|I)\s*уровень\s*[—\-–]?\s*(.+)$""",
-            RegexOption.IGNORE_CASE,
-        )
+        private val REQ_WORLD = cyr("""^мир\s*:""")
+        private val REQ_LEVEL = cyr("""^уровень\s*:""")
         private val PLUS_AFFIX = Regex(
-            """^\+(\d+(?:[.,]\d+)?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*?)(?:\s*\[(\d+)\s*[-–—]\s*(\d+)\])?$""",
+            """^\+(\d+(?:[.,]\d+)?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*?)(?:\s*\[?(\d+)\s*[-–—]\s*(\d+)\]?)?$""",
         )
         private val VALUE_FIRST_STAT = Regex(
             """^(\d+(?:[.,]\d+)?)\s+(.+)$""",
