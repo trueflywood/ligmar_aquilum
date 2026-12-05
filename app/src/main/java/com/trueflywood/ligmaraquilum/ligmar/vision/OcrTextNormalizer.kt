@@ -73,6 +73,8 @@ object OcrTextNormalizer {
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+\d+\s*$""") to "$1",
         // хвост мусора от второго ROI («B1» и т.п.)
         rx("""\s+B\d+\s*$""") to "",
+        // compare vs надетое в инвентаре — не характеристика предмета (\z = конец строки)
+        rx("""\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\z""") to "",
     )
 
     private val DICTIONARY = linkedSetOf(

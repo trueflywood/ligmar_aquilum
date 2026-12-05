@@ -63,7 +63,11 @@ class OcrTextNormalizerTest {
         assertEquals(Slot.RING, item.slot)
         assertEquals(ItemRank.III, item.tier)
         assertEquals(ItemQuality.EPIC, item.quality)
-        assertTrue(item.stats.any { it.key == "magicAttack" && it.value == 27.0 && it.bonus == 24.0 })
+        assertTrue(
+            item.stats.any {
+                it.key == "magicAttack" && it.value == 27.0 && it.bonus == null
+            },
+        )
         assertTrue(item.stats.any { it.key == "accuracy" && it.value == 5.0 })
         assertTrue(item.stats.any { it.key == "agility" && it.value == 3.0 })
         assertTrue(item.stats.any { it.key == "intellect" && it.value == 2.0 })
@@ -206,5 +210,25 @@ class OcrTextNormalizerTest {
     fun normalizes_sha_and_pipe_world() {
         assertEquals("III уровень — Эпический", OcrTextNormalizer.normalizeLine("Ш уровень — Эпический"))
         assertEquals("Мир: I", OcrTextNormalizer.normalizeLine("Мир: |"))
+    }
+
+    @Test
+    fun strips_inventory_compare_deltas() {
+        assertEquals("27 Маг. атака", OcrTextNormalizer.normalizeLine("27 Маг. атака (+24)"))
+        assertEquals("74 Защита", OcrTextNormalizer.normalizeLine("74 Защита (-7)"))
+
+        val item = ItemCardTextParser().parse(
+            """
+            Драгоценное кольцо
+            85 Мощь предмета
+            Палец
+            III уровень — Эпический
+            27 Маг. атака (+24)
+            74 Защита (-7)
+            """.trimIndent().let { OcrTextNormalizer.normalize(it) },
+        )
+        assertTrue(item.stats.any { it.key == "magicAttack" && it.value == 27.0 && it.bonus == null })
+        assertTrue(item.stats.any { it.key == "defense" && it.value == 74.0 && it.bonus == null })
+        assertTrue(item.stats.none { it.bonus != null })
     }
 }

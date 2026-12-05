@@ -14,7 +14,8 @@ import com.trueflywood.ligmaraquilum.ligmar.model.Slot
  * JVM-дружелюбен: без Android API.
  *
  * Поддерживает и «классический» layout фикстур, и живой UI:
- * `85 Мощь предмета`, `III уровень — Эпический`, `27 Маг. атака (+24)`, `+5 Меткость [4 - 8]`.
+ * `85 Мощь предмета`, `III уровень — Эпический`, `27 Маг. атака` (+compare-дельты отбрасываются),
+ * `+5 Меткость [4 - 8]`.
  */
 class ItemCardTextParser {
 
@@ -269,16 +270,11 @@ class ItemCardTextParser {
                 }
             }
 
-            // `27 Маг. атака (+24)`
+            // `27 Маг. атака (+24)` — хвост (+N)/(-N) = compare vs надетое, не стат предмета.
             val valueFirst = VALUE_FIRST_STAT.find(line)
             if (valueFirst != null) {
                 var label = valueFirst.groupValues[2].trim()
-                var bonus: Double? = null
-                val bonusTail = STAT_BONUS_TAIL.find(label)
-                if (bonusTail != null) {
-                    bonus = bonusTail.groupValues[1].toDoubleOrNull()
-                    label = label.substring(0, bonusTail.range.first).trim()
-                }
+                label = COMPARE_DELTA_TAIL.replace(label, "").trim()
                 val key = statKey(label)
                 if (key != null) {
                     val value = valueFirst.groupValues[1].toDouble()
@@ -287,8 +283,6 @@ class ItemCardTextParser {
                             key = key,
                             label = label,
                             value = value,
-                            bonus = bonus,
-                            fromEnchant = bonus != null,
                         ),
                     )
                     continue
@@ -474,8 +468,9 @@ class ItemCardTextParser {
         private val VALUE_FIRST_STAT = Regex(
             """^(\d+(?:[.,]\d+)?)\s+(.+)$""",
         )
-        private val STAT_BONUS_TAIL = Regex(
-            """\(\+(\d+(?:[.,]\d+)?)\)$""",
+        /** Инвентарный compare vs надетое: `(+24)` / `(-7)` — не бонус предмета. */
+        private val COMPARE_DELTA_TAIL = Regex(
+            """\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\z""",
         )
         private val STAT_LINE = Regex(
             """^([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё\s/]+?)\s+(-?\d+(?:[.,]\d+)?)(?:\s*(%|удар/с))?$""",
