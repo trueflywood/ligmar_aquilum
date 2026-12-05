@@ -146,30 +146,74 @@ class SettingsFragment : Fragment() {
             output.text = "Поиск заметок персонажей…"
         }
         viewLifecycleOwner.lifecycleScope.launch {
-            val results = withContext(Dispatchers.IO) {
+            data class RoleSearch(
+                val role: CharacterRole,
+                val roleOk: Boolean,
+                val roleError: String?,
+                val paths: List<String>,
+            )
+            data class SearchBatch(
+                val personazhOk: Boolean,
+                val personazhError: String?,
+                val personazhPaths: List<String>,
+                val roles: List<RoleSearch>,
+            )
+            val batch = withContext(Dispatchers.IO) {
                 coroutineScope {
-                    CharacterRole.entries.map { role ->
+                    val personazhDeferred = async {
+                        val response = api.searchNotes(CharacterRole.PERSONAZH_SEARCH_QUERY)
+                        Triple(
+                            response.ok,
+                            response.error,
+                            if (response.ok) api.parseSearchNotePaths(response) else emptyList(),
+                        )
+                    }
+                    val roleDeferred = CharacterRole.entries.map { role ->
                         async {
-                            val response = api.searchNotes(role.searchQuery)
-                            role to Pair(response, api.parseSearchNotePaths(response))
+                            val response = api.searchNotes(role.roleSearchQuery)
+                            Triple(role, response, if (response.ok) api.parseSearchNotePaths(response) else emptyList())
                         }
-                    }.awaitAll()
+                    }
+                    val (personazhOk, personazhError, personazhPaths) = personazhDeferred.await()
+                    val roles = roleDeferred.awaitAll().map { (role, response, rolePaths) ->
+                        // «персонаж» ∪ роль, без дублей; сначала общий поиск, потом уникальные по роли.
+                        val merged = LinkedHashSet<String>().apply {
+                            addAll(personazhPaths)
+                            addAll(rolePaths)
+                        }.toList()
+                        RoleSearch(role, response.ok, response.error, merged)
+                    }
+                    SearchBatch(personazhOk, personazhError, personazhPaths, roles)
                 }
             }
             if (!isAdded) return@launch
             val summary = StringBuilder()
-            var anyError = false
-            for ((role, pair) in results) {
-                val (response, paths) = pair
-                val row = characterRows.firstOrNull { it.role == role } ?: continue
-                if (!response.ok) {
+            var anyError = !batch.personazhOk
+            if (!batch.personazhOk) {
+                summary.appendLine(
+                    "«${CharacterRole.PERSONAZH_SEARCH_QUERY}»: ошибка — ${batch.personazhError ?: "search_notes"}",
+                )
+            } else {
+                summary.appendLine(
+                    "«${CharacterRole.PERSONAZH_SEARCH_QUERY}»: ${batch.personazhPaths.size} замет(ок)",
+                )
+            }
+            for (item in batch.roles) {
+                val row = characterRows.firstOrNull { it.role == item.role } ?: continue
+                if (!item.roleOk) {
                     anyError = true
-                    summary.appendLine("${role.displayName}: ошибка — ${response.error ?: "search_notes"}")
-                    bindCharacterSpinner(row, emptyList())
+                    summary.appendLine(
+                        "${item.role.displayName}: ошибка роли («${item.role.roleSearchQuery}») — " +
+                            (item.roleError ?: "search_notes"),
+                    )
                 } else {
-                    summary.appendLine("${role.displayName}: ${paths.size} замет(ок) («${role.searchQuery}»)")
-                    bindCharacterSpinner(row, paths)
+                    summary.appendLine(
+                        "${item.role.displayName}: ${item.paths.size} уникальн. " +
+                            "(«${CharacterRole.PERSONAZH_SEARCH_QUERY}» ∪ «${item.role.roleSearchQuery}»)",
+                    )
                 }
+                // Даже при ошибке одного из поисков показываем то, что удалось собрать.
+                bindCharacterSpinner(row, item.paths)
             }
             if (showOutput || anyError) {
                 output.text = summary.toString().trimEnd()

@@ -12,11 +12,14 @@ enum class CharacterRole(
     PRIEST("priest", "Жрец"),
     GUARDIAN("guardian", "Страж");
 
-    /** Запрос search_notes: «персонаж <тип>». */
-    val searchQuery: String
-        get() = "персонаж ${displayName.lowercase()}"
+    /** Поиск по имени роли: «воин», «маг», … */
+    val roleSearchQuery: String
+        get() = displayName.lowercase()
 
     companion object {
+        /** Общий поиск для всех ролей. */
+        const val PERSONAZH_SEARCH_QUERY = "персонаж"
+
         fun fromId(id: String?): CharacterRole? =
             entries.firstOrNull { it.id == id }
 
