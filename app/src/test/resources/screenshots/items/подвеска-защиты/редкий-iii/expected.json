@@ -1,0 +1,47 @@
+{
+  "id": "подвеска-защиты/редкий-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "подвеска-защиты-редкий-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 701,
+      "y": 266,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по синей рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Подвеска защиты",
+    "power": 56,
+    "slot": "Шея",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": { "value": 34 },
+      "health": { "value": 38, "range": [20, 40] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 15
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "id": "тяжелые-рукавицы/редкий-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки; три пустые ячейки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "тяжелые-рукавицы-редкий-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 452,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по синей рамке; три точки-ячейки; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Тяжелые рукавицы",
+    "power": 58,
+    "slot": "Руки",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": { "value": 101 },
+      "resistance": { "value": 42 },
+      "defenseAffix": { "value": 31, "range": [12, 45] },
+      "visibility": { "value": 7, "range": [2, 8], "note": "Заметность" }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 15,
+      "strength": 37,
+      "agility": 12
+    }
+  }
+}

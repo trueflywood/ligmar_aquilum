@@ -1,0 +1,53 @@
+{
+  "id": "тяжелая-броня/эпический-iv",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки; одна пустая ячейка.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "тяжелая-броня-эпический-iv.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 693,
+      "y": 152,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "IV",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Тяжелая броня",
+    "power": 195,
+    "slot": "Грудь",
+    "tier": "IV",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 325 },
+      "resistance": { "value": 136 },
+      "defenseAffix": { "value": 48, "range": [22, 69] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 21,
+      "strength": 54,
+      "agility": 15
+    }
+  }
+}
