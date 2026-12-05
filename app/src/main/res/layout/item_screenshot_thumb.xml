@@ -3,14 +3,17 @@
     android:layout_width="96dp"
     android:layout_height="96dp"
     android:layout_marginEnd="8dp"
-    android:background="#1A000000">
+    android:background="#40FFFFFF"
+    android:padding="1dp">
 
+    <!-- Letterbox for dark Ligmar UI: not pure black, so preview stays readable. -->
     <ImageView
         android:id="@+id/thumb"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="#FF3A3A3C"
         android:contentDescription="@string/share_preview_cd"
-        android:scaleType="centerCrop" />
+        android:scaleType="fitCenter" />
 
     <TextView
         android:id="@+id/remove"

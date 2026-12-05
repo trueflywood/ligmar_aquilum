@@ -2,8 +2,10 @@ package com.trueflywood.ligmaraquilum
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +24,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +52,7 @@ class HomeFragment : Fragment() {
     private var suppressCharacterCallback = false
     private var recognizing = false
     private val iconBitmaps = ArrayList<Bitmap>()
+    private val thumbBitmaps = ArrayList<Bitmap>()
 
     private val requestAccess = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -212,6 +216,7 @@ class HomeFragment : Fragment() {
 
     private fun renderScreenshots(items: List<SharedImageStore.Item>) {
         screenshots = items
+        clearThumbBitmaps()
         screenshotStrip.removeAllViews()
         if (items.isEmpty()) {
             screenshotCount.text = getString(R.string.screenshots_empty)
@@ -224,11 +229,24 @@ class HomeFragment : Fragment() {
         screenshotActions.visibility = View.VISIBLE
         recognizeShare.isEnabled = !recognizing
         val inflater = LayoutInflater.from(requireContext())
+        val thumbPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            96f,
+            resources.displayMetrics,
+        ).toInt().coerceAtLeast(96)
         for (item in items) {
             val thumbRoot = inflater.inflate(R.layout.item_screenshot_thumb, screenshotStrip, false)
             val thumb = thumbRoot.findViewById<ImageView>(R.id.thumb)
             val remove = thumbRoot.findViewById<TextView>(R.id.remove)
-            thumb.setImageURI(Uri.fromFile(item.file))
+            // fitCenter + sampled bitmap: весь кадр в квадрате, без «чёрной заливки» centerCrop.
+            val bmp = decodeThumbBitmap(item.file, thumbPx)
+            if (bmp != null) {
+                thumbBitmaps += bmp
+                thumb.setImageBitmap(bmp)
+            } else {
+                thumb.setImageURI(Uri.fromFile(item.file))
+            }
+            thumb.scaleType = ImageView.ScaleType.FIT_CENTER
             thumb.setOnClickListener {
                 output.text = "Скриншот: ${item.displayName}\n${item.file.absolutePath}"
             }
@@ -239,6 +257,27 @@ class HomeFragment : Fragment() {
             }
             screenshotStrip.addView(thumbRoot)
         }
+    }
+
+    private fun decodeThumbBitmap(file: File, targetPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > targetPx * 2 ||
+            bounds.outHeight / sample > targetPx * 2
+        ) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
+    }
+
+    private fun clearThumbBitmaps() {
+        for (bmp in thumbBitmaps) {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        thumbBitmaps.clear()
     }
 
     private fun recognizeScreenshots() {
@@ -314,6 +353,7 @@ class HomeFragment : Fragment() {
 
     override fun onDestroyView() {
         clearRecognitionResults()
+        clearThumbBitmaps()
         super.onDestroyView()
     }
 
