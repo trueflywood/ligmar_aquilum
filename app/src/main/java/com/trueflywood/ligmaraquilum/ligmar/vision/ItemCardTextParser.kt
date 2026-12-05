@@ -241,20 +241,23 @@ class ItemCardTextParser {
                 continue
             }
 
-            // `+5 Меткость` / `+5 Меткость [4 - 8]` / `+3 Ловкость п-4`
+            // `+5 Меткость` / `-1% Получаемый физ. урон 1-1` / `+3 Ловкость [1-4]`
             val plusLine = OcrTextNormalizer.fixNumericRanges(line)
             val plusAffix = PLUS_AFFIX.find(plusLine)
             if (plusAffix != null) {
-                val label = plusAffix.groupValues[2].trim()
+                val sign = if (plusAffix.groupValues[1] == "-") -1.0 else 1.0
+                val magnitude = plusAffix.groupValues[2].toDouble()
+                val unit = plusAffix.groupValues[3].takeIf { it.isNotBlank() }
+                val label = plusAffix.groupValues[4].trim()
                     .replace(Regex("""\s*\[.*$"""), "")
                     .replace(Regex("""\s+\d+\s*[-–—]\s*\d+\s*$"""), "")
                     .trim()
                 val key = statKey(label)
                 if (key != null) {
-                    val value = plusAffix.groupValues[1].toDouble()
-                    val rMin = plusAffix.groupValues.getOrNull(3)?.takeIf { it.isNotBlank() }
+                    val value = sign * magnitude
+                    val rMin = plusAffix.groupValues.getOrNull(5)?.takeIf { it.isNotBlank() }
                         ?.let { OcrTextNormalizer.fixDigitsInToken(it) }?.toDoubleOrNull()
-                    val rMax = plusAffix.groupValues.getOrNull(4)?.takeIf { it.isNotBlank() }
+                    val rMax = plusAffix.groupValues.getOrNull(6)?.takeIf { it.isNotBlank() }
                         ?.let { OcrTextNormalizer.fixDigitsInToken(it) }?.toDoubleOrNull()
                     stats.add(
                         ParsedStat(
@@ -263,6 +266,7 @@ class ItemCardTextParser {
                             value = value,
                             rangeMin = rMin,
                             rangeMax = rMax,
+                            unit = unit,
                         ),
                     )
                     if (rMin == null) pendingRangeFor.add(stats.lastIndex)
@@ -465,7 +469,8 @@ class ItemCardTextParser {
         private val REQ_WORLD = cyr("""^мир\s*:""")
         private val REQ_LEVEL = cyr("""^уровень\s*:""")
         private val PLUS_AFFIX = Regex(
-            """^\+(\d+(?:[.,]\d+)?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*?)(?:\s*\[?(\d+)\s*[-–—]\s*(\d+)\]?)?$""",
+            // `+5 Меткость [4-8]` / `-1% Получаемый физ. урон [1-1]`
+            """^([+\-])(\d+(?:[.,]\d+)?)(%?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*?)(?:\s*\[?(\d+)\s*[-–—]\s*(\d+)\]?)?$""",
         )
         private val VALUE_FIRST_STAT = Regex(
             """^(\d+(?:[.,]\d+)?)\s+(.+)$""",

@@ -231,7 +231,7 @@ object OcrTextNormalizer {
             val b = fixDigitsInToken(m.groupValues[2])
             "[$a-$b]"
         }
-        // без скобок в конце строки: «Ловкость п-4»
+        // без скобок в конце строки: «Ловкость п-4» → «1-4»
         s = Regex(
             """(?<=\s)([${DIGIT_CONFUSABLES.keys.joinToString("")}\d])\s*[-–—]\s*([${DIGIT_CONFUSABLES.keys.joinToString("")}\d]+)\s*$""",
         ).replace(s) { m ->
@@ -239,8 +239,16 @@ object OcrTextNormalizer {
             val b = fixDigitsInToken(m.groupValues[2])
             "$a-$b"
         }
+        // Аффиксы `+N …` / `-N% …`: голый хвост `1-1` → `[1-1]` (как в UI).
+        if (AFFIX_LINE_START.containsMatchIn(s) && !s.trimEnd().endsWith(']')) {
+            s = Regex("""\s+(\d+)\s*[-–—]\s*(\d+)\s*$""").replace(s) { m ->
+                " [${m.groupValues[1]}-${m.groupValues[2]}]"
+            }
+        }
         return s
     }
+
+    private val AFFIX_LINE_START = Regex("""^[+\-]\d""")
 
     fun fixDigitsInToken(token: String): String = buildString(token.length) {
         for (ch in token) {

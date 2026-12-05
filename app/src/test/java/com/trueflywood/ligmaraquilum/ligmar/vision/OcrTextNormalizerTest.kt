@@ -150,7 +150,7 @@ class OcrTextNormalizerTest {
     @Test
     fun fixes_pe_as_one_in_ranges() {
         assertEquals(
-            "+3 Ловкость 1-4",
+            "+3 Ловкость [1-4]",
             OcrTextNormalizer.normalizeLine("+3 Ловкость п-4"),
         )
         assertEquals(
@@ -349,6 +349,71 @@ class OcrTextNormalizerTest {
             "+3 Ловкость [1-4]",
             OcrTextNormalizer.normalizeLine("+3 Ловкость l-4]"),
         )
+    }
+
+    @Test
+    fun wraps_bare_affix_range_in_brackets() {
+        assertEquals(
+            "-1% Получаемый физ. урон [1-1]",
+            OcrTextNormalizer.normalizeLine("-1% Получаемый физ. урон 1-1"),
+        )
+        assertEquals(
+            "+1 Скрытность [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Скрытность 1-2"),
+        )
+    }
+
+    @Test
+    fun parses_signed_percent_phys_damage_into_summary_stats() {
+        // inbox-ocr-armor3: строка есть в OCR, но не попадала в ParsedItem/summary.
+        val raw = """
+            Предмет
+            Легкая броня
+            199 Мощь предмета
+            Грудь
+            IV уровень — Эпический
+            139 Защита
+            214 сопротивление
+            +14 Здоровье [10-30]
+            -1% Получаемый физ. урон 1-1
+            +1 Скрытность [1-2]
+            Пустая ячейка
+            Пустая ячейка
+            Требования
+            мир: I
+            Уровень: 21
+            Сила: 25
+            Ловкость: 26
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue(normalized, normalized.contains("-1% Получаемый физ. урон [1-1]"))
+        assertFalse(normalized, Regex("""урон\s+1-1\s*$""", RegexOption.MULTILINE).containsMatchIn(normalized))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertTrue(
+            "phys damage taken, got=${item.stats}",
+            item.stats.any {
+                it.key == "physicalDamageTaken" &&
+                    it.value == -1.0 &&
+                    it.unit == "%" &&
+                    it.rangeMin == 1.0 &&
+                    it.rangeMax == 1.0
+            },
+        )
+        assertTrue(
+            item.stats.any {
+                it.key == "stealth" && it.value == 1.0 && it.rangeMin == 1.0 && it.rangeMax == 2.0
+            },
+        )
+        // Summary берёт stats.take(6) — физ. урон должен быть среди распознанных статов.
+        assertTrue(
+            "phys damage among first summary stats",
+            item.stats.take(6).any { it.key == "physicalDamageTaken" },
+        )
+
+        // III/IV регрессии
+        assertEquals("III уровень — Эпический", OcrTextNormalizer.normalizeLine("Ш уровень — Эпический"))
+        assertEquals("IV уровень — Эпический", OcrTextNormalizer.normalizeLine("|\\ уровень — Эпический"))
     }
 
     @Test
