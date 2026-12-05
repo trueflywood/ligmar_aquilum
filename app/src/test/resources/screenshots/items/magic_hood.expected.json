@@ -1,0 +1,46 @@
+{
+  "id": "magic_hood",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Один кадр без скролла: весь tooltip предмета виден целиком.",
+  "frames": [
+    {
+      "file": "magic_hood.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "magic_hood.icon.png",
+    "source": "magic_hood.jpg",
+    "bbox": {
+      "x": 689,
+      "y": 137,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "II",
+    "enchantBadge": "+2",
+    "note": "Иконка справа ровно по синей рамке (без полей снаружи); без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Волшебный капюшон",
+    "power": 51,
+    "slot": "Голова",
+    "tier": "II",
+    "quality": "Редкий",
+    "enchant": 2,
+    "stats": {
+      "mana": { "value": 22 },
+      "health": { "value": 20, "fromEnchant": true, "note": "Зелёный текст — бонус от заточки +2" },
+      "defense": { "value": 7, "range": [4, 8] },
+      "evasion": { "value": 4, "range": [3, 6] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 7,
+      "strength": 9,
+      "intellect": 20
+    }
+  }
+}
