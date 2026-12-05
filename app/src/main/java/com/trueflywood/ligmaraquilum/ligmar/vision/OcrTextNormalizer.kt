@@ -187,12 +187,15 @@ object OcrTextNormalizer {
 
     /**
      * Короткий буквенный мусор OCR (`еек` после «Пустая ячейка»), не слот/качество/римская цифра.
+     * Также отбрасывает осиротевшие `[5-17]` / `[082]` / `[82]` после блока требований.
      */
     fun isJunkOcrLine(line: String): Boolean {
         val t = line.trim()
         if (t.isEmpty()) return true
         if (isEmptySocketLine(t)) return false
         if (looksLikeIvJunk(t)) return false
+        // Обрывки диапазонов/шума без подписи стата.
+        if (ORPHAN_BRACKET_NOISE.matches(t)) return true
         if (t.any { it.isDigit() }) return false
         if (t.length > 4) return false
         val folded = foldForMatch(t)
@@ -201,6 +204,8 @@ object OcrTextNormalizer {
         // 1–3 буквы без словарного смысла: «еек», «вв», …
         return folded.length in 1..3 && folded.all { it.isLetter() }
     }
+
+    private val ORPHAN_BRACKET_NOISE = Regex("""^\[\d[\d\s\-–—]*\]$""")
 
     private val IV_JUNK_TOKEN = Regex(
         """^(?:[|\\/]{1,3}|[|lI1!]V|[lI1!]Y)$""",
@@ -217,14 +222,14 @@ object OcrTextNormalizer {
         s = Regex("""\[([^\[\]]+)\]""").replace(s) { m ->
             "[" + fixDigitsInToken(m.groupValues[1]) + "]"
         }
-        // «п -2]» / «@-7]» / «а-2]» — OCR от `[1-…]`: открывающая `[`+«1» слились в п/@/а.
+        // «п -2]» / «@-7]» / «№ -7]» / «а-2]» — OCR от `[1-…]`: `[`+«1» слились в п/@/а/№.
         s = Regex(
-            """(?<=\s)([пП@аА])\s*[-–—]\s*([${DIGIT_CONFUSABLES.keys.joinToString("")}\d]+)\s*\]\s*$""",
+            """(?<=\s)([пП@аА№])\s*[-–—]\s*([${DIGIT_CONFUSABLES.keys.joinToString("")}\d]+)\s*\]\s*$""",
         ).replace(s) { m ->
             val opener = m.groupValues[1]
             var high = fixDigitsInToken(m.groupValues[2])
-            // После `@`/`а` (←`[1`) хвост «2» часто читается как «7».
-            if (opener == "@" || opener == "а" || opener == "А") {
+            // После `@`/`а`/`№` (←`[1`) хвост «2» часто читается как «7».
+            if (opener == "@" || opener == "а" || opener == "А" || opener == "№") {
                 if (high == "7") high = "2"
             }
             "[1-$high]"
@@ -249,6 +254,12 @@ object OcrTextNormalizer {
         if (AFFIX_LINE_START.containsMatchIn(s) && !s.trimEnd().endsWith(']')) {
             s = Regex("""\s+(\d+)\s*[-–—]\s*(\d+)\s*$""").replace(s) { m ->
                 " [${m.groupValues[1]}-${m.groupValues[2]}]"
+            }
+        }
+        // Усечённый диапазон аффикса «[2]» ← «[1-2]» (потерян «1-»).
+        if (AFFIX_LINE_START.containsMatchIn(s)) {
+            s = Regex("""\[(\d)\]\s*$""").replace(s) { m ->
+                "[1-${m.groupValues[1]}]"
             }
         }
         return s

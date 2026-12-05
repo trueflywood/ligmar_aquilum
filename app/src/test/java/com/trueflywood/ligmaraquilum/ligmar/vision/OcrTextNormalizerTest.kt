@@ -390,6 +390,73 @@ class OcrTextNormalizerTest {
     }
 
     @Test
+    fun fixes_numero_sign_and_single_digit_bracket_range() {
+        // inbox-ocr-kulon
+        assertEquals(
+            "+1 Скрытность [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Скрытность № -7]"),
+        )
+        assertEquals(
+            "+1 Ловкость [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Ловкость [2]"),
+        )
+        assertTrue(OcrTextNormalizer.isJunkOcrLine("[5-17]"))
+        assertTrue(OcrTextNormalizer.isJunkOcrLine("[082]"))
+        assertTrue(OcrTextNormalizer.isJunkOcrLine("[82]"))
+        assertFalse(OcrTextNormalizer.isJunkOcrLine("+8 Меткость [5-17]"))
+    }
+
+    @Test
+    fun parses_kulon_inbox_noise_into_summary_stats() {
+        val raw = """
+            Предмет
+            Кулон сопротивления
+            338 Мощь предмета
+            Шея
+            III уровень – Эпический
+            37 Сопротивление
+            +36 Сопротивление
+            +8 Меткость [5-17]
+            +1 Ловкость [2]
+            +1 Скрытность № -7]
+            Требования
+            мир: I
+            Уровень: 15
+            [5-17]
+            [082]
+            [82]
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue(normalized, normalized.contains("+1 Ловкость [1-2]"))
+        assertTrue(normalized, normalized.contains("+1 Скрытность [1-2]"))
+        assertFalse(normalized, normalized.contains("№"))
+        assertFalse(normalized, normalized.lines().any { it == "[5-17]" || it == "[082]" || it == "[82]" })
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Кулон сопротивления", item.name)
+        assertEquals(338, item.power)
+        assertEquals(ItemRank.III, item.tier)
+        assertTrue(
+            "agility in summary stats, got=${item.stats}",
+            item.stats.take(6).any {
+                it.key == "agility" && it.value == 1.0 && it.rangeMin == 1.0 && it.rangeMax == 2.0
+            },
+        )
+        assertTrue(
+            "stealth in summary stats, got=${item.stats}",
+            item.stats.take(6).any {
+                it.key == "stealth" && it.value == 1.0 && it.rangeMin == 1.0 && it.rangeMax == 2.0
+            },
+        )
+        assertEquals(15, item.requirements.level)
+        // Регрессии III/IV / @ / п
+        assertEquals("III уровень — Эпический", OcrTextNormalizer.normalizeLine("Ш уровень — Эпический"))
+        assertEquals("IV уровень — Эпический", OcrTextNormalizer.normalizeLine("|\\ уровень — Эпический"))
+        assertEquals("+1 Скрытность [1-2]", OcrTextNormalizer.normalizeLine("+1 Скрытность @-7]"))
+        assertEquals("+1 Скрытность [1-2]", OcrTextNormalizer.normalizeLine("+1 Скрытность п -2]"))
+    }
+
+    @Test
     fun parses_cloak_stealth_at_junk_into_summary_stats() {
         val raw = """
             Плащ

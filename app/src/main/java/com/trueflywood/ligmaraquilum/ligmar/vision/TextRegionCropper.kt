@@ -68,4 +68,20 @@ object TextRegionCropper {
         val h = (icon.height * 0.32f).toInt().coerceAtLeast(16)
         return icon.crop(IntRect(0, 0, w.coerceAtMost(icon.width), h.coerceAtMost(icon.height)))
     }
+
+    /** Бейдж заточки `+N` в правом нижнем углу иконки. */
+    fun iconEnchantBadge(icon: ArgbImage): ArgbImage {
+        val w = (icon.width * 0.48f).toInt().coerceAtLeast(16)
+        val h = (icon.height * 0.34f).toInt().coerceAtLeast(16)
+        val x = (icon.width - w).coerceAtLeast(0)
+        val y = (icon.height - h).coerceAtLeast(0)
+        return icon.crop(
+            IntRect(
+                x = x,
+                y = y,
+                width = w.coerceAtMost(icon.width - x),
+                height = h.coerceAtMost(icon.height - y),
+            ),
+        )
+    }
 }

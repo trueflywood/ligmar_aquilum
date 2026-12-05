@@ -46,17 +46,23 @@ class ScreenshotItemParser(
         }
 
         var iconTier: ItemRank = ItemRank.UNKNOWN
+        var iconEnchant: Int? = null
         if (crop != null) {
             val icon = iconSource.image.crop(crop.bounds)
             val badge = TextRegionCropper.iconTierBadge(icon)
             val badgeText = textRecognizer.recognize(badge).fullText
             iconTier = extractRoman(badgeText)
+            val enchantBadge = TextRegionCropper.iconEnchantBadge(icon)
+            iconEnchant = extractEnchant(textRecognizer.recognize(enchantBadge).fullText)
         }
 
         val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
         var parsed = textParser.parse(ocrText)
         if (parsed.tier == ItemRank.UNKNOWN && iconTier != ItemRank.UNKNOWN) {
             parsed = parsed.copy(tier = iconTier)
+        }
+        if (parsed.enchant == null && iconEnchant != null) {
+            parsed = parsed.copy(enchant = iconEnchant)
         }
         return parsed.copy(
             iconBounds = crop?.bounds,
@@ -132,6 +138,15 @@ class ScreenshotItemParser(
             RegexOption.IGNORE_CASE,
         ).find(normalized)?.value
         return ItemRank.parse(token)
+    }
+
+    /** OCR бейджа `+3` в углу иконки. */
+    private fun extractEnchant(text: String): Int? {
+        val normalized = OcrTextNormalizer.normalizeLine(text.trim())
+        if (normalized.isEmpty()) return null
+        val match = Regex("""\+?\s*(\d{1,2})""").find(normalized) ?: return null
+        val value = match.groupValues[1].toIntOrNull() ?: return null
+        return value.takeIf { it in 1..20 }
     }
 
     private fun blendConfidence(textConfidence: Float, hasIcon: Boolean): Float {
