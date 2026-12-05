@@ -21,14 +21,14 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.16/LigmarAdvisor_0.1.16.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.17/LigmarAdvisor_0.1.17.apk
 
 Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor** → **Распознать** (crop иконки + OCR на устройстве). **Очистить** сбрасывает список. Выбор базы и ролей — в **Настройках**.
 
 ### OCR / vision (фаза 2b)
 
 - Вырезка иконки: эвристика цветной рамки редкости (`IconCropper`), flush к внешней границе.
-- Текст: on-device **ML Kit Text Recognition** + `ItemCardTextParser` (JVM-тесты на `ocr.txt` / `expected.json`).
+- Текст: ROI слева от иконки → on-device **Tesseract `rus`** + `OcrTextNormalizer` → `ItemCardTextParser` (JVM-тесты на `ocr.txt` / `expected.json` + Latin-garbage).
 - Фикстуры: `app/src/test/resources/screenshots/items/`.
 
 ## Дорожная карта

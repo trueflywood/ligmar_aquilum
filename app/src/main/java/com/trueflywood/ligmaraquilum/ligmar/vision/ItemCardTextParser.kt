@@ -12,6 +12,9 @@ import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 /**
  * Детерминированный разбор текста tooltip предмета (выход OCR / фикстурный ocr.txt).
  * JVM-дружелюбен: без Android API.
+ *
+ * Поддерживает и «классический» layout фикстур, и живой UI:
+ * `85 Мощь предмета`, `III уровень — Эпический`, `27 Маг. атака (+24)`, `+5 Меткость [4 - 8]`.
  */
 class ItemCardTextParser {
 
@@ -47,12 +50,15 @@ class ItemCardTextParser {
 
         for (raw in lines) {
             val line = raw.replace('\u00A0', ' ').trim()
-
             val lowerProbe = line.lowercase()
+
             if (lowerProbe == "требования") {
                 inRequirements = true
                 continue
             }
+
+            // Заголовок окна — не имя предмета.
+            if (lowerProbe == "предмет") continue
 
             if (lowerProbe.contains("пустая ячейка") || line == "◆" || line == "◇") {
                 emptySockets++
@@ -63,7 +69,6 @@ class ItemCardTextParser {
             if (enchantMatch != null) {
                 val n = enchantMatch.groupValues[1].toInt()
                 if (enchant == null && stats.isEmpty()) {
-                    // Заточка в шапке карточки (до статов).
                     enchant = n
                 } else if (stats.isNotEmpty()) {
                     val idx = stats.lastIndex
@@ -75,10 +80,26 @@ class ItemCardTextParser {
                 continue
             }
 
-            // Java (?i) без UNICODE_CASE не матчит кириллицу — сравниваем в lowercase.
             val lowerLine = lowerProbe
+
+            // `85 Мощь предмета` / `Мощь 85` / `Мощь предмета 85`
+            val powerInline = POWER_INLINE.find(line)
+            if (powerInline != null) {
+                power = powerInline.groupValues[1].toIntOrNull()
+                    ?: powerInline.groupValues.getOrNull(2)?.toIntOrNull()
+                continue
+            }
             if (lowerLine.startsWith("мощь") || lowerLine.startsWith("сила предмета")) {
                 power = INT.find(line)?.value?.toIntOrNull()
+                continue
+            }
+
+            // `III уровень — Эпический`
+            val tierQuality = TIER_QUALITY.find(line)
+            if (tierQuality != null) {
+                tier = ItemRank.parse(tierQuality.groupValues[1])
+                val q = ItemQuality.parse(tierQuality.groupValues[2])
+                if (q != ItemQuality.UNKNOWN) quality = q
                 continue
             }
 
@@ -106,7 +127,7 @@ class ItemCardTextParser {
             if (inRequirements) {
                 when {
                     line.startsWith("Мир", ignoreCase = true) ->
-                        world = ItemRank.parse(line.substringAfter(' ').trim())
+                        world = ItemRank.parse(line.substringAfter(':', line.substringAfter(' ')).trim())
                     line.startsWith("Уровень", ignoreCase = true) ->
                         level = INT.find(line)?.value?.toIntOrNull()
                     line.startsWith("Сила", ignoreCase = true) ->
@@ -139,10 +160,19 @@ class ItemCardTextParser {
                 )
                 continue
             }
+            val rangeBracket = RANGE_BRACKET.find(line)
+            if (rangeBracket != null && pendingRangeFor.isNotEmpty()) {
+                val idx = pendingRangeFor.removeAt(pendingRangeFor.lastIndex)
+                val prev = stats[idx]
+                stats[idx] = prev.copy(
+                    rangeMin = rangeBracket.groupValues[1].toDouble(),
+                    rangeMax = rangeBracket.groupValues[2].toDouble(),
+                )
+                continue
+            }
 
             val bonusOnly = BONUS_ONLY.find(line)
             if (bonusOnly != null && stats.isNotEmpty() && ENCHANT_LINE.matches(line).not()) {
-                // "+6" after a stat — enchant bonus; plain "+2" enchant already handled above
                 val idx = stats.lastIndex
                 val prev = stats[idx]
                 stats[idx] = prev.copy(
@@ -164,7 +194,6 @@ class ItemCardTextParser {
                 quality = qualityCandidate
                 continue
             }
-            // «Обычный» / «Обыкновенный» may be single token
             if (qualityCandidate != ItemQuality.UNKNOWN &&
                 (line.equals("Обычный", true) || line.equals("Обыкновенный", true) ||
                     line.equals("Редкий", true) || line.equals("Эпический", true) ||
@@ -174,10 +203,58 @@ class ItemCardTextParser {
                 continue
             }
 
-            // Только явные подписи слота UI — не путать с именами («Плащ», «Посох», «Кастеты»).
             if (KNOWN_SLOT_LABELS.any { it.equals(line, ignoreCase = true) }) {
                 slotLabel = line
                 continue
+            }
+
+            // `+5 Меткость` / `+5 Меткость [4 - 8]`
+            val plusAffix = PLUS_AFFIX.find(line)
+            if (plusAffix != null) {
+                val label = plusAffix.groupValues[2].trim()
+                val key = statKey(label)
+                if (key != null) {
+                    val value = plusAffix.groupValues[1].toDouble()
+                    val rMin = plusAffix.groupValues.getOrNull(3)?.takeIf { it.isNotBlank() }?.toDoubleOrNull()
+                    val rMax = plusAffix.groupValues.getOrNull(4)?.takeIf { it.isNotBlank() }?.toDoubleOrNull()
+                    stats.add(
+                        ParsedStat(
+                            key = key,
+                            label = label,
+                            value = value,
+                            rangeMin = rMin,
+                            rangeMax = rMax,
+                        ),
+                    )
+                    if (rMin == null) pendingRangeFor.add(stats.lastIndex)
+                    continue
+                }
+            }
+
+            // `27 Маг. атака (+24)`
+            val valueFirst = VALUE_FIRST_STAT.find(line)
+            if (valueFirst != null) {
+                var label = valueFirst.groupValues[2].trim()
+                var bonus: Double? = null
+                val bonusTail = STAT_BONUS_TAIL.find(label)
+                if (bonusTail != null) {
+                    bonus = bonusTail.groupValues[1].toDoubleOrNull()
+                    label = label.substring(0, bonusTail.range.first).trim()
+                }
+                val key = statKey(label)
+                if (key != null) {
+                    val value = valueFirst.groupValues[1].toDouble()
+                    stats.add(
+                        ParsedStat(
+                            key = key,
+                            label = label,
+                            value = value,
+                            bonus = bonus,
+                            fromEnchant = bonus != null,
+                        ),
+                    )
+                    continue
+                }
             }
 
             val attackRange = ATTACK_RANGE.find(line)
@@ -216,7 +293,8 @@ class ItemCardTextParser {
             }
 
             if (name == null && looksLikeName(line)) {
-                name = line
+                name = stripLeadingNoise(line)
+                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                 continue
             }
 
@@ -271,23 +349,29 @@ class ItemCardTextParser {
         )
     }
 
+    private fun stripLeadingNoise(line: String): String =
+        line.replace(Regex("""^\d+\s+"""), "").trim()
+
     private fun looksLikeName(line: String): Boolean {
-        if (line.length < 3 || line.length > 48) return false
-        if (line.any { it.isDigit() } && line.none { it.isLetter() }) return false
-        if (ROMAN_ONLY.matches(line)) return false
-        val lower = line.lowercase()
+        val cleaned = stripLeadingNoise(line)
+        if (cleaned.length < 3 || cleaned.length > 48) return false
+        if (cleaned.any { it.isDigit() } && cleaned.none { it.isLetter() }) return false
+        if (ROMAN_ONLY.matches(cleaned)) return false
+        val lower = cleaned.lowercase()
+        if (lower == "предмет") return false
         if (lower.startsWith("мощь") || lower.startsWith("сила предмета")) return false
-        if (KNOWN_SLOT_LABELS.any { it.equals(line, ignoreCase = true) }) return false
-        val q = ItemQuality.parse(line)
-        if (q != ItemQuality.UNKNOWN && line.length <= 16) return false
-        return line.first().isLetter()
+        if (KNOWN_SLOT_LABELS.any { it.equals(cleaned, ignoreCase = true) }) return false
+        val q = ItemQuality.parse(cleaned)
+        if (q != ItemQuality.UNKNOWN && cleaned.length <= 16) return false
+        return cleaned.firstOrNull()?.isLetter() == true
     }
 
     private fun statKey(label: String): String? {
         val l = label.lowercase()
         return when {
             l.contains("физ") && l.contains("атак") -> "physicalAttack"
-            l.contains("маг") && l.contains("атак") -> "magicAttack"
+            (l.contains("маг") && l.contains("атак")) || l == "маг. атака" || l.startsWith("маг.") ->
+                "magicAttack"
             l.contains("скорость атак") -> "attackSpeed"
             l.startsWith("мана") && !l.contains("восст") -> "mana"
             l.contains("восстановление маны") || l.contains("регенерация маны") -> "manaRegen"
@@ -296,7 +380,7 @@ class ItemCardTextParser {
             l.startsWith("защит") -> "defense"
             l.startsWith("уклон") -> "evasion"
             l.startsWith("сопрот") -> "resistance"
-            l.startsWith("точн") -> "accuracy"
+            l.startsWith("точн") || l.startsWith("метк") -> "accuracy"
             l.startsWith("сила") -> "strength"
             l.startsWith("ловкост") -> "agility"
             l.startsWith("интеллект") -> "intellect"
@@ -319,7 +403,25 @@ class ItemCardTextParser {
         private val ENCHANT_LINE = Regex("""^\+(\d{1,2})$""")
         private val ROMAN_ONLY = Regex("""^(VIII|VII|VI|IV|V|III|II|I)$""", RegexOption.IGNORE_CASE)
         private val RANGE_ONLY = Regex("""^(\d+)\s*[-–—]\s*(\d+)$""")
+        private val RANGE_BRACKET = Regex("""^\[(\d+)\s*[-–—]\s*(\d+)\]$""")
         private val BONUS_ONLY = Regex("""^\+(\d+(?:[.,]\d+)?)$""")
+        private val POWER_INLINE = Regex(
+            """^(?:(\d+)\s+мощь(?:\s+предмета)?|мощь(?:\s+предмета)?\s+(\d+))$""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val TIER_QUALITY = Regex(
+            """^(VIII|VII|VI|IV|V|III|II|I)\s*уровень\s*[—\-–]?\s*(.+)$""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val PLUS_AFFIX = Regex(
+            """^\+(\d+(?:[.,]\d+)?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*?)(?:\s*\[(\d+)\s*[-–—]\s*(\d+)\])?$""",
+        )
+        private val VALUE_FIRST_STAT = Regex(
+            """^(\d+(?:[.,]\d+)?)\s+(.+)$""",
+        )
+        private val STAT_BONUS_TAIL = Regex(
+            """\(\+(\d+(?:[.,]\d+)?)\)$""",
+        )
         private val STAT_LINE = Regex(
             """^([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё\s/]+?)\s+(-?\d+(?:[.,]\d+)?)(?:\s*(%|удар/с))?$""",
         )

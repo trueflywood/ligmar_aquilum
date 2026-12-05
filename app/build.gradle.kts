@@ -12,8 +12,8 @@ android {
         applicationId = "com.trueflywood.ligmaraquilum"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.1.16"
+        versionCode = 18
+        versionName = "0.1.17"
     }
 
     signingConfigs {
@@ -56,7 +56,9 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
-    // On-device OCR (фаза 2b); кириллица — best-effort, парсер устойчив к шуму.
+    // On-device OCR (фаза 2b): Tesseract rus — ML Kit latin не умеет кириллицу.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    // Опциональный fallback / цифры; не используется по умолчанию.
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
 
     testImplementation("junit:junit:4.13.2")

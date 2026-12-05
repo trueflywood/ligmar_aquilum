@@ -29,7 +29,12 @@ class ScreenshotItemParser(
         val crop = cropper.find(iconSource.image)
         val ocrChunks = ArrayList<String>()
         for (frame in frames) {
-            val result = textRecognizer.recognize(frame.image)
+            val frameIcon = when (frame.role) {
+                Frame.Role.FULL, Frame.Role.TOP -> crop?.bounds
+                Frame.Role.BOTTOM -> null
+            }
+            val roi = TextRegionCropper.forItemCard(frame.image, frameIcon)
+            val result = textRecognizer.recognize(roi)
             if (result.fullText.isNotBlank()) ocrChunks += result.fullText.trim()
         }
         val ocrText = ocrChunks.joinToString("\n")

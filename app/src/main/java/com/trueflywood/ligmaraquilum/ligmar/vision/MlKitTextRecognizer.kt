@@ -11,9 +11,8 @@ import kotlin.coroutines.resumeWithException
 /**
  * On-device OCR через ML Kit Text Recognition (Latin script model).
  *
- * Цифры, мощь, tier и часть латиницы читаются стабильно; кириллица — best-effort
- * у текущего bundled-модели. Парсер [ItemCardTextParser] рассчитан на шумный OCR.
- * При необходимости позже можно заменить на tess-two (rus) за тем же интерфейсом.
+ * Не используется по умолчанию: latin-модель путает кириллицу tooltip Ligmar.
+ * Оставлен как fallback / эксперимент; продуктовый путь — [TessRussianTextRecognizer].
  */
 class MlKitTextRecognizer : TextRecognizer {
     private val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)

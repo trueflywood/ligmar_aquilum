@@ -13,7 +13,7 @@ import java.io.File
  * Запуск Phase 2b на списке Share-скринов: группировка → crop + OCR → карточки для UI.
  */
 class SharedScreenshotRecognizer(
-    private val textRecognizer: TextRecognizer = MlKitTextRecognizer(),
+    private val textRecognizer: TextRecognizer,
 ) {
     data class Card(
         val sourceIds: List<String>,
@@ -58,7 +58,11 @@ class SharedScreenshotRecognizer(
     }
 
     fun close() {
-        (textRecognizer as? MlKitTextRecognizer)?.close()
+        when (textRecognizer) {
+            is AutoCloseable -> textRecognizer.close()
+            is MlKitTextRecognizer -> textRecognizer.close()
+            is TessRussianTextRecognizer -> textRecognizer.close()
+        }
     }
 
     companion object {
@@ -130,10 +134,10 @@ class SharedScreenshotRecognizer(
         }
 
         fun createDefault(context: Context): SharedScreenshotRecognizer {
-            // context reserved for future tess data / prefs
-            @Suppress("UNUSED_PARAMETER")
-            val unused = context
-            return SharedScreenshotRecognizer()
+            val tess = TessRussianTextRecognizer(context.applicationContext)
+            return SharedScreenshotRecognizer(
+                textRecognizer = NormalizingTextRecognizer(tess),
+            )
         }
     }
 }

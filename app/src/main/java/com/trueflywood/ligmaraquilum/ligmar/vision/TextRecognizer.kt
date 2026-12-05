@@ -1,7 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.vision
 
 /**
- * Абстракция OCR: на устройстве — ML Kit; в тестах — готовый текст / stub.
+ * Абстракция OCR: на устройстве — Tesseract rus (по умолчанию); в тестах — готовый текст / stub.
  */
 interface TextRecognizer {
     /**
