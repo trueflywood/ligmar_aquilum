@@ -8,7 +8,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
  * Пайплайн фазы 2b: кадр(ы) скрина → crop иконки + OCR → [ParsedItem].
  *
  * Для пары top+bottom OCR склеивает текст; иконка ищется на верхнем/полном кадре.
- * Дополнительно: нижняя полоса (требования) + бейдж III на иконке.
+ * Дополнительно: нижняя полоса (только требования) + бейдж III на иконке.
  */
 class ScreenshotItemParser(
     private val cropper: IconCropper = IconCropper(),
@@ -38,14 +38,13 @@ class ScreenshotItemParser(
             val roi = TextRegionCropper.forItemCard(frame.image, frameIcon)
             appendOcr(ocrChunks, textRecognizer.recognize(roi).fullText)
 
-            // Отдельный проход по низу карточки — «Требования / Мир / Уровень».
+            // Нижняя полоса: только строки требований, без повторных статов.
             if (frame.role != Frame.Role.TOP) {
                 val band = TextRegionCropper.requirementsBand(frame.image, frameIcon)
-                appendOcr(ocrChunks, textRecognizer.recognize(band).fullText)
+                appendRequirementsOcr(ocrChunks, textRecognizer.recognize(band).fullText)
             }
         }
 
-        // Бейдж tier на иконке, если в тексте римская цифра потерялась (фиолетовый текст).
         var iconTier: ItemRank = ItemRank.UNKNOWN
         if (crop != null) {
             val icon = iconSource.image.crop(crop.bounds)
@@ -54,7 +53,7 @@ class ScreenshotItemParser(
             iconTier = extractRoman(badgeText)
         }
 
-        val ocrText = ocrChunks.joinToString("\n")
+        val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
         var parsed = textParser.parse(ocrText)
         if (parsed.tier == ItemRank.UNKNOWN && iconTier != ItemRank.UNKNOWN) {
             parsed = parsed.copy(tier = iconTier)
@@ -62,6 +61,7 @@ class ScreenshotItemParser(
         return parsed.copy(
             iconBounds = crop?.bounds,
             confidence = blendConfidence(parsed.confidence, crop != null),
+            rawOcrText = ocrText,
         )
     }
 
@@ -71,16 +71,57 @@ class ScreenshotItemParser(
     private fun appendOcr(chunks: MutableList<String>, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        // Не дублируем полностью совпадающие куски от второго ROI.
         if (chunks.any { it.equals(trimmed, ignoreCase = true) }) return
         chunks += trimmed
     }
 
+    /** Из bottom ROI оставляем только блок требований / Мир / Уровень. */
+    private fun appendRequirementsOcr(chunks: MutableList<String>, text: String) {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return
+        val existing = chunks
+            .flatMap { it.lines() }
+            .map { OcrTextNormalizer.foldForMatch(it) }
+            .filter { it.isNotEmpty() }
+            .toHashSet()
+
+        val start = lines.indexOfFirst {
+            val l = it.lowercase()
+            l == "требования" || l.startsWith("мир") ||
+                (l.startsWith("уровень") && (':' in it || it.any { ch -> ch.isDigit() }))
+        }
+        if (start < 0) return
+
+        val picked = ArrayList<String>()
+        for (line in lines.drop(start)) {
+            if (isStatNoiseLine(line)) continue
+            val key = OcrTextNormalizer.foldForMatch(line)
+            if (key.isNotEmpty() && key in existing) continue
+            if (key.isNotEmpty()) existing += key
+            picked += line
+        }
+        if (picked.isEmpty()) return
+        val block = picked.joinToString("\n")
+        if (chunks.any { it.equals(block, ignoreCase = true) }) return
+        chunks += block
+    }
+
+    private fun isStatNoiseLine(line: String): Boolean {
+        val lower = line.lowercase()
+        if (lower.startsWith("+")) return true
+        if (Regex("""^\d+\s+(маг|физ)""", RegexOption.IGNORE_CASE).containsMatchIn(line)) return true
+        if (lower.contains("метк") || lower.contains("ловкост")) return true
+        // «+2 Интеллект» уже отсечён; «Интеллект: 20» в требованиях — оставляем.
+        return false
+    }
+
     private fun extractRoman(text: String): ItemRank {
+        val normalized = OcrTextNormalizer.normalizeLine(text.trim())
+        if (normalized.contains('Ш') || normalized.contains('ш')) return ItemRank.III
         val token = Regex(
             """\b(VIII|VII|VI|IV|V|III|II|I)\b""",
             RegexOption.IGNORE_CASE,
-        ).find(text)?.value
+        ).find(normalized)?.value
         return ItemRank.parse(token)
     }
 

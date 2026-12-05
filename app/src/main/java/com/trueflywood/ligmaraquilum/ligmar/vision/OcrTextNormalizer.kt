@@ -57,15 +57,22 @@ object OcrTextNormalizer {
         rx("""[mn][hiи][tт][eе][ln]{1,2}[eе]?[kк][tт]""") to "интеллект",
         // Только слово «мир»; значение после «:» не трогаем (иначе теряется «Мир: I»).
         rx("""\bm[iuи][rpр]\b""") to "мир",
-        rx("""\bмир\s*[|:]\s*[|lIі]\b""") to "мир: I",
+        // «Мир: |» — `|` не word-char, `\b` после него не срабатывает.
+        rx("""\bмир\s*:\s*\|+\s*$""") to "мир: I",
+        rx("""\bмир\s*:\s*[|lIі]\s*$""") to "мир: I",
+        rx("""\bмир\s*\|\s*$""") to "мир: I",
         rx("""[tт][rр][eе][bб][oо][vb][aа][nh][nm][aаи]?""") to "требования",
         rx("""[mn][aа][rg]\.?""") to "маг.",
         rx("""a[tт][aа][kк][aа]""") to "атака",
-        rx("""\b(?:lll|ill|iiı|ııı|ш{2,3})\b""") to "III",
+        // Бейдж III часто читается как «Ш» / «lll».
+        rx("""\b(?:lll|ill|iiı|ııı|ш{1,3}|w{2,3})\b""") to "III",
+        rx("""(?<![А-Яа-яA-Za-z])ш(?=\s*уровень)""") to "III",
         rx("""maney""") to "палец",
         rx("""nale[uy]""") to "палец",
         // иконки справа от «Мощь предмета» → ложная цифра
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+\d+\s*$""") to "$1",
+        // хвост мусора от второго ROI («B1» и т.п.)
+        rx("""\s+B\d+\s*$""") to "",
     )
 
     private val DICTIONARY = linkedSetOf(
@@ -89,7 +96,32 @@ object OcrTextNormalizer {
 
     fun normalize(raw: String): String {
         if (raw.isBlank()) return raw
-        return raw.lines().joinToString("\n") { normalizeLine(it) }
+        val normalized = raw.lines().joinToString("\n") { normalizeLine(it) }
+        return dedupeLines(normalized)
+    }
+
+    /**
+     * Убирает повтор блока статов/требований от второго ROI (bottom band).
+     * Первое вхождение каждой строки (fold) сохраняется; повторный «Требования» отбрасывается.
+     */
+    fun dedupeLines(text: String): String {
+        val seen = LinkedHashSet<String>()
+        val out = ArrayList<String>()
+        var requirementsSeen = false
+        for (raw in text.lines()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            val lower = line.lowercase()
+            if (lower == "требования") {
+                if (requirementsSeen) continue
+                requirementsSeen = true
+            }
+            val key = foldForMatch(line)
+            if (key.isNotEmpty() && key in seen) continue
+            if (key.isNotEmpty()) seen += key
+            out += line
+        }
+        return out.joinToString("\n")
     }
 
     fun normalizeLine(raw: String): String {
@@ -103,7 +135,23 @@ object OcrTextNormalizer {
         line = fixNumericRanges(line)
         line = rewriteWithDictionary(line)
         line = fixNumericRanges(line) // ещё раз после словаря
+        line = fixWorldPipeAndTierSha(line)
         return line.trim()
+    }
+
+    /** Жёсткий пост-пасс: «Мир: |» и «Ш уровень» (бейдж III). */
+    private fun fixWorldPipeAndTierSha(line: String): String {
+        val lower = line.lowercase()
+        if (Regex("""^мир\s*:\s*\|+\s*$""").matches(lower) ||
+            Regex("""^мир\s*\|\s*$""").matches(lower)
+        ) {
+            return "Мир: I"
+        }
+        if (lower.startsWith("ш ") && lower.contains("уровень")) {
+            return "III " + line.substringAfter(' ').trimStart()
+        }
+        if (lower == "ш") return "III"
+        return line
     }
 
     /** Чинит `п-4`, `[п - 4]`, `[l-4]` внутри/после статов. */

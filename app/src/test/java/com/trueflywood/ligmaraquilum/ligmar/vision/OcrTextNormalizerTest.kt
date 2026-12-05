@@ -154,4 +154,57 @@ class OcrTextNormalizerTest {
             OcrTextNormalizer.normalizeLine("+2 Интеллект [п-4]"),
         )
     }
+
+    @Test
+    fun fixes_v018_inbox_ocr_bug3_sha_mir_dedupe() {
+        // Фактический OCR с устройства после v0.1.18 (inbox-ocr-bug3/result.jpg).
+        val raw = """
+            Предмет
+            Драгоценное кольцо
+            85 Мощь предмета
+            Палец
+            Ш уровень — Эпический
+            27 Маг. атака (+24)
+            +5 Меткость [4-8]
+            +3 Ловкость 1-4
+            +2 Интеллект 1-4
+            Требования
+            Мир: |
+            Уровень: 19
+            +5 Меткость [4-8] B1
+            +3 Ловкость 1-4
+            +2 Интеллект 1-4
+            Требования
+            Мир: |
+        """.trimIndent()
+
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue("Ш→III: $normalized", normalized.contains("III уровень"))
+        assertFalse("no Ш left: $normalized", Regex("""\bШ\b""").containsMatchIn(normalized))
+        assertTrue("Мир: I: $normalized", normalized.lowercase().contains("мир: i"))
+        assertFalse("no pipe world: $normalized", normalized.contains("Мир: |") || normalized.contains("мир: |"))
+        assertEquals(
+            "single требования",
+            1,
+            normalized.lines().count { it.equals("Требования", ignoreCase = true) },
+        )
+        assertEquals(
+            "stats not duplicated",
+            1,
+            normalized.lines().count { it.startsWith("+5") },
+        )
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertEquals(ItemRank.I, item.requirements.world)
+        assertEquals(19, item.requirements.level)
+        assertEquals(85, item.power)
+    }
+
+    @Test
+    fun normalizes_sha_and_pipe_world() {
+        assertEquals("III уровень — Эпический", OcrTextNormalizer.normalizeLine("Ш уровень — Эпический"))
+        assertEquals("Мир: I", OcrTextNormalizer.normalizeLine("Мир: |"))
+    }
 }

@@ -21,7 +21,7 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.18/LigmarAdvisor_0.1.18.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.19/LigmarAdvisor_0.1.19.apk
 
 Скриншоты: **Поделиться / Отправить** → **Ligmar Advisor** → **Распознать** (crop иконки + OCR на устройстве). **Очистить** сбрасывает список. Выбор базы и ролей — в **Настройках**.
 

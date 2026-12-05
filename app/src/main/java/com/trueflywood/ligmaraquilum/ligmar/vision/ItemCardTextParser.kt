@@ -113,7 +113,7 @@ class ItemCardTextParser {
             if (tierQuality != null) {
                 val roman = tierQuality.groupValues[1]
                 val rest = tierQuality.groupValues[2].trim()
-                val parsedTier = if (roman.isNotBlank()) ItemRank.parse(roman) else ItemRank.UNKNOWN
+                val parsedTier = parseTierToken(roman)
                 val q = ItemQuality.parse(rest)
                 // «Уровень 7» даёт rest=цифру без качества — не tier-строка, падаем дальше.
                 if (parsedTier != ItemRank.UNKNOWN || q != ItemQuality.UNKNOWN) {
@@ -129,7 +129,7 @@ class ItemCardTextParser {
                 if (q != ItemQuality.UNKNOWN) quality = q
                 val roman = ROMAN_TOKEN.find(line)?.value
                 if (roman != null) {
-                    val parsedTier = ItemRank.parse(roman)
+                    val parsedTier = parseTierToken(roman)
                     if (parsedTier != ItemRank.UNKNOWN) tier = parsedTier
                 }
                 continue
@@ -387,6 +387,12 @@ class ItemCardTextParser {
         )
     }
 
+    private fun parseTierToken(raw: String): ItemRank {
+        if (raw.isBlank()) return ItemRank.UNKNOWN
+        if (raw.contains('Ш') || raw.contains('ш')) return ItemRank.III
+        return ItemRank.parse(raw)
+    }
+
     private fun stripLeadingNoise(line: String): String =
         line.replace(Regex("""^\d+\s+"""), "").trim()
 
@@ -453,11 +459,11 @@ class ItemCardTextParser {
             """^(?:(\d+)\s+мощь(?:\s+предмета)?(?:\s+\S+)*|мощь(?:\s+предмета)?\s+(\d+))$""",
         )
         private val TIER_QUALITY = cyr(
-            // цифровой rest («Уровень 7») отсекается в коде.
-            """^(?:(VIII|VII|VI|IV|V|III|II|I)\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
+            // цифровой rest («Уровень 7») отсекается в коде; «Ш» = OCR бейджа III.
+            """^(?:(VIII|VII|VI|IV|V|III|II|I|Ш)\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
         )
         private val ROMAN_TOKEN = Regex(
-            """\b(VIII|VII|VI|IV|V|III|II|I)\b""",
+            """\b(VIII|VII|VI|IV|V|III|II|I|Ш)\b""",
             RegexOption.IGNORE_CASE,
         )
         private val REQ_WORLD = cyr("""^мир\s*:""")
