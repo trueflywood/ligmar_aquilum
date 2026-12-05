@@ -1,0 +1,55 @@
+{
+  "id": "magic_gloves",
+  "phase": "2b",
+  "note": "Полный предмет = склейка двух кадров (top + bottom) по вертикали; tooltip со скроллом. Заточка +2: две точки на иконке и зелёные бонусы к защите/сопротивлению.",
+  "frames": [
+    {
+      "file": "magic_gloves_top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements_partial"]
+    },
+    {
+      "file": "magic_gloves_bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебные-перчатки-эпический-iv-plus2.png",
+    "source": "magic_gloves_top.jpg",
+    "bbox": {
+      "x": 666,
+      "y": 119,
+      "width": 168,
+      "height": 191
+    },
+    "tierBadge": "IV",
+    "enchantDots": 2,
+    "note": "Иконка справа ровно по фиолетовой рамке (без полей снаружи); две точки = заточка +2; без кнопок «Надеть» / «В тайник»."
+  },
+  "expected": {
+    "name": "Волшебные перчатки",
+    "power": 195,
+    "slot": "Руки",
+    "tier": "IV",
+    "quality": "Эпический",
+    "enchant": 2,
+    "stats": {
+      "defense": { "value": 18, "bonus": 6, "fromEnchant": true },
+      "resistance": { "value": 166, "bonus": 54, "fromEnchant": true },
+      "evasion": { "value": 9, "range": [9, 18] },
+      "mana": { "value": 45, "range": [35, 90] },
+      "resistanceAffix": { "value": 86, "range": [62, 167] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 24,
+      "strength": 17,
+      "intellect": 41
+    }
+  }
+}
