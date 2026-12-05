@@ -384,6 +384,7 @@ class ItemCardTextParser {
     private fun parseTierToken(raw: String): ItemRank {
         if (raw.isBlank()) return ItemRank.UNKNOWN
         if (raw.contains('Ш') || raw.contains('ш')) return ItemRank.III
+        if (OcrTextNormalizer.looksLikeIvJunk(raw)) return ItemRank.IV
         return ItemRank.parse(raw)
     }
 
@@ -453,11 +454,12 @@ class ItemCardTextParser {
             """^(?:(\d+)\s+мощь(?:\s+предмета)?(?:\s+\S+)*|мощь(?:\s+предмета)?\s+(\d+))$""",
         )
         private val TIER_QUALITY = cyr(
-            // цифровой rest («Уровень 7») отсекается в коде; «Ш» = OCR бейджа III.
-            """^(?:(VIII|VII|VI|IV|V|III|II|I|Ш)\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
+            // цифровой rest («Уровень 7») отсекается в коде; «Ш» = OCR бейджа III;
+            // `|\\` / `|V` = OCR бейджа IV (на случай, если нормализатор не успел).
+            """^(?:(VIII|VII|VI|IV|V|III|II|I|Ш|[|\\/]{1,3}|[|lI1!]V|[lI1!]Y)\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
         )
         private val ROMAN_TOKEN = Regex(
-            """\b(VIII|VII|VI|IV|V|III|II|I|Ш)\b""",
+            """\b(VIII|VII|VI|IV|V|III|II|I|Ш)\b|[|\\/]{1,3}\b|[|lI1!]V\b|[lI1!]Y\b""",
             RegexOption.IGNORE_CASE,
         )
         private val REQ_WORLD = cyr("""^мир\s*:""")

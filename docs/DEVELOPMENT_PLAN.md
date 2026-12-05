@@ -346,4 +346,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-05 | 2b | v0.1.19: `Ш→III`, `Мир: |→I`, dedupe main+bottom ROI OCR merge. |
 | 2026-12-05 | 2b | v0.1.20: strip inventory compare deltas `(+N)`/`(-N)` from ParsedItem. |
 | 2026-12-05 | 2b | v0.1.21: home «Из галереи» (PickMultipleVisualMedia) → тот же список скринов. |
+| 2026-12-05 | 2b | v0.1.22: OCR IV (`|\`→IV), 2×«Пустая ячейка» без dedupe, drop junk `еек`. |
 

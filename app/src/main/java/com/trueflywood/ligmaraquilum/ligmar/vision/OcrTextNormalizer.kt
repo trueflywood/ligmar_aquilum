@@ -67,6 +67,9 @@ object OcrTextNormalizer {
         // Бейдж III часто читается как «Ш» / «lll».
         rx("""\b(?:lll|ill|iiı|ııı|ш{1,3}|w{2,3})\b""") to "III",
         rx("""(?<![А-Яа-яA-Za-z])ш(?=\s*уровень)""") to "III",
+        // IV → `|\` / `|\\` / `|V` / `IY` (текст и бейдж иконки).
+        rx("""^(?:[|\\\\/]{1,3}|[|lI1!]V|[lI1!]Y)\s+(?=уровень)""") to "IV ",
+        rx("""^(?:[|\\\\/]{1,3}|[|lI1!]V|[lI1!]Y)\s*$""") to "IV",
         rx("""maney""") to "палец",
         rx("""nale[uy]""") to "палец",
         // иконки справа от «Мощь предмета» → ложная цифра
@@ -98,13 +101,17 @@ object OcrTextNormalizer {
 
     fun normalize(raw: String): String {
         if (raw.isBlank()) return raw
-        val normalized = raw.lines().joinToString("\n") { normalizeLine(it) }
+        val normalized = raw.lines()
+            .map { normalizeLine(it) }
+            .filter { it.isNotEmpty() && !isJunkOcrLine(it) }
+            .joinToString("\n")
         return dedupeLines(normalized)
     }
 
     /**
      * Убирает повтор блока статов/требований от второго ROI (bottom band).
      * Первое вхождение каждой строки (fold) сохраняется; повторный «Требования» отбрасывается.
+     * «Пустая ячейка» не дедупится — на карточке бывает 2+ одинаковых строк.
      */
     fun dedupeLines(text: String): String {
         val seen = LinkedHashSet<String>()
@@ -113,14 +120,16 @@ object OcrTextNormalizer {
         for (raw in text.lines()) {
             val line = raw.trim()
             if (line.isEmpty()) continue
+            if (isJunkOcrLine(line)) continue
             val lower = line.lowercase()
             if (lower == "требования") {
                 if (requirementsSeen) continue
                 requirementsSeen = true
             }
+            val socketLine = isEmptySocketLine(line)
             val key = foldForMatch(line)
-            if (key.isNotEmpty() && key in seen) continue
-            if (key.isNotEmpty()) seen += key
+            if (!socketLine && key.isNotEmpty() && key in seen) continue
+            if (!socketLine && key.isNotEmpty()) seen += key
             out += line
         }
         return out.joinToString("\n")
@@ -137,12 +146,12 @@ object OcrTextNormalizer {
         line = fixNumericRanges(line)
         line = rewriteWithDictionary(line)
         line = fixNumericRanges(line) // ещё раз после словаря
-        line = fixWorldPipeAndTierSha(line)
+        line = fixWorldPipeAndTierJunk(line)
         return line.trim()
     }
 
-    /** Жёсткий пост-пасс: «Мир: |» и «Ш уровень» (бейдж III). */
-    private fun fixWorldPipeAndTierSha(line: String): String {
+    /** Жёсткий пост-пасс: «Мир: |», «Ш уровень» (III), `|\\ уровень` (IV). */
+    private fun fixWorldPipeAndTierJunk(line: String): String {
         val lower = line.lowercase()
         if (Regex("""^мир\s*:\s*\|+\s*$""").matches(lower) ||
             Regex("""^мир\s*\|\s*$""").matches(lower)
@@ -153,8 +162,54 @@ object OcrTextNormalizer {
             return "III " + line.substringAfter(' ').trimStart()
         }
         if (lower == "ш") return "III"
+
+        val parts = line.trim().split(Regex("""\s+"""), limit = 2)
+        val head = parts[0]
+        if (IV_JUNK_TOKEN.matches(head)) {
+            val rest = parts.getOrNull(1)?.trim().orEmpty()
+            return if (rest.isEmpty()) "IV" else "IV $rest"
+        }
         return line
     }
+
+    /** OCR-мусор бейджа/префикса IV: `|\\`, `|\`, `|V`, `IY`. */
+    fun looksLikeIvJunk(raw: String): Boolean {
+        val t = raw.trim()
+        if (t.isEmpty()) return false
+        val token = t.split(Regex("""\s+"""), limit = 2).first()
+        return IV_JUNK_TOKEN.matches(token)
+    }
+
+    fun isEmptySocketLine(line: String): Boolean {
+        val lower = line.lowercase()
+        return lower.contains("пустая ячейка") || line == "◆" || line == "◇"
+    }
+
+    /**
+     * Короткий буквенный мусор OCR (`еек` после «Пустая ячейка»), не слот/качество/римская цифра.
+     */
+    fun isJunkOcrLine(line: String): Boolean {
+        val t = line.trim()
+        if (t.isEmpty()) return true
+        if (isEmptySocketLine(t)) return false
+        if (looksLikeIvJunk(t)) return false
+        if (t.any { it.isDigit() }) return false
+        if (t.length > 4) return false
+        val folded = foldForMatch(t)
+        if (folded in KNOWN_SHORT_TOKENS) return false
+        if (ROMAN_SHORT.matches(folded)) return false
+        // 1–3 буквы без словарного смысла: «еек», «вв», …
+        return folded.length in 1..3 && folded.all { it.isLetter() }
+    }
+
+    private val IV_JUNK_TOKEN = Regex(
+        """^(?:[|\\/]{1,3}|[|lI1!]V|[lI1!]Y)$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ROMAN_SHORT = Regex("""^(viii|vii|vi|iv|v|iii|ii|i)$""", RegexOption.IGNORE_CASE)
+    private val KNOWN_SHORT_TOKENS = setOf(
+        "мир", "сила", "да", "нет", "щит", "шея", "руки", "ноги", "пояс",
+    )
 
     /** Чинит `п-4`, `[п - 4]`, `[l-4]` внутри/после статов. */
     fun fixNumericRanges(line: String): String {

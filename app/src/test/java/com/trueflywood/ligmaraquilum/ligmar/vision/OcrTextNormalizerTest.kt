@@ -231,4 +231,106 @@ class OcrTextNormalizerTest {
         assertTrue(item.stats.any { it.key == "defense" && it.value == 74.0 && it.bonus == null })
         assertTrue(item.stats.none { it.bonus != null })
     }
+
+    @Test
+    fun keeps_ring_iii_regressions_green() {
+        // Сводка прошлых inbox-багов кольца III — не должна ломаться от IV/socket правок.
+        val raw = """
+            Предмет
+            Драгоценное кольцо
+            85 Мощь предмета 2
+            Палец
+            Ш уровень — Эпический
+            27 Маг. атака (+24)
+            +5 Меткость [4-8]
+            +3 Ловкость п-4
+            +2 Интеллект п-4
+            Требования
+            Мир: |
+            Уровень: 19
+            +5 Меткость [4-8] B1
+            Требования
+            Мир: |
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertEquals(ItemRank.I, item.requirements.world)
+        assertEquals(19, item.requirements.level)
+        assertEquals(85, item.power)
+        assertEquals("Драгоценное кольцо", item.name)
+        assertEquals(0, item.gemSockets.total)
+        assertFalse(normalized, normalized.contains("еек"))
+        assertTrue(normalized, normalized.contains("III уровень"))
+    }
+
+    @Test
+    fun fixes_armor_iv_pipe_backslash_tier() {
+        assertEquals("IV уровень — Эпический", OcrTextNormalizer.normalizeLine("|\\ уровень — Эпический"))
+        assertEquals("IV уровень — Эпический", OcrTextNormalizer.normalizeLine("|\\\\ уровень — Эпический"))
+        assertEquals("IV", OcrTextNormalizer.normalizeLine("|\\"))
+        assertEquals("IV", OcrTextNormalizer.normalizeLine("|V"))
+        assertTrue(OcrTextNormalizer.looksLikeIvJunk("|\\"))
+        assertTrue(OcrTextNormalizer.looksLikeIvJunk("|V"))
+    }
+
+    @Test
+    fun preserves_two_empty_sockets_and_drops_eek_junk() {
+        val raw = """
+            Предмет
+            Легкая броня
+            199 Мощь предмета
+            Грудь
+            |\ уровень — Эпический
+            139 Защита (+58)
+            214 сопротивление (+90)
+            +14 Здоровье [10-30]
+            -1% Получаемый физ. урон [1-1]
+            +1 Скрытность [1-2]
+            Пустая ячейка
+            Пустая ячейка
+            еек
+            Требования
+            мир: I
+            Уровень: 21
+            Сила: 25
+            Ловкость: 26
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertEquals(
+            "two socket lines kept",
+            2,
+            normalized.lines().count { it.contains("Пустая ячейка", ignoreCase = true) },
+        )
+        assertFalse("еек dropped: $normalized", normalized.lowercase().contains("еек"))
+        assertTrue("IV fixed: $normalized", normalized.contains("IV уровень"))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Легкая броня", item.name)
+        assertEquals(199, item.power)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertEquals(2, item.gemSockets.empty)
+        assertEquals(2, item.gemSockets.total)
+        assertEquals(21, item.requirements.level)
+        assertEquals(25, item.requirements.strength)
+        assertEquals(26, item.requirements.agility)
+        assertEquals(ItemRank.I, item.requirements.world)
+        assertTrue(item.stats.any { it.key == "defense" && it.value == 139.0 })
+        assertTrue(item.stats.any { it.key == "resistance" && it.value == 214.0 })
+        assertTrue(item.stats.any { it.key == "health" && it.value == 14.0 })
+    }
+
+    @Test
+    fun dedupe_keeps_duplicate_empty_socket_lines() {
+        val text = """
+            Пустая ячейка
+            Пустая ячейка
+            Требования
+            Мир: I
+        """.trimIndent()
+        val deduped = OcrTextNormalizer.dedupeLines(text)
+        assertEquals(2, deduped.lines().count { it.equals("Пустая ячейка", ignoreCase = true) })
+    }
 }

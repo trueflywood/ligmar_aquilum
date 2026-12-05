@@ -116,8 +116,17 @@ class ScreenshotItemParser(
     }
 
     private fun extractRoman(text: String): ItemRank {
-        val normalized = OcrTextNormalizer.normalizeLine(text.trim())
+        val raw = text.trim()
+        if (raw.isEmpty()) return ItemRank.UNKNOWN
+        // Бейдж IV часто приходит как `|\\` / `|V` до нормализации.
+        if (OcrTextNormalizer.looksLikeIvJunk(raw)) return ItemRank.IV
+        val normalized = OcrTextNormalizer.normalizeLine(raw)
         if (normalized.contains('Ш') || normalized.contains('ш')) return ItemRank.III
+        if (OcrTextNormalizer.looksLikeIvJunk(normalized) ||
+            normalized.equals("IV", ignoreCase = true)
+        ) {
+            return ItemRank.IV
+        }
         val token = Regex(
             """\b(VIII|VII|VI|IV|V|III|II|I)\b""",
             RegexOption.IGNORE_CASE,
