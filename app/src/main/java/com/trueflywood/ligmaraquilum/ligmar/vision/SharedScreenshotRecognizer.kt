@@ -106,6 +106,8 @@ class SharedScreenshotRecognizer(
                 item.requirements.strength?.let { "Сила $it" },
                 item.requirements.agility?.let { "Ловк. $it" },
                 item.requirements.intellect?.let { "Инт. $it" },
+                item.requirements.classes.takeIf { it.isNotEmpty() }
+                    ?.let { "Класс ${it.joinToString("/")}" },
             )
             if (reqBits.isNotEmpty()) appendLine("Требования: ${reqBits.joinToString(" · ")}")
             item.effect?.let { effect ->

@@ -407,6 +407,67 @@ class OcrTextNormalizerTest {
     }
 
     @Test
+    fun strips_copyright_before_item_name() {
+        assertEquals("Молот", OcrTextNormalizer.normalizeLine("© Молот"))
+        assertEquals("Молот", OcrTextNormalizer.normalizeLine("® Молот"))
+        assertEquals(
+            "202 Мощь предмета",
+            OcrTextNormalizer.normalizeLine("202 Мощь предмета &"),
+        )
+    }
+
+    @Test
+    fun parses_molot_weapon_name_attack_and_class() {
+        // inbox-ocr-molot: имя `© Молот`, атака `148-349 Физ. атака`, класс Страж.
+        val raw = """
+            Предмет
+            © Молот
+            202 Мощь предмета &
+            Оружие
+            IV уровень — Эпический
+            148-349 Физ. атака
+            0.83 удар/с
+            +67 Здоровье [22 - 85]
+            +9 Заметность [3-10]
+            пустая ячейка
+            Требования
+            мир: I
+            Класс: Страж
+            Уровень: 26
+            Сила: 35
+            Ловкость: 19
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue(normalized, normalized.lines().any { it.equals("Молот", ignoreCase = true) })
+        assertFalse(normalized, normalized.contains("©"))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Молот", item.name)
+        assertEquals(202, item.power)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertEquals("Оружие", item.slotLabel)
+        assertTrue(
+            "phys attack 148-349, got=${item.stats}",
+            item.stats.any {
+                it.key == "physicalAttack" && it.min == 148.0 && it.max == 349.0
+            },
+        )
+        assertTrue(
+            "class Страж, got=${item.requirements.classes}",
+            item.requirements.classes.any { it.equals("Страж", ignoreCase = true) },
+        )
+        assertEquals(26, item.requirements.level)
+        assertEquals(35, item.requirements.strength)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = true)
+        assertTrue(summary, summary.startsWith("Молот") || summary.contains("Молот\n"))
+        assertTrue(summary, summary.contains("Физ") || summary.contains("148"))
+        assertTrue(summary, summary.contains("Страж"))
+        assertTrue(summary, summary.contains("иконка: молот-эпический-iv.png"))
+    }
+
+    @Test
     fun parses_kulon_inbox_noise_into_summary_stats() {
         val raw = """
             Предмет

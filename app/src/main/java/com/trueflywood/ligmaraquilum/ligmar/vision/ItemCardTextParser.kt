@@ -170,10 +170,7 @@ class ItemCardTextParser {
                     line.startsWith("Интеллект", ignoreCase = true) ->
                         intellect = INT.find(line)?.value?.toIntOrNull()
                     line.startsWith("Класс", ignoreCase = true) -> {
-                        val body = line.substringAfter(' ').trim()
-                        classes += body.split(',', '/', ' ')
-                            .map { it.trim() }
-                            .filter { it.isNotEmpty() }
+                        classes += parseClassBody(line)
                     }
                     line.contains("порошок здоровья", ignoreCase = true) ->
                         healthPowder = INT.find(line)?.value?.toIntOrNull()
@@ -293,6 +290,23 @@ class ItemCardTextParser {
                 }
             }
 
+            // `148-349 Физ. атака` (value-first, live UI)
+            val attackRangePrefix = ATTACK_RANGE_PREFIX.find(line)
+            if (attackRangePrefix != null) {
+                val label = attackRangePrefix.groupValues[3].trim()
+                val key = statKey(label)
+                if (key != null) {
+                    stats.add(
+                        ParsedStat(
+                            key = key,
+                            label = label,
+                            min = attackRangePrefix.groupValues[1].toDouble(),
+                            max = attackRangePrefix.groupValues[2].toDouble(),
+                        ),
+                    )
+                    continue
+                }
+            }
             val attackRange = ATTACK_RANGE.find(line)
             if (attackRange != null) {
                 val label = attackRange.groupValues[1].trim()
@@ -305,6 +319,13 @@ class ItemCardTextParser {
                         max = attackRange.groupValues[3].toDouble(),
                     ),
                 )
+                continue
+            }
+
+            // `Класс: Страж` иногда до/вне явного блока требований.
+            if (line.startsWith("Класс", ignoreCase = true)) {
+                inRequirements = true
+                classes += parseClassBody(line)
                 continue
             }
 
@@ -392,8 +413,24 @@ class ItemCardTextParser {
         return ItemRank.parse(raw)
     }
 
-    private fun stripLeadingNoise(line: String): String =
-        line.replace(Regex("""^\d+\s+"""), "").trim()
+    /** Срезает OCR-мусор до первой буквы: `© Молот` → `Молот`, `0 Name` → `Name`. */
+    private fun stripLeadingNoise(line: String): String {
+        val trimmed = line.trim()
+        val letterIdx = trimmed.indexOfFirst { it.isLetter() }
+        if (letterIdx > 0) return trimmed.substring(letterIdx).trim()
+        return trimmed.replace(Regex("""^\d+\s+"""), "").trim()
+    }
+
+    private fun parseClassBody(line: String): List<String> {
+        val body = if (':' in line) {
+            line.substringAfter(':').trim()
+        } else {
+            line.substringAfter(' ').trim()
+        }.trimStart(':', ' ')
+        return body.split(',', '/', ' ')
+            .map { it.trim().trimStart(':') }
+            .filter { it.isNotEmpty() && !it.equals("класс", ignoreCase = true) }
+    }
 
     private fun looksLikeName(line: String): Boolean {
         val cleaned = stripLeadingNoise(line)
@@ -484,6 +521,10 @@ class ItemCardTextParser {
         )
         private val ATTACK_RANGE = Regex(
             """^([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё\s]+?)\s+(\d+)\s*[-–—]\s*(\d+)$""",
+        )
+        /** Live UI: `148-349 Физ. атака` */
+        private val ATTACK_RANGE_PREFIX = Regex(
+            """^(\d+)\s*[-–—]\s*(\d+)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*)$""",
         )
         private val FLASK_EFFECT = Regex(
             """восстанавливает\s+(\d+)\s+(здоровья|маны)\s+за\s+(\d+)\s*с""",
