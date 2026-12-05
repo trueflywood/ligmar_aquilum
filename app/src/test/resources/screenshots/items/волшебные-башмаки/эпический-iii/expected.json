@@ -1,0 +1,55 @@
+{
+  "id": "волшебные-башмаки/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки; одна пустая ячейка.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебные-башмаки-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 773,
+      "y": 186,
+      "width": 168,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Волшебные башмаки",
+    "power": 84,
+    "slot": "Ступни",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 18 },
+      "resistance": { "value": 166 },
+      "defenseAffix": { "value": 18, "range": [8, 24] },
+      "evasion": { "value": 9, "range": [3, 18] },
+      "stealth": { "value": 1, "range": [1, 2] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 17,
+      "strength": 12,
+      "intellect": 27
+    }
+  }
+}

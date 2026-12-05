@@ -1,0 +1,55 @@
+{
+  "id": "флакон-здоровья/эпический-ii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Зелье. Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "effect", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "effect", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "флакон-здоровья-эпический-ii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 774,
+      "y": 259,
+      "width": 167,
+      "height": 190
+    },
+    "tierBadge": "II",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Флакон здоровья",
+    "power": 24,
+    "slot": "Зелье",
+    "tier": "II",
+    "quality": "Эпический",
+    "kind": "potion",
+    "effect": {
+      "restores": "health",
+      "amount": 120,
+      "durationSec": 10,
+      "text": "Магический флакон, восстанавливает 120 здоровья за 10 с."
+    },
+    "activation": {
+      "needs": "порошок здоровья",
+      "note": "Для активации необходим порошок здоровья."
+    },
+    "requirements": {
+      "world": "I",
+      "level": 6,
+      "healthPowder": 6
+    }
+  }
+}
