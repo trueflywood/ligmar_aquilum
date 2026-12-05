@@ -217,11 +217,17 @@ object OcrTextNormalizer {
         s = Regex("""\[([^\[\]]+)\]""").replace(s) { m ->
             "[" + fixDigitsInToken(m.groupValues[1]) + "]"
         }
-        // «п -2]» / «П-2]» — открывающая `[` и «1» слились в «п», закрывающая `]` на месте.
+        // «п -2]» / «@-7]» / «а-2]» — OCR от `[1-…]`: открывающая `[`+«1» слились в п/@/а.
         s = Regex(
-            """(?<=\s)[пП]\s*[-–—]\s*([${DIGIT_CONFUSABLES.keys.joinToString("")}\d]+)\s*\]\s*$""",
+            """(?<=\s)([пП@аА])\s*[-–—]\s*([${DIGIT_CONFUSABLES.keys.joinToString("")}\d]+)\s*\]\s*$""",
         ).replace(s) { m ->
-            "[1-${fixDigitsInToken(m.groupValues[1])}]"
+            val opener = m.groupValues[1]
+            var high = fixDigitsInToken(m.groupValues[2])
+            // После `@`/`а` (←`[1`) хвост «2» часто читается как «7».
+            if (opener == "@" || opener == "а" || opener == "А") {
+                if (high == "7") high = "2"
+            }
+            "[1-$high]"
         }
         // Общий случай: «1 -2]» / «l-4]» без открывающей скобки.
         s = Regex(

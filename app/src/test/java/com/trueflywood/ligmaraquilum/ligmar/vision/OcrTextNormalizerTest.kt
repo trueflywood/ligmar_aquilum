@@ -364,6 +364,69 @@ class OcrTextNormalizerTest {
     }
 
     @Test
+    fun fixes_at_and_a_as_open_bracket_one_in_range() {
+        // inbox-ocr-cloak: «@-7]» ← OCR от «[1-2]» (`@`≈`[1`, `7`≈`2`).
+        assertEquals(
+            "+1 Скрытность [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Скрытность @-7]"),
+        )
+        assertEquals(
+            "+1 Скрытность [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Скрытность а-2]"),
+        )
+        assertEquals(
+            "+1 Скрытность [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Скрытность @ -7]"),
+        )
+        // п сохраняет уверенный хвост (регрессия armor2).
+        assertEquals(
+            "+1 Скрытность [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Скрытность п -2]"),
+        )
+        assertEquals(
+            "+3 Ловкость [1-4]",
+            OcrTextNormalizer.normalizeLine("+3 Ловкость п-4]"),
+        )
+    }
+
+    @Test
+    fun parses_cloak_stealth_at_junk_into_summary_stats() {
+        val raw = """
+            Плащ
+            229 Мощь предмета
+            Плечи
+            Уровень — Редкий
+            45 Уклонение
+            +42 Здоровье
+            +73 Сопротивление [22 - 80]
+            +1 Скрытность @-7]
+            Требования
+            мир: I
+            Уровень: 17
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue(normalized, normalized.contains("+1 Скрытность [1-2]"))
+        assertFalse(normalized, normalized.contains("@-7]") || normalized.contains("@-"))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Плащ", item.name)
+        assertEquals(229, item.power)
+        assertTrue(
+            "stealth in stats, got=${item.stats}",
+            item.stats.any {
+                it.key == "stealth" && it.value == 1.0 && it.rangeMin == 1.0 && it.rangeMax == 2.0
+            },
+        )
+        assertTrue(
+            "stealth among summary stats",
+            item.stats.take(6).any { it.key == "stealth" },
+        )
+        assertTrue(item.stats.any { it.key == "resistance" && it.value == 73.0 })
+        assertEquals("III уровень — Эпический", OcrTextNormalizer.normalizeLine("Ш уровень — Эпический"))
+        assertEquals("IV уровень — Эпический", OcrTextNormalizer.normalizeLine("|\\ уровень — Эпический"))
+    }
+
+    @Test
     fun parses_signed_percent_phys_damage_into_summary_stats() {
         // inbox-ocr-armor3: строка есть в OCR, но не попадала в ParsedItem/summary.
         val raw = """
