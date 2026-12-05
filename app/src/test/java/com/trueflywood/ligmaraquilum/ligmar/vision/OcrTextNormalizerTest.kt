@@ -333,4 +333,63 @@ class OcrTextNormalizerTest {
         val deduped = OcrTextNormalizer.dedupeLines(text)
         assertEquals(2, deduped.lines().count { it.equals("Пустая ячейка", ignoreCase = true) })
     }
+
+    @Test
+    fun fixes_pe_as_open_bracket_one_in_range() {
+        // inbox-ocr-armor2: «п -2]» ← OCR от «[1-2]».
+        assertEquals(
+            "+1 Скрытность [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Скрытность п -2]"),
+        )
+        assertEquals(
+            "+1 Скрытность [1-2]",
+            OcrTextNormalizer.normalizeLine("+1 Скрытность П-2]"),
+        )
+        assertEquals(
+            "+3 Ловкость [1-4]",
+            OcrTextNormalizer.normalizeLine("+3 Ловкость l-4]"),
+        )
+    }
+
+    @Test
+    fun fixes_armor2_stealth_range_keeps_iii_iv_regressions() {
+        val raw = """
+            Предмет
+            Легкая броня
+            199 Мощь предмета
+            Грудь
+            IV уровень — Эпический
+            139 Защита
+            214 сопротивление
+            +14 Здоровье [10-30]
+            -1% Получаемый физ. урон 1-1
+            +1 Скрытность п -2]
+            Пустая ячейка
+            пустая ячейка
+            Требования
+            мир: I
+            Уровень: 21
+            Сила: 25
+            Ловкость: 26
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue(normalized, normalized.contains("+1 Скрытность [1-2]"))
+        assertFalse(normalized, Regex("""п\s*-\s*2\]""", RegexOption.IGNORE_CASE).containsMatchIn(normalized))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertEquals(2, item.gemSockets.empty)
+        assertTrue(
+            "stealth 1 [1-2], got=${item.stats}",
+            item.stats.any {
+                it.key == "stealth" && it.value == 1.0 && it.rangeMin == 1.0 && it.rangeMax == 2.0
+            },
+        )
+
+        // III / IV регрессии из предыдущих релизов.
+        assertEquals("III уровень — Эпический", OcrTextNormalizer.normalizeLine("Ш уровень — Эпический"))
+        assertEquals("IV уровень — Эпический", OcrTextNormalizer.normalizeLine("|\\ уровень — Эпический"))
+        assertEquals(2, OcrTextNormalizer.dedupeLines("Пустая ячейка\nПустая ячейка").lines().size)
+    }
 }

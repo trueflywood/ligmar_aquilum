@@ -211,11 +211,25 @@ object OcrTextNormalizer {
         "мир", "сила", "да", "нет", "щит", "шея", "руки", "ноги", "пояс",
     )
 
-    /** Чинит `п-4`, `[п - 4]`, `[l-4]` внутри/после статов. */
+    /** Чинит `п-4`, `[п - 4]`, `[l-4]`, `п -2]` (OCR `[1-2]`) внутри/после статов. */
     fun fixNumericRanges(line: String): String {
         var s = line
         s = Regex("""\[([^\[\]]+)\]""").replace(s) { m ->
             "[" + fixDigitsInToken(m.groupValues[1]) + "]"
+        }
+        // «п -2]» / «П-2]» — открывающая `[` и «1» слились в «п», закрывающая `]` на месте.
+        s = Regex(
+            """(?<=\s)[пП]\s*[-–—]\s*([${DIGIT_CONFUSABLES.keys.joinToString("")}\d]+)\s*\]\s*$""",
+        ).replace(s) { m ->
+            "[1-${fixDigitsInToken(m.groupValues[1])}]"
+        }
+        // Общий случай: «1 -2]» / «l-4]» без открывающей скобки.
+        s = Regex(
+            """(?<=\s)([${DIGIT_CONFUSABLES.keys.joinToString("")}\d])\s*[-–—]\s*([${DIGIT_CONFUSABLES.keys.joinToString("")}\d]+)\s*\]\s*$""",
+        ).replace(s) { m ->
+            val a = fixDigitsInToken(m.groupValues[1])
+            val b = fixDigitsInToken(m.groupValues[2])
+            "[$a-$b]"
         }
         // без скобок в конце строки: «Ловкость п-4»
         s = Regex(
