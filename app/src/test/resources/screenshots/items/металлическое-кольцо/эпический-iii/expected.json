@@ -1,0 +1,49 @@
+{
+  "id": "металлическое-кольцо/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "металлическое-кольцо-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 774,
+      "y": 194,
+      "width": 167,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Металлическое кольцо",
+    "power": 84,
+    "slot": "Палец",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "physicalAttack": { "value": 27 },
+      "health": { "value": 28, "range": [20, 80] },
+      "mana": { "value": 15, "range": [8, 30] },
+      "vitality": { "value": 3, "range": [1, 4] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 19
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "id": "волшебная-сумка/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Отдельный вариант от эпический-ii. В UI «Обычный»; slug — обыкновенный. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебная-сумка-обыкновенный-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 145,
+      "width": 172,
+      "height": 180
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по серо-голубой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Волшебная сумка",
+    "power": 27,
+    "slot": "Пояс",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "resistance": { "value": 38 }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 18
+    }
+  }
+}

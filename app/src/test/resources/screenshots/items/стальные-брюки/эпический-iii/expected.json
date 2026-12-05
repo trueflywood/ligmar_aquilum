@@ -1,0 +1,50 @@
+{
+  "id": "стальные-брюки/эпический-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Дубли full_a/full_b. Без заточки.",
+  "frames": [
+    {
+      "file": "full_a.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "стальные-брюки-эпический-iii.png",
+    "source": "full_a.jpg",
+    "bbox": {
+      "x": 710,
+      "y": 181,
+      "width": 167,
+      "height": 190
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по фиолетовой рамке; без заточки; без кнопок «Снять» / «В тайник»."
+  },
+  "expected": {
+    "name": "Стальные брюки",
+    "power": 81,
+    "slot": "Ноги",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "defense": { "value": 206 },
+      "resistance": { "value": 88 },
+      "resistanceAffix": { "value": 14, "range": [14, 45] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 16,
+      "strength": 35,
+      "agility": 11
+    }
+  }
+}
