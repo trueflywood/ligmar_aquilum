@@ -9,11 +9,13 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.trueflywood.ligmaraquilum"
+        // New permanent id: old com.trueflywood.ligmaraquilum can leave
+        // invisible install conflicts after Studio installs / partial uninstalls.
+        applicationId = "com.trueflywood.ligmaradvisor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "0.1.32"
+        versionCode = 34
+        versionName = "0.1.33"
     }
 
     signingConfigs {

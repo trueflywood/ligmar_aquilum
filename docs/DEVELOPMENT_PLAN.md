@@ -140,10 +140,11 @@ UI (Share gallery + экран совета)
 Пакеты (предложение):
 
 ```
-com.trueflywood.ligmaraquilum
+applicationId: com.trueflywood.ligmaradvisor   # с v0.1.33; namespace/Kotlin package пока ligmaraquilum
+com.trueflywood.ligmaraquilum                  # namespace / исходники
   aquilum/             # AquilumApi + DTO ответов + PermissionHelper
   ligmar/model/        # CharacterCard, Item, Slot, Quality, ParsedItem, Verdict…
-  ligmar/parse/        # парсинг md карточек / тайника
+  ligmar/parse/       # парсинг md карточек / тайника
   ligmar/vision/       # фаза 2b: ScreenshotItemParser, ROI, OCR
   ligmar/advice/       # GearAdvisor, FlaskAdvisor (вход: ParsedItem / Trigger)
   ui/                  # экраны + Share
@@ -357,4 +358,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-05 | 2b | v0.1.30: tap home thumb → fullscreen preview (× / swipe up / Back). |
 | 2026-12-05 | 2b | v0.1.31: weapon `удар/с` + физ. атака range in recognition summary. |
 | 2026-12-06 | 2b | v0.1.32: Меч OCR — keep 3-letter name, `П→II` (+icon badge), drop `№…‹ ©` junk. |
+| 2026-12-06 | release | v0.1.33: `applicationId` → `com.trueflywood.ligmaradvisor` (clean install after Studio conflict). |
 
