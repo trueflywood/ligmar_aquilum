@@ -58,6 +58,7 @@ class ScreenshotItemParser(
 
         val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
         var parsed = textParser.parse(ocrText)
+        // Бейдж иконки: «П»/«ll» → II уже в extractRoman; подставляем, если текст tier UNKNOWN.
         if (parsed.tier == ItemRank.UNKNOWN && iconTier != ItemRank.UNKNOWN) {
             parsed = parsed.copy(tier = iconTier)
         }
@@ -124,9 +125,18 @@ class ScreenshotItemParser(
     private fun extractRoman(text: String): ItemRank {
         val raw = text.trim()
         if (raw.isEmpty()) return ItemRank.UNKNOWN
-        // Бейдж IV часто приходит как `|\\` / `|V` до нормализации.
+        // Бейдж II часто как «П» / «ll»; IV — `|\\` / `|V`.
+        if (OcrTextNormalizer.looksLikeIiJunk(raw) || raw.equals("П", ignoreCase = true)) {
+            return ItemRank.II
+        }
         if (OcrTextNormalizer.looksLikeIvJunk(raw)) return ItemRank.IV
         val normalized = OcrTextNormalizer.normalizeLine(raw)
+        if (OcrTextNormalizer.looksLikeIiJunk(normalized) ||
+            normalized.equals("II", ignoreCase = true) ||
+            normalized.equals("П", ignoreCase = true)
+        ) {
+            return ItemRank.II
+        }
         if (normalized.contains('Ш') || normalized.contains('ш')) return ItemRank.III
         if (OcrTextNormalizer.looksLikeIvJunk(normalized) ||
             normalized.equals("IV", ignoreCase = true)

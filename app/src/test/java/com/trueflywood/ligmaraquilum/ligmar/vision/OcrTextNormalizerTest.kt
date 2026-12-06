@@ -417,6 +417,90 @@ class OcrTextNormalizerTest {
     }
 
     @Test
+    fun keeps_short_mech_name_and_maps_pe_tier_to_ii() {
+        assertFalse("Меч must not be junk", OcrTextNormalizer.isJunkOcrLine("Меч"))
+        assertFalse("меч must not be junk", OcrTextNormalizer.isJunkOcrLine("меч"))
+        assertTrue(OcrTextNormalizer.isJunkOcrLine("№Мплпини‹ ©"))
+        assertTrue(OcrTextNormalizer.isJunkOcrLine("еек"))
+        assertEquals("II уровень — Редкий", OcrTextNormalizer.normalizeLine("П уровень — Редкий"))
+        assertEquals("II", OcrTextNormalizer.normalizeLine("П"))
+        assertTrue(OcrTextNormalizer.looksLikeIiJunk("П"))
+        assertTrue(OcrTextNormalizer.looksLikeIiJunk("ll"))
+    }
+
+    @Test
+    fun parses_mech_rare_ii_inbox_ocr() {
+        // inbox-ocr-mech/result.jpg — «Меч» редкий II; OCR: имя 3 буквы, «П уровень», мусор №…‹.
+        val raw = """
+            Предмет
+            Меч
+            16 Мощь предмета &
+            Оружие
+            П уровень — Редкий
+            48-75 Физ. атака
+            1.11 удар/с
+            +1 Сила [1-2]
+            Пустая ячейка
+            Требования
+            мир: I
+            Класс: Воин
+            №Мплпини‹ ©
+            Уровень: 8
+            Сила: 20
+            Ловкость: 15
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue("name kept: $normalized", normalized.lines().any { it.equals("Меч", true) })
+        assertTrue("П→II: $normalized", normalized.contains("II уровень"))
+        assertFalse("no П tier: $normalized", Regex("""\bП\s+уровень""").containsMatchIn(normalized))
+        assertFalse("junk dropped: $normalized", normalized.contains("№") || normalized.contains("‹"))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Меч", item.name)
+        assertEquals(16, item.power)
+        assertEquals(ItemRank.II, item.tier)
+        assertEquals(ItemQuality.RARE, item.quality)
+        assertEquals("Оружие", item.slotLabel)
+        assertTrue(
+            "phys 48-75, got=${item.stats}",
+            item.stats.any { it.key == "physicalAttack" && it.min == 48.0 && it.max == 75.0 },
+        )
+        assertTrue(
+            "attack speed 1.11, got=${item.stats}",
+            item.stats.any { it.key == "attackSpeed" && it.value == 1.11 },
+        )
+        assertTrue(item.stats.any { it.key == "strength" && it.value == 1.0 })
+        assertEquals(1, item.gemSockets.empty)
+        assertEquals(8, item.requirements.level)
+        assertEquals(20, item.requirements.strength)
+        assertEquals(15, item.requirements.agility)
+        assertTrue(item.requirements.classes.any { it.equals("Воин", true) })
+        assertEquals(ItemRank.I, item.requirements.world)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = true)
+        assertTrue(summary, summary.startsWith("Меч") || summary.contains("Меч\n"))
+        assertTrue(summary, summary.contains("II") || summary.contains("Редкий"))
+        assertFalse(summary, summary.contains("П уровень"))
+        assertFalse(summary, summary.contains("№Мплпини"))
+        assertTrue(summary, summary.contains("иконка: меч-редкий-ii.png"))
+    }
+
+    @Test
+    fun pe_tier_line_is_not_used_as_item_name() {
+        val raw = """
+            Предмет
+            16 Мощь предмета
+            Оружие
+            П уровень — Редкий
+            48-75 Физ. атака
+        """.trimIndent()
+        val item = ItemCardTextParser().parse(OcrTextNormalizer.normalize(raw))
+        assertFalse(item.name?.contains("уровень") == true)
+        assertEquals(ItemRank.II, item.tier)
+        assertEquals(ItemQuality.RARE, item.quality)
+    }
+
+    @Test
     fun parses_molot_weapon_name_attack_and_class() {
         // inbox-ocr-molot: имя `© Молот`, атака `148-349 Физ. атака`, класс Страж.
         val raw = """
