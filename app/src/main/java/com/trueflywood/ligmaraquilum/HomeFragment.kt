@@ -23,6 +23,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -300,7 +301,10 @@ class HomeFragment : Fragment() {
             val result = withContext(Dispatchers.Default) {
                 val recognizer = SharedScreenshotRecognizer.createDefault(requireContext())
                 try {
-                    runCatching { recognizer.recognize(items) }
+                    runCatching {
+                        val cards = recognizer.recognize(items)
+                        enrichRecognitionCards(cards)
+                    }
                 } finally {
                     recognizer.close()
                 }
@@ -310,7 +314,13 @@ class HomeFragment : Fragment() {
             recognizeShare.isEnabled = screenshots.isNotEmpty()
             result.onSuccess { cards ->
                 renderRecognitionResults(cards)
-                output.text = getString(R.string.recognize_done, cards.size)
+                val matched = cards.count { it.item.aquilumNotePath != null }
+                output.text = buildString {
+                    append(getString(R.string.recognize_done, cards.size))
+                    if (matched > 0) {
+                        append("\nAquilum: сопоставлено $matched из ${cards.size}")
+                    }
+                }
             }.onFailure { error ->
                 clearRecognitionResults()
                 output.text = getString(
@@ -318,6 +328,32 @@ class HomeFragment : Fragment() {
                     error.message ?: error.toString(),
                 )
             }
+        }
+    }
+
+    /**
+     * После OCR: поиск заметки в `Предметы/` по имени и дополнение ParsedItem из md.
+     * Ошибки Aquilum не роняют распознавание — карточка остаётся OCR-only.
+     */
+    private fun enrichRecognitionCards(
+        cards: List<SharedScreenshotRecognizer.Card>,
+    ): List<SharedScreenshotRecognizer.Card> {
+        if (cards.isEmpty()) return cards
+        if (!api.hasAccessPermission()) return cards
+        val repo = LigmarRepository(api)
+        return cards.map { card ->
+            val enrichment = runCatching { repo.enrichParsedItem(card.item) }
+                .getOrElse {
+                    LigmarRepository.Enrichment(item = card.item, matched = false, error = it.message)
+                }
+            if (!enrichment.matched) return@map card
+            card.copy(
+                item = enrichment.item,
+                summary = SharedScreenshotRecognizer.formatSummary(
+                    enrichment.item,
+                    card.multiFrame,
+                ),
+            )
         }
     }
 

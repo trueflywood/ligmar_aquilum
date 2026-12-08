@@ -2,7 +2,7 @@
 
 Kotlin Android-приложение: **скриншот предмета → распознавание → совет** по **Ligmar Online**, с опорой на базу в [Aquilum](https://github.com/trueflywood/Aquilum) и детерминированный советник (далее — LLM).
 
-Уже есть: IPC к Aquilum, Share-галерея скринов, настройки ролей/тайника, доменная модель и md-парсер карточек (фаза 2), библиотека распознавания скрина (фаза **2b** in progress: crop иконки + OCR-парсер → `ParsedItem`). Дальше: UI превью OCR, советник, UX, LLM. `aquilum-client` остаётся стендом API.
+Уже есть: IPC к Aquilum, Share-галерея скринов, настройки ролей/тайника, доменная модель и md-парсер карточек (фаза 2), распознавание скрина (фаза **2b** done: crop + OCR → `ParsedItem` + сопоставление с заметками `Предметы/`). Дальше: советник, UX, LLM. `aquilum-client` остаётся стендом API.
 
 ## Требования
 
@@ -21,17 +21,18 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.33/LigmarAdvisor_0.1.33.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.34/LigmarAdvisor_0.1.34.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
-Скриншоты: **Поделиться / Отправить** или **Из галереи** → **Ligmar Advisor** → тап по превью (полный экран) → **Распознать** (crop иконки + OCR на устройстве). **Очистить** сбрасывает список. Выбор базы и ролей — в **Настройках**.
+Скриншоты: **Поделиться / Отправить** или **Из галереи** → **Ligmar Advisor** → тап по превью (полный экран) → **Распознать** (crop иконки + OCR + match Aquilum по имени). **Очистить** сбрасывает список. Выбор базы и ролей — в **Настройках**.
 
 ### OCR / vision (фаза 2b)
 
 - Вырезка иконки: эвристика цветной рамки редкости (`IconCropper`), flush к внешней границе.
 - Текст: ROI слева от иконки → on-device **Tesseract `rus`** + `OcrTextNormalizer` → `ItemCardTextParser` (JVM-тесты на `ocr.txt` / `expected.json` + Latin-garbage).
-- Фикстуры: `app/src/test/resources/screenshots/items/`.
+- Aquilum: после OCR — `search_notes` / `list_notes` в `Ligmar Online/Предметы/`; при match — дополнение пробелов из md (`ItemNoteParser` / `ParsedItemEnricher`); в сводке строка `Aquilum: …`.
+- Фикстуры: `app/src/test/resources/screenshots/items/`, md предметов в `fixtures/ligmar/items/`.
 
 ## Дорожная карта
 
@@ -42,7 +43,7 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 0. Гигиена репо для агентов  
 1. Надёжный клиент Aquilum (permission, `read_note`, workspaces, sync)  
 2. Парсер md-карточек Ligmar Online (контекст из Aquilum)  
-2b. Распознавание предмета со скриншота (crop + ML Kit OCR → `ParsedItem`) — **doing** (библиотека + кнопка «Распознать» на Главной)  
+2b. Распознавание предмета со скриншота (crop + OCR → `ParsedItem` + Aquilum match) — **done**  
 3. Детерминированный советник (вход: распознанный предмет + база)  
 4. UX советника  
 5. LLM поверх фактов из базы  

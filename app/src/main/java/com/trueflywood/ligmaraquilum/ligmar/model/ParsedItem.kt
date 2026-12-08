@@ -21,6 +21,8 @@ data class ParsedItem(
     val iconBounds: IntRect? = null,
     val rawOcrText: String = "",
     val confidence: Float = 0f,
+    /** Путь заметки Aquilum (`Ligmar Online/Предметы/…`), если сопоставление по имени удалось. */
+    val aquilumNotePath: String? = null,
 )
 
 data class IntRect(

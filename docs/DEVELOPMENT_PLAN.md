@@ -210,7 +210,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 
 ---
 
-### Фаза 2b — Распознавание предмета со скриншота — `doing`
+### Фаза 2b — Распознавание предмета со скриншота — `done`
 
 **Старт только по явной команде владельца** («делай OCR», «реализуй 2b»). До этого — не кодить vision/OCR.
 
@@ -218,16 +218,16 @@ UI: текущий XML / Share-галерея можно оставить до �
 
 - [x] Модель `ParsedItem` (название, слот/тип если есть, статы, качество/ранг если удалось, crop иконки, confidence, сырой OCR-текст).
 - [x] Пайплайн (библиотека): кадр → **вырезка иконки** (`IconCropper`) → **text ROI** → **OCR** (`TextRecognizer`) → нормализация → `ItemCardTextParser` → `ParsedItem`.
-- [ ] Сопоставление с базой Aquilum по имени (`search_notes` / заметки в `Предметы/`), если найдено — дополнить полями из md.
-- [x] UI smoke: на Главной «Распознать» / «Очистить»; превью иконки + parsed/OCR summary (правка названия вручную — позже).
-- [x] Фикстуры: ~40 вариантов в `screenshots/items/…` + `expected.json` + `ocr.txt`; JVM-тесты crop (IoU≥0.85) и скоринг полей.
-- [x] Стек OCR: on-device **Tesseract `rus`** (Tesseract4Android) + `OcrTextNormalizer` (Latin→Cyrillic / словарь) + text ROI слева от иконки; ML Kit latin оставлен как fallback. Парсер понимает живой UI (`85 Мощь предмета`, `III уровень — Эпический`, `27 Маг. атака`); инвентарные compare-дельты `(+N)`/`(-N)` отбрасываются.
+- [x] Сопоставление с базой Aquilum по имени (`search_notes` / `list_notes` в `Предметы/`), если найдено — дополнить полями из md (`ItemNoteParser` + `ParsedItemEnricher`; OCR не перетирается).
+- [x] UI smoke: на Главной «Распознать» / «Очистить»; превью иконки + parsed/OCR summary (правка названия вручную — позже); при match — строка `Aquilum: …` в сводке.
+- [x] Фикстуры: ~40 вариантов в `screenshots/items/…` + `expected.json` + `ocr.txt`; JVM-тесты crop (IoU≥0.85) и скоринг полей; фикстуры md предметов для match/enrich.
+- [x] Стек OCR: on-device **Tesseract `rus`** (Tesseract4Android) + `OcrTextNormalizer` (Latin→Cyrillic / словарь) + text ROI слева от иконки; ML Kit latin оставлен как fallback. Парсер понимает живой UI (`85 Мощь предмета`, `III уровень — Эпический`, `27 Маг. атака`); инвентарные compare-дельты `(+N)`/`(-N)` отбрасываются; хвост мусора после «Мощь предмета» (`йа` и т.п.) срезается.
 
 **Критерий:** по тестовому скрину предмету стабильно читаются название и ключевые характеристики; иконка отделена; результат пригоден как вход фазы 3.
 
 **Зависимости:** Share-галерея (уже есть); фаза 2 (md) желательна для обогащения из Aquilum, но crop+OCR можно прототипировать на фикстурах изображений.
 
-**Что сделано (срез):** пакет `ligmar/vision` — crop рамки редкости, парсер tooltip-текста, `ScreenshotItemParser`, Tesseract rus; тесты на 40 фикстурах + inbox Latin-garbage. v0.1.16 — кнопки «Распознать»/«Очистить»; v0.1.17 — кириллический OCR.
+**Что сделано:** пакет `ligmar/vision` — crop, OCR, парсер tooltip; Home «Распознать»; Aquilum name-match + enrich (v0.1.34). Тесты на ~40 фикстурах скринов + md предметов.
 
 ---
 
@@ -359,4 +359,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-05 | 2b | v0.1.31: weapon `удар/с` + физ. атака range in recognition summary. |
 | 2026-12-06 | 2b | v0.1.32: Меч OCR — keep 3-letter name, `П→II` (+icon badge), drop `№…‹ ©` junk. |
 | 2026-12-06 | release | v0.1.33: `applicationId` → `com.trueflywood.ligmaradvisor` (clean install after Studio conflict). |
+| 2026-12-08 | 2b | v0.1.34: Aquilum match по имени (`Предметы/`) + enrich ParsedItem из md; OCR junk после «Мощь предмета»; фаза 2b → `done`. |
 

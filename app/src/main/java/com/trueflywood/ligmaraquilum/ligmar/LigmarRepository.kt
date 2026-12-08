@@ -4,8 +4,10 @@ import com.trueflywood.ligmaraquilum.AdvisorSettings
 import com.trueflywood.ligmaraquilum.AquilumApi
 import com.trueflywood.ligmaraquilum.CharacterRole
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 import com.trueflywood.ligmaraquilum.ligmar.parse.CharacterCardParser
+import com.trueflywood.ligmaraquilum.ligmar.parse.ItemNoteParser
 import com.trueflywood.ligmaraquilum.ligmar.parse.StashParser
 import org.json.JSONObject
 
@@ -19,6 +21,19 @@ class LigmarRepository(
     data class CharacterRef(
         val name: String,
         val notePath: String,
+    )
+
+    data class ItemNoteRef(
+        val name: String,
+        val notePath: String,
+        val score: Int,
+    )
+
+    data class Enrichment(
+        val item: ParsedItem,
+        val matched: Boolean,
+        val notePath: String? = null,
+        val error: String? = null,
     )
 
     data class Result<T>(
@@ -81,6 +96,116 @@ class LigmarRepository(
         return Result(value = markdown)
     }
 
+    fun loadItemNote(notePath: String): Result<ItemNoteParser.ItemNote> {
+        val markdown = readMarkdown(notePath) ?: return Result(
+            error = "Не удалось прочитать $notePath",
+        )
+        val name = notePath.substringAfterLast('/').removeSuffix(".md")
+        return Result(
+            value = ItemNoteParser.parse(
+                markdown = markdown,
+                notePath = notePath,
+                fallbackName = name,
+            ),
+        )
+    }
+
+    /**
+     * Ищет заметку предмета по имени OCR (`search_notes` + `list_notes` в `Предметы/`).
+     * Предпочитает точное совпадение basename под `Ligmar Online/Предметы/`.
+     */
+    fun findItemNoteByName(name: String): Result<ItemNoteRef> {
+        val query = name.trim()
+        if (query.isEmpty()) {
+            return Result(error = "Пустое имя предмета")
+        }
+        val wanted = ParsedItemEnricher.normalizeName(query)
+            ?: return Result(error = "Пустое имя предмета")
+
+        val candidates = LinkedHashSet<String>()
+        val listResponse = api.listNotes(folder = ITEMS_FOLDER, query = query, limit = 100)
+        if (listResponse.ok) {
+            candidates += api.parseNotePaths(listResponse)
+        }
+        val searchResponse = api.searchNotes(query)
+        if (searchResponse.ok) {
+            candidates += api.parseSearchNotePaths(searchResponse)
+        }
+        if (candidates.isEmpty()) {
+            val err = when {
+                !listResponse.ok && !searchResponse.ok ->
+                    listResponse.error ?: searchResponse.error ?: "search/list notes failed"
+                else -> "Заметка предмета не найдена"
+            }
+            return Result(error = err)
+        }
+
+        val scored = candidates
+            .asSequence()
+            .filter { it.endsWith(".md", ignoreCase = true) }
+            .map { path -> scoreItemPath(path, wanted) }
+            .filter { it.score > 0 }
+            .sortedByDescending { it.score }
+            .toList()
+
+        val best = scored.firstOrNull()
+            ?: return Result(error = "Заметка предмета не найдена")
+        return Result(value = best)
+    }
+
+    /**
+     * Сопоставляет OCR-[ParsedItem] с заметкой Aquilum и дополняет пробелы из md.
+     * При отсутствии имени / заметки / ошибки IPC возвращает исходный item без match.
+     */
+    fun enrichParsedItem(item: ParsedItem): Enrichment {
+        val name = item.name?.trim().orEmpty()
+        if (name.isEmpty()) {
+            return Enrichment(item = item, matched = false)
+        }
+        val found = findItemNoteByName(name)
+        val ref = found.value
+            ?: return Enrichment(
+                item = item,
+                matched = false,
+                error = found.error,
+            )
+        val noteResult = loadItemNote(ref.notePath)
+        val note = noteResult.value
+            ?: return Enrichment(
+                item = item,
+                matched = false,
+                notePath = ref.notePath,
+                error = noteResult.error,
+            )
+        if (!ParsedItemEnricher.namesMatch(name, note.name) &&
+            !ParsedItemEnricher.namesMatch(name, ref.name)
+        ) {
+            // list/search мог вернуть слабый hit — не обогащаем чужой карточкой.
+            return Enrichment(item = item, matched = false, notePath = ref.notePath)
+        }
+        return Enrichment(
+            item = ParsedItemEnricher.enrich(item, note),
+            matched = true,
+            notePath = note.notePath,
+        )
+    }
+
+    private fun scoreItemPath(path: String, wantedFolded: String): ItemNoteRef {
+        val basename = path.substringAfterLast('/').removeSuffix(".md")
+        val foldedBase = ParsedItemEnricher.normalizeName(basename).orEmpty()
+        val underItems = path.contains("/Предметы/", ignoreCase = false) ||
+            path.contains("Предметы/", ignoreCase = false)
+        var score = 0
+        when {
+            foldedBase == wantedFolded -> score += 100
+            foldedBase.startsWith(wantedFolded) || wantedFolded.startsWith(foldedBase) -> score += 70
+            foldedBase.contains(wantedFolded) || wantedFolded.contains(foldedBase) -> score += 40
+        }
+        if (underItems) score += 25
+        if (!underItems && score > 0) score = (score * 0.4).toInt()
+        return ItemNoteRef(name = basename, notePath = path, score = score)
+    }
+
     private fun readMarkdown(notePath: String, heading: String? = null): String? {
         val response = api.readNote(note = notePath, heading = heading)
         if (!response.ok) return null
@@ -106,6 +231,7 @@ class LigmarRepository(
     companion object {
         const val LIGMAR_FOLDER = AquilumApi.LIGMAR_FOLDER
         const val CHARACTERS_FOLDER = "$LIGMAR_FOLDER/Персонажи"
+        const val ITEMS_FOLDER = "$LIGMAR_FOLDER/Предметы"
         const val DEFAULT_STASH_NOTE = "$LIGMAR_FOLDER/Тайник.md"
 
         fun defaultCharacterPath(role: CharacterRole): String =

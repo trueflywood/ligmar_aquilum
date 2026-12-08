@@ -1,0 +1,277 @@
+package com.trueflywood.ligmaraquilum.ligmar.parse
+
+import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
+import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.vision.ItemCardTextParser
+
+/**
+ * Разбор заметки предмета из `Ligmar Online/Предметы/…`.
+ * Устойчив к stub-заметкам (только заголовок) и к таблицам вариантов качество×ранг.
+ */
+object ItemNoteParser {
+    data class Variant(
+        val quality: ItemQuality = ItemQuality.UNKNOWN,
+        val tier: ItemRank = ItemRank.UNKNOWN,
+        val power: Int? = null,
+    )
+
+    data class ItemNote(
+        val name: String,
+        val notePath: String,
+        val slotLabel: String? = null,
+        val slot: Slot = Slot.UNKNOWN,
+        val kind: String? = null,
+        val quality: ItemQuality = ItemQuality.UNKNOWN,
+        val tier: ItemRank = ItemRank.UNKNOWN,
+        val power: Int? = null,
+        val variants: List<Variant> = emptyList(),
+        val stats: List<ParsedStat> = emptyList(),
+        val gemSockets: GemSockets = GemSockets.NONE,
+        val requirements: ParsedRequirements = ParsedRequirements(),
+    )
+
+    fun parse(
+        markdown: String,
+        notePath: String,
+        fallbackName: String? = null,
+    ): ItemNote {
+        val cleaned = MarkdownTables.stripHtmlComments(markdown)
+        val pathName = notePath.substringAfterLast('/')
+            .removeSuffix(".md")
+            .ifBlank { null }
+        val folderSlot = slotFromPath(notePath)
+
+        val title = MarkdownTables.splitSections(cleaned)
+            .firstOrNull { it.level in 1..2 && it.title.isNotBlank() }
+            ?.title
+            ?.let { MarkdownTables.normalizeCell(it) }
+            ?.takeIf { it.isNotBlank() }
+
+        val name = listOfNotNull(title, fallbackName, pathName)
+            .firstOrNull { it.isNotBlank() }
+            ?: "Предмет"
+
+        val labeled = parseLabeled(cleaned)
+        val variants = parseVariants(cleaned)
+        val stats = parseStats(cleaned)
+        val sockets = parseSockets(cleaned, labeled)
+        val requirements = parseRequirements(cleaned)
+
+        val slotLabel = labeled["слот"]
+            ?: labeled["место"]
+            ?: folderSlot?.displayName
+        val slot = when {
+            slotLabel != null -> Slot.parse(slotLabel)
+            folderSlot != null -> folderSlot
+            else -> Slot.UNKNOWN
+        }
+
+        val quality = ItemQuality.parse(labeled["качество"])
+            .takeIf { it != ItemQuality.UNKNOWN }
+            ?: variants.map { it.quality }.firstOrNull { it != ItemQuality.UNKNOWN }
+            ?: ItemQuality.UNKNOWN
+        val tier = ItemRank.parse(labeled["ранг"] ?: labeled["уровень"] ?: labeled["tier"])
+            .takeIf { it != ItemRank.UNKNOWN }
+            ?: variants.map { it.tier }.firstOrNull { it != ItemRank.UNKNOWN }
+            ?: ItemRank.UNKNOWN
+        val power = MarkdownTables.parseIntLoose(labeled["мощь"] ?: labeled["мощь предмета"])
+            ?: variants.mapNotNull { it.power }.firstOrNull()
+
+        return ItemNote(
+            name = name,
+            notePath = notePath,
+            slotLabel = slotLabel,
+            slot = slot,
+            kind = labeled["тип"] ?: labeled["вид"] ?: labeled["kind"],
+            quality = quality,
+            tier = tier,
+            power = power,
+            variants = variants,
+            stats = stats,
+            gemSockets = sockets,
+            requirements = requirements,
+        )
+    }
+
+    /** Подбирает мощь/качество/ранг под уже распознанные quality+tier. */
+    fun pickVariant(
+        note: ItemNote,
+        quality: ItemQuality,
+        tier: ItemRank,
+    ): Variant? {
+        if (note.variants.isEmpty()) return null
+        val exact = note.variants.firstOrNull {
+            (quality == ItemQuality.UNKNOWN || it.quality == quality) &&
+                (tier == ItemRank.UNKNOWN || it.tier == tier) &&
+                (it.quality != ItemQuality.UNKNOWN || it.tier != ItemRank.UNKNOWN)
+        }
+        if (exact != null) return exact
+        if (quality != ItemQuality.UNKNOWN) {
+            note.variants.firstOrNull { it.quality == quality }?.let { return it }
+        }
+        if (tier != ItemRank.UNKNOWN) {
+            note.variants.firstOrNull { it.tier == tier }?.let { return it }
+        }
+        return null
+    }
+
+    fun slotFromPath(notePath: String): Slot? {
+        val marker = "/Предметы/"
+        val idx = notePath.indexOf(marker)
+        if (idx < 0) return null
+        val rest = notePath.substring(idx + marker.length)
+        val folder = rest.substringBefore('/').trim()
+        if (folder.isEmpty() || folder.equals(rest.removeSuffix(".md"), ignoreCase = true)) {
+            return null
+        }
+        val slot = Slot.parse(folder)
+        return slot.takeIf { it != Slot.UNKNOWN && it != Slot.OTHER }
+            ?: when (folder.lowercase()) {
+                "шлем", "голова", "наголовье" -> Slot.HELMET
+                "броня", "грудь", "доспех" -> Slot.ARMOR
+                "штаны", "ноги", "брюки" -> Slot.PANTS
+                "сапоги", "ступни", "башмаки" -> Slot.BOOTS
+                "перчатки", "руки", "наручи" -> Slot.GLOVES
+                "оружие" -> Slot.WEAPON
+                "щит" -> Slot.SHIELD
+                "амулет", "шея", "кулон", "подвеска" -> Slot.AMULET
+                "кольцо", "палец" -> Slot.RING
+                "плащ", "плечи" -> Slot.CLOAK
+                "пояс", "сумка" -> Slot.BELT
+                "зелье", "флакон" -> Slot.POTION
+                else -> null
+            }
+    }
+
+    private fun parseLabeled(markdown: String): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        val re = Regex(
+            """^\s*[-*]?\s*([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s]{0,40}?)\s*[:\-–]\s*(.+?)\s*$""",
+            setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE),
+        )
+        for (match in re.findAll(markdown)) {
+            val key = match.groupValues[1].trim().lowercase()
+            val value = MarkdownTables.normalizeCell(match.groupValues[2])
+            if (key.isNotBlank() && value.isNotBlank() && key !in out) {
+                out[key] = value
+            }
+        }
+        return out
+    }
+
+    private fun parseVariants(markdown: String): List<Variant> {
+        val tables = MarkdownTables.parseTables(markdown)
+        for (table in tables) {
+            val qIdx = table.columnIndex("качество", "редкость")
+            val tIdx = table.columnIndex("ранг", "уровень", "tier")
+            val pIdx = table.columnIndex("мощь", "сила")
+            if (qIdx < 0 && tIdx < 0) continue
+            if (qIdx < 0 && tIdx < 0 && pIdx < 0) continue
+            // Не путать с таблицей статов «Параметр | Значение».
+            if (table.columnIndex("параметр", "характеристик", "стат") >= 0) continue
+            val variants = table.rows.mapNotNull { row ->
+                val quality = if (qIdx >= 0) ItemQuality.parse(table.cell(row, qIdx)) else ItemQuality.UNKNOWN
+                val tier = if (tIdx >= 0) ItemRank.parse(table.cell(row, tIdx)) else ItemRank.UNKNOWN
+                val power = if (pIdx >= 0) MarkdownTables.parseIntLoose(table.cell(row, pIdx)) else null
+                if (quality == ItemQuality.UNKNOWN && tier == ItemRank.UNKNOWN && power == null) {
+                    null
+                } else {
+                    Variant(quality = quality, tier = tier, power = power)
+                }
+            }
+            if (variants.isNotEmpty()) return variants
+        }
+        return emptyList()
+    }
+
+    private fun parseStats(markdown: String): List<ParsedStat> {
+        val section = MarkdownTables.findSection(
+            markdown,
+            "Характеристик",
+            "Статы",
+            "Параметры",
+            "Свойства",
+        )
+        val table = section?.let { MarkdownTables.firstTable(it.body) }
+            ?: MarkdownTables.parseTables(markdown).firstOrNull { table ->
+                table.columnIndex("параметр", "характеристик", "стат", "название") >= 0 &&
+                    table.columnIndex("значение", "величина", "итого", "база") >= 0
+            }
+            ?: return emptyList()
+
+        val nameIdx = table.columnIndex("параметр", "характеристик", "стат", "название", "имя")
+        val valueIdx = table.columnIndex("значение", "величина", "итого", "база")
+        if (nameIdx < 0 || valueIdx < 0) return emptyList()
+
+        val parser = ItemCardTextParser()
+        val stats = ArrayList<ParsedStat>()
+        for (row in table.rows) {
+            val label = table.cell(row, nameIdx)
+            val valueRaw = table.cell(row, valueIdx)
+            if (label.isBlank() || valueRaw.isBlank()) continue
+            // Переиспользуем OCR-парсер на синтетической строке «22 Защита» / «Защита 22».
+            val synthetic = when {
+                valueRaw.any { it.isDigit() } && label.any { it.isLetter() } ->
+                    if (valueRaw.first().isDigit()) "$valueRaw $label" else "$label $valueRaw"
+                else -> "$label $valueRaw"
+            }
+            val parsed = parser.parse(synthetic).stats
+            if (parsed.isNotEmpty()) {
+                stats += parsed
+            } else {
+                val num = valueRaw.replace(',', '.').toDoubleOrNull()
+                    ?: MarkdownTables.parseIntLoose(valueRaw)?.toDouble()
+                if (num != null) {
+                    stats += ParsedStat(
+                        key = label.lowercase().replace(Regex("""\s+"""), "_"),
+                        label = label,
+                        value = num,
+                    )
+                }
+            }
+        }
+        return stats
+    }
+
+    private fun parseSockets(
+        markdown: String,
+        labeled: Map<String, String>,
+    ): GemSockets {
+        labeled["ячейки"]?.let { GemSockets.parse(it) }?.takeIf { it.total > 0 }?.let { return it }
+        labeled["сокеты"]?.let { GemSockets.parse(it) }?.takeIf { it.total > 0 }?.let { return it }
+        val section = MarkdownTables.findSection(markdown, "Ячейк", "Сокет")
+        section?.body?.lines()?.forEach { line ->
+            GemSockets.parse(line).takeIf { it.total > 0 }?.let { return it }
+        }
+        val emptyCount = Regex("""пустая ячейка""", RegexOption.IGNORE_CASE)
+            .findAll(markdown)
+            .count()
+        if (emptyCount > 0) return GemSockets(total = emptyCount, empty = emptyCount)
+        return GemSockets.NONE
+    }
+
+    private fun parseRequirements(markdown: String): ParsedRequirements {
+        val section = MarkdownTables.findSection(markdown, "Требован")
+        val body = section?.body ?: markdown
+        val labeled = parseLabeled(body)
+        val classes = (labeled["класс"] ?: labeled["классы"])
+            ?.split(',', '/', '|')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        return ParsedRequirements(
+            world = ItemRank.parse(labeled["мир"]).takeIf { it != ItemRank.UNKNOWN },
+            level = MarkdownTables.parseIntLoose(labeled["уровень"] ?: labeled["ур"]),
+            strength = MarkdownTables.parseIntLoose(labeled["сила"]),
+            agility = MarkdownTables.parseIntLoose(labeled["ловкость"] ?: labeled["ловк"]),
+            intellect = MarkdownTables.parseIntLoose(labeled["интеллект"] ?: labeled["инт"]),
+            classes = classes,
+            healthPowder = MarkdownTables.parseIntLoose(labeled["порошок здоровья"]),
+            manaPowder = MarkdownTables.parseIntLoose(labeled["порошок маны"]),
+        )
+    }
+}

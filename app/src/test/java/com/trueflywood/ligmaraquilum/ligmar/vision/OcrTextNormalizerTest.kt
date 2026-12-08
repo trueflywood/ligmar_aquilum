@@ -414,6 +414,14 @@ class OcrTextNormalizerTest {
             "202 Мощь предмета",
             OcrTextNormalizer.normalizeLine("202 Мощь предмета &"),
         )
+        assertEquals(
+            "85 Мощь предмета",
+            OcrTextNormalizer.normalizeLine("85 Мощь предмета йа"),
+        )
+        assertEquals(
+            "85 Мощь предмета",
+            OcrTextNormalizer.normalizeLine("85 Мощь предмета Ya"),
+        )
     }
 
     @Test
