@@ -1,0 +1,317 @@
+package com.trueflywood.ligmaraquilum.ligmar.advice
+
+import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
+import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedEffect
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
+import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.model.Stash
+import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
+import com.trueflywood.ligmaraquilum.ligmar.model.StatLine
+import com.trueflywood.ligmaraquilum.ligmar.model.Stats
+import com.trueflywood.ligmaraquilum.ligmar.parse.CharacterCardParser
+import com.trueflywood.ligmaraquilum.ligmar.parse.StashParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Фаза 3: 5–10 кейсов на заданном ParsedItem (без OCR).
+ */
+class GearAdvisorTest {
+    private val advisor = AdviceService()
+
+    private val warrior: CharacterCard by lazy {
+        CharacterCardParser.parse(
+            markdown = readFixture("fixtures/ligmar/warrior.md"),
+            notePath = "Ligmar Online/Персонажи/Воин.md",
+            fallbackName = "Воин",
+        )
+    }
+
+    private val stash: Stash by lazy {
+        StashParser.parse(
+            markdown = readFixture("fixtures/ligmar/stash.md"),
+            notePath = "Ligmar Online/Тайник.md",
+        )
+    }
+
+    private fun baseContext(
+        characters: List<CharacterCard> = listOf(warrior),
+        blueprints: List<BlueprintRef> = emptyList(),
+    ) = AdviceContext(
+        characters = characters,
+        stash = stash,
+        blueprints = blueprints,
+    )
+
+    @Test
+    fun better_helmet_give_to_warrior() {
+        // Надето: Шлем берсерка Эпик III ◆◆ → новый Легенд IV с ◆◆◆
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.LEGENDARY,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 120,
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 40),
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext())
+        assertTrue(advice.isNotEmpty())
+        val top = advice.first()
+        assertTrue(
+            "expected GIVE/EQUIP, got ${top.verdict}: ${top.why}",
+            top.verdict == Verdict.GIVE || top.verdict == Verdict.EQUIP,
+        )
+        assertEquals("Воин", top.whomOrWhere)
+        assertTrue(top.why.contains("Шлем") || top.why.contains("берсерка") || top.why.contains("лучше"))
+    }
+
+    @Test
+    fun worse_boots_sell() {
+        // Надето: Сапоги марша Обычный I — ещё хуже некуда по качеству, но
+        // легендарные уже надеты на других слотах; слабые обычные I без ◆ → продажа.
+        val item = ParsedItem(
+            name = "Дырявые портянки",
+            slot = Slot.BOOTS,
+            quality = ItemQuality.COMMON,
+            tier = ItemRank.I,
+            gemSockets = GemSockets.NONE,
+            power = 5,
+            requirements = ParsedRequirements(level = 1),
+        )
+        // Make current boots stronger so candidate is worse
+        val card = warrior.copy(
+            equipped = warrior.equipped.map {
+                if (it.slot == Slot.BOOTS) {
+                    it.copy(
+                        name = "Сапоги маршала",
+                        quality = ItemQuality.EPIC,
+                        rank = ItemRank.III,
+                        sockets = GemSockets(total = 2, empty = 1),
+                    )
+                } else {
+                    it
+                }
+            },
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext(characters = listOf(card)))
+        assertTrue(advice.any { it.verdict == Verdict.SELL || it.verdict == Verdict.DISASSEMBLE })
+        val top = advice.first()
+        assertTrue(
+            "expected SELL for junk boots, got ${top.verdict}",
+            top.verdict == Verdict.SELL,
+        )
+    }
+
+    @Test
+    fun tier_iv_open_blueprint_disassemble_before_sell() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            power = 40,
+            // Требования мага — воин не наденет; никому не апгрейд.
+            requirements = ParsedRequirements(classes = listOf("Маг"), level = 50),
+        )
+        val ctx = baseContext(
+            blueprints = listOf(
+                BlueprintRef(
+                    name = "Чертёж: Шлем бури",
+                    notePath = "Ligmar Online/Библиотека/Шлем бури.md",
+                    closed = false,
+                    relatedItemHint = "Шлем бури",
+                ),
+            ),
+        )
+        val advice = advisor.evaluateNewItem(item, ctx)
+        assertTrue(advice.isNotEmpty())
+        assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
+        assertTrue(advice.first().why.contains("Библиотек") || advice.first().whomOrWhere == "Библиотека")
+    }
+
+    @Test
+    fun tier_iv_no_blueprint_disassemble() {
+        val item = ParsedItem(
+            name = "Кольцо пустоты",
+            slot = Slot.RING,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            // Хуже надетого эпик III с 3 сокетами? Сделаем слабо: rare-ish stats via no sockets
+            gemSockets = GemSockets.NONE,
+            power = 10,
+            requirements = ParsedRequirements(classes = listOf("Жрец"), level = 60),
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext(blueprints = emptyList()))
+        assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
+    }
+
+    @Test
+    fun mild_upgrade_keep_or_stash() {
+        // Надето эпик III ◆◆; кандидат эпик III ◆◆◆ — mild (только +1 empty socket * 8 = 8 < 15)
+        val item = ParsedItem(
+            name = "Шлем берсерка+",
+            slot = Slot.HELMET,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.III,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 86,
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 40),
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext())
+        assertTrue(
+            "expected KEEP/STASH for mild upgrade, got ${advice.map { it.verdict }}",
+            advice.any { it.verdict == Verdict.KEEP || it.verdict == Verdict.STASH },
+        )
+    }
+
+    @Test
+    fun empty_slot_equip() {
+        val mage = CharacterCard(
+            name = "Маг",
+            notePath = "Ligmar Online/Персонажи/Маг.md",
+            role = "Маг",
+            level = 30,
+            recommendedBuild = "магический урон",
+            stats = Stats(listOf(StatLine("Интеллект", total = 90))),
+            equipped = listOf(
+                EquippedItem(Slot.WEAPON, "Посох ученика", ItemQuality.COMMON, ItemRank.I),
+            ),
+            backpack = emptyList(),
+        )
+        val item = ParsedItem(
+            name = "Кольцо искры",
+            slot = Slot.RING,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.II,
+            gemSockets = GemSockets(total = 1, empty = 1),
+            requirements = ParsedRequirements(classes = listOf("Маг"), level = 20),
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext(characters = listOf(mage)))
+        assertEquals(Verdict.EQUIP, advice.first().verdict)
+        assertEquals("Маг", advice.first().whomOrWhere)
+    }
+
+    @Test
+    fun two_characters_give_and_swap() {
+        val warriorFit = warrior
+        val guardian = CharacterCard(
+            name = "Страж",
+            notePath = "Ligmar Online/Персонажи/Страж.md",
+            role = "Страж",
+            level = 45,
+            recommendedBuild = "тяжёлая броня",
+            stats = Stats(listOf(StatLine("Сила", total = 100))),
+            equipped = listOf(
+                EquippedItem(
+                    Slot.HELMET,
+                    "Шлем новичка",
+                    ItemQuality.COMMON,
+                    ItemRank.I,
+                    GemSockets.NONE,
+                ),
+            ),
+        )
+        val item = ParsedItem(
+            name = "Шлем титана",
+            slot = Slot.HELMET,
+            quality = ItemQuality.LEGENDARY,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 150,
+            requirements = ParsedRequirements(level = 40),
+        )
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(warriorFit, guardian)),
+        )
+        assertTrue(advice.any { it.verdict == Verdict.GIVE })
+        assertTrue(advice.any { it.verdict == Verdict.SWAP })
+    }
+
+    @Test
+    fun flask_routes_to_keep_stub() {
+        val item = ParsedItem(
+            name = "Флакон здоровья",
+            slot = Slot.POTION,
+            kind = "флакон",
+            effect = ParsedEffect(restores = "здоровье", amount = 500, text = "500 HP / 8с"),
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext())
+        assertEquals(1, advice.size)
+        assertEquals(Verdict.KEEP, advice.first().verdict)
+        assertTrue(advice.first().title.contains("Флакон") || advice.first().why.contains("флакон"))
+    }
+
+    @Test
+    fun for_character_suggests_stash_upgrade() {
+        val mage = CharacterCard(
+            name = "Убийца",
+            notePath = "Ligmar Online/Персонажи/Убийца.md",
+            role = "Убийца",
+            level = 40,
+            equipped = listOf(
+                EquippedItem(
+                    Slot.WEAPON,
+                    "Ржавый кинжал",
+                    ItemQuality.COMMON,
+                    ItemRank.I,
+                ),
+            ),
+        )
+        // stash.md has Кинжал тени Эпик III
+        val ctx = AdviceContext(
+            characters = listOf(mage, warrior),
+            stash = stash,
+            blueprints = emptyList(),
+        )
+        val advice = advisor.evaluate(AdviceTrigger.ForCharacter("Убийца"), ctx)
+        assertTrue(advice.isNotEmpty())
+        assertTrue(
+            "expected upgrade mentioning кинжал/тайник, got $advice",
+            advice.any {
+                it.itemName?.contains("Кинжал", ignoreCase = true) == true ||
+                    it.why.contains("Кинжал", ignoreCase = true) ||
+                    it.whomOrWhere == "Тайник"
+            },
+        )
+    }
+
+    @Test
+    fun closed_blueprint_allows_sell_when_useless() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            requirements = ParsedRequirements(classes = listOf("Жрец"), level = 99),
+        )
+        val ctx = baseContext(
+            blueprints = listOf(
+                BlueprintRef(
+                    name = "Чертёж: Шлем бури",
+                    notePath = "Ligmar Online/Библиотека/Шлем бури.md",
+                    closed = true,
+                    relatedItemHint = "Шлем бури",
+                ),
+            ),
+        )
+        val advice = advisor.evaluateNewItem(item, ctx)
+        assertEquals(Verdict.SELL, advice.first().verdict)
+    }
+
+    private fun readFixture(path: String): String {
+        val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(path)) {
+            "fixture missing: $path"
+        }
+        return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+}

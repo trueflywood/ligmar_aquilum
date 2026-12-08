@@ -19,6 +19,11 @@
     <string name="recognize_done">Распознано предметов: %d</string>
     <string name="recognize_failed">Ошибка распознавания: %1$s</string>
     <string name="recognition_section">Результат распознавания</string>
+    <string name="advice_section">Совет</string>
+    <string name="advice_whom">Куда / кому: %1$s</string>
+    <string name="advice_running">Считаю совет по базе…</string>
+    <string name="advice_none">Советов нет (нет контекста Aquilum или предмет не распознан)</string>
+    <string name="advice_failed">Не удалось получить совет: %1$s</string>
     <string name="recognized_icon_cd">Иконка предмета</string>
     <string name="share_received">Скриншоты добавлены</string>
     <string name="share_failed">Не удалось открыть изображение из «Поделиться»</string>
@@ -53,7 +58,7 @@
     <string name="character_note_none">Не выбрано</string>
     <string name="character_picker_label">Персонаж</string>
     <string name="about_version_line">Версия %1$s (%2$d)</string>
-    <string name="about_purpose">Android-помощник по Ligmar Online: читает персональную базу знаний в Aquilum и принимает скриншоты через «Поделиться». Советы по экипировке и нейросеть — в следующих версиях.</string>
+    <string name="about_purpose">Android-помощник по Ligmar Online: скриншот → распознавание → детерминированный совет по экипировке на основе базы Aquilum. Нейросеть для формулировок — в следующих версиях.</string>
     <string name="about_package">Пакет: %1$s</string>
     <string name="about_min_sdk">Минимум Android: 8.0 (API 26)</string>
     <string name="about_aquilum">Требуется Aquilum с External API и включённым «Доступом для приложений».</string>

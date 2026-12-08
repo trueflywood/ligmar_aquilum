@@ -3,9 +3,12 @@ package com.trueflywood.ligmaraquilum.ligmar
 import com.trueflywood.ligmaraquilum.AdvisorSettings
 import com.trueflywood.ligmaraquilum.AquilumApi
 import com.trueflywood.ligmaraquilum.CharacterRole
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
+import com.trueflywood.ligmaraquilum.ligmar.advice.BlueprintRef
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.Stash
+import com.trueflywood.ligmaraquilum.ligmar.parse.BlueprintNoteParser
 import com.trueflywood.ligmaraquilum.ligmar.parse.CharacterCardParser
 import com.trueflywood.ligmaraquilum.ligmar.parse.ItemNoteParser
 import com.trueflywood.ligmaraquilum.ligmar.parse.StashParser
@@ -94,6 +97,52 @@ class LigmarRepository(
             error = "Не удалось прочитать $notePath",
         )
         return Result(value = markdown)
+    }
+
+    /**
+     * Снимок для советника: все персонажи + тайник + заметки Библиотеки (чертежи).
+     * Ошибки отдельных заметок пропускаются; пустой список — не фатален.
+     */
+    fun loadAdviceContext(stashNotePath: String? = null): Result<AdviceContext> {
+        val characters = mutableListOf<CharacterCard>()
+        val charList = listCharacters()
+        if (!charList.rawOk && charList.value.isNullOrEmpty()) {
+            return Result(error = charList.error ?: "Не удалось получить список персонажей")
+        }
+        for (ref in charList.value.orEmpty()) {
+            loadCharacterCard(ref.notePath).value?.let { characters += it }
+        }
+
+        val stash = loadStash(stashNotePath).value
+            ?: Stash(notePath = stashNotePath ?: DEFAULT_STASH_NOTE)
+
+        val blueprints = loadLibraryBlueprints().value.orEmpty()
+        return Result(
+            value = AdviceContext(
+                characters = characters,
+                stash = stash,
+                blueprints = blueprints,
+            ),
+        )
+    }
+
+    fun loadLibraryBlueprints(): Result<List<BlueprintRef>> {
+        val response = api.listNotes(folder = LIBRARY_FOLDER, limit = 200)
+        if (!response.ok) {
+            // Библиотека может отсутствовать — не валим весь совет.
+            return Result(value = emptyList(), error = response.error)
+        }
+        val paths = api.parseNotePaths(response)
+            .filter { it.endsWith(".md", ignoreCase = true) }
+        val refs = paths.mapNotNull { path ->
+            val markdown = readMarkdown(path) ?: return@mapNotNull BlueprintRef(
+                name = path.substringAfterLast('/').removeSuffix(".md"),
+                notePath = path,
+                closed = false,
+            )
+            BlueprintNoteParser.parse(markdown, path)
+        }
+        return Result(value = refs)
     }
 
     fun loadItemNote(notePath: String): Result<ItemNoteParser.ItemNote> {
@@ -232,6 +281,7 @@ class LigmarRepository(
         const val LIGMAR_FOLDER = AquilumApi.LIGMAR_FOLDER
         const val CHARACTERS_FOLDER = "$LIGMAR_FOLDER/Персонажи"
         const val ITEMS_FOLDER = "$LIGMAR_FOLDER/Предметы"
+        const val LIBRARY_FOLDER = "$LIGMAR_FOLDER/Библиотека"
         const val DEFAULT_STASH_NOTE = "$LIGMAR_FOLDER/Тайник.md"
 
         fun defaultCharacterPath(role: CharacterRole): String =

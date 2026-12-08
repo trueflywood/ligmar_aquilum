@@ -24,6 +24,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
+import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceService
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceTrigger
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +52,8 @@ class HomeFragment : Fragment() {
     private lateinit var pickFromGallery: Button
     private lateinit var recognitionHeader: TextView
     private lateinit var recognitionResults: LinearLayout
+    private lateinit var adviceHeader: TextView
+    private lateinit var adviceResults: LinearLayout
 
     private var screenshots: List<SharedImageStore.Item> = emptyList()
     private var pendingShareIntent: Intent? = null
@@ -54,6 +61,7 @@ class HomeFragment : Fragment() {
     private var recognizing = false
     private val iconBitmaps = ArrayList<Bitmap>()
     private val thumbBitmaps = ArrayList<Bitmap>()
+    private val adviceService = AdviceService()
 
     private val requestAccess = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -103,6 +111,8 @@ class HomeFragment : Fragment() {
         pickFromGallery = view.findViewById(R.id.pickFromGallery)
         recognitionHeader = view.findViewById(R.id.recognitionHeader)
         recognitionResults = view.findViewById(R.id.recognitionResults)
+        adviceHeader = view.findViewById(R.id.adviceHeader)
+        adviceResults = view.findViewById(R.id.adviceResults)
 
         bindCharacterSpinner()
 
@@ -135,6 +145,7 @@ class HomeFragment : Fragment() {
         clearShare.setOnClickListener {
             SharedImageStore.clear(requireContext())
             clearRecognitionResults()
+            clearAdviceResults()
             renderScreenshots(emptyList())
             output.text = getString(R.string.screenshots_cleared)
         }
@@ -296,6 +307,7 @@ class HomeFragment : Fragment() {
         }
         recognizing = true
         recognizeShare.isEnabled = false
+        clearAdviceResults()
         output.text = getString(R.string.recognize_running)
         viewLifecycleOwner.lifecycleScope.launch {
             val result = withContext(Dispatchers.Default) {
@@ -320,13 +332,75 @@ class HomeFragment : Fragment() {
                     if (matched > 0) {
                         append("\nAquilum: сопоставлено $matched из ${cards.size}")
                     }
+                    append('\n')
+                    append(getString(R.string.advice_running))
                 }
+                evaluateAdviceForCards(cards)
             }.onFailure { error ->
                 clearRecognitionResults()
+                clearAdviceResults()
                 output.text = getString(
                     R.string.recognize_failed,
                     error.message ?: error.toString(),
                 )
+            }
+        }
+    }
+
+    /**
+     * После распознавания: загрузка персонажей/тайника/библиотеки и [AdviceService].
+     * Ошибки Aquilum не роняют OCR — показываем пустой/частичный совет.
+     */
+    private fun evaluateAdviceForCards(cards: List<SharedScreenshotRecognizer.Card>) {
+        val appContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    maybeSyncBefore()
+                    val repo = LigmarRepository(api)
+                    val stashPath = LigmarRepository.stashPathFromSettings(appContext)
+                    val ctxResult = if (api.hasAccessPermission()) {
+                        repo.loadAdviceContext(stashPath)
+                    } else {
+                        LigmarRepository.Result(
+                            value = AdviceContext(),
+                            error = "Нет ACCESS_API",
+                        )
+                    }
+                    val context = ctxResult.value ?: AdviceContext()
+                    val rows = ArrayList<Pair<ParsedItem, List<Advice>>>()
+                    for (card in cards) {
+                        val item = card.item
+                        if (item.name.isNullOrBlank() &&
+                            item.slot == com.trueflywood.ligmaraquilum.ligmar.model.Slot.UNKNOWN
+                        ) {
+                            continue
+                        }
+                        val advice = adviceService.evaluate(AdviceTrigger.NewItem(item), context)
+                        rows += item to advice
+                    }
+                    Triple(rows, context.characters.size, ctxResult.error)
+                }
+            }
+            if (!isAdded) return@launch
+            outcome.onSuccess { (rows, characterCount, ctxError) ->
+                val flat = rows.flatMap { it.second }
+                renderAdviceResults(flat)
+                output.text = buildString {
+                    append(getString(R.string.recognize_done, cards.size))
+                    val matched = cards.count { it.item.aquilumNotePath != null }
+                    if (matched > 0) {
+                        append("\nAquilum: сопоставлено $matched из ${cards.size}")
+                    }
+                    append("\nСовет: ${flat.size} вердикт(ов)")
+                    append(" (персонажей в контексте: $characterCount)")
+                    if (!ctxError.isNullOrBlank() && characterCount == 0) {
+                        append("\nКонтекст: $ctxError")
+                    }
+                }
+            }.onFailure { error ->
+                clearAdviceResults()
+                output.text = getString(R.string.advice_failed, error.message ?: error.toString())
             }
         }
     }
@@ -393,8 +467,46 @@ class HomeFragment : Fragment() {
         iconBitmaps.clear()
     }
 
+    private fun renderAdviceResults(advice: List<Advice>) {
+        clearAdviceResults()
+        if (advice.isEmpty()) {
+            adviceHeader.visibility = View.VISIBLE
+            adviceResults.visibility = View.VISIBLE
+            val empty = TextView(requireContext()).apply {
+                text = getString(R.string.advice_none)
+                setPadding(0, 8, 0, 8)
+            }
+            adviceResults.addView(empty)
+            return
+        }
+        adviceHeader.visibility = View.VISIBLE
+        adviceResults.visibility = View.VISIBLE
+        val inflater = LayoutInflater.from(requireContext())
+        for (row in advice) {
+            val view = inflater.inflate(R.layout.item_advice_row, adviceResults, false)
+            view.findViewById<TextView>(R.id.adviceTitle).text = row.displayTitle()
+            val whom = view.findViewById<TextView>(R.id.adviceWhom)
+            if (!row.whomOrWhere.isNullOrBlank()) {
+                whom.visibility = View.VISIBLE
+                whom.text = getString(R.string.advice_whom, row.whomOrWhere)
+            } else {
+                whom.visibility = View.GONE
+            }
+            view.findViewById<TextView>(R.id.adviceWhy).text = row.why
+            adviceResults.addView(view)
+        }
+    }
+
+    private fun clearAdviceResults() {
+        if (!::adviceResults.isInitialized) return
+        adviceResults.removeAllViews()
+        adviceHeader.visibility = View.GONE
+        adviceResults.visibility = View.GONE
+    }
+
     override fun onDestroyView() {
         clearRecognitionResults()
+        clearAdviceResults()
         clearThumbBitmaps()
         super.onDestroyView()
     }

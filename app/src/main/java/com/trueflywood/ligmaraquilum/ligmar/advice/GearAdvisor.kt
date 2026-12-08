@@ -1,0 +1,484 @@
+package com.trueflywood.ligmaraquilum.ligmar.advice
+
+import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
+import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
+import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+
+/**
+ * Детерминированный советник экипировки (порт идей recommend-gear).
+ * Только читает [AdviceContext]; не пишет в Aquilum.
+ */
+class GearAdvisor {
+    fun evaluate(trigger: AdviceTrigger, context: AdviceContext): List<Advice> =
+        when (trigger) {
+            is AdviceTrigger.NewItem -> evaluateNewItem(trigger.item, context)
+            is AdviceTrigger.ForCharacter -> evaluateForCharacter(trigger.characterName, context)
+        }
+
+    private fun evaluateNewItem(item: ParsedItem, context: AdviceContext): List<Advice> {
+        val name = item.name?.trim().orEmpty().ifBlank { "предмет" }
+        if (FlaskAdvisor.isFlask(item)) {
+            // Маршрутизация флаконов — в AdviceService; здесь не дублируем.
+            return emptyList()
+        }
+
+        val slot = resolveSlot(item)
+        val candidates = context.characters.mapNotNull { card ->
+            scoreForCharacter(item, card, slot)
+        }.sortedByDescending { it.totalScore }
+
+        val best = candidates.firstOrNull()
+        val meaningful = candidates.filter {
+            it.meetsRequirements && ItemScore.isMeaningfulUpgrade(it.itemScore, it.equippedScore)
+        }
+
+        val advice = mutableListOf<Advice>()
+
+        when {
+            meaningful.size >= 2 -> {
+                val top = meaningful[0]
+                val second = meaningful[1]
+                advice += Advice(
+                    verdict = Verdict.GIVE,
+                    title = "${Verdict.GIVE.displayName} ${top.character.name}",
+                    why = buildUpgradeWhy(item, top),
+                    whomOrWhere = top.character.name,
+                    itemName = name,
+                    priority = 100 + top.totalScore,
+                )
+                advice += Advice(
+                    verdict = Verdict.SWAP,
+                    title = Verdict.SWAP.displayName,
+                    why = "Также сильно подходит ${second.character.name} " +
+                        "(Δ${second.itemScore - second.equippedScore}); " +
+                        "можно обменять текущее снаряжение между персонажами.",
+                    whomOrWhere = "${top.character.name} ↔ ${second.character.name}",
+                    itemName = name,
+                    priority = 80 + second.totalScore,
+                )
+            }
+            meaningful.size == 1 -> {
+                val top = meaningful[0]
+                val equipped = top.equipped
+                if (equipped == null) {
+                    advice += Advice(
+                        verdict = Verdict.EQUIP,
+                        title = "${Verdict.EQUIP.displayName} на ${top.character.name}",
+                        why = "Слот «${slot.displayName}» пуст; " +
+                            describeItem(item) + ". " + roleFitNote(top),
+                        whomOrWhere = top.character.name,
+                        itemName = name,
+                        priority = 100 + top.totalScore,
+                    )
+                } else {
+                    advice += Advice(
+                        verdict = Verdict.GIVE,
+                        title = "${Verdict.GIVE.displayName} ${top.character.name}",
+                        why = buildUpgradeWhy(item, top),
+                        whomOrWhere = top.character.name,
+                        itemName = name,
+                        priority = 100 + top.totalScore,
+                    )
+                }
+            }
+            best != null && best.meetsRequirements &&
+                ItemScore.isMildUpgrade(best.itemScore, best.equippedScore) -> {
+                advice += Advice(
+                    verdict = Verdict.KEEP,
+                    title = Verdict.KEEP.displayName,
+                    why = "Небольшое улучшение для ${best.character.name} " +
+                        "(${describeItem(item)} vs ${describeEquipped(best.equipped)}); " +
+                        "можно оставить «на вырост».",
+                    whomOrWhere = best.character.name,
+                    itemName = name,
+                    priority = 60,
+                )
+                advice += Advice(
+                    verdict = Verdict.STASH,
+                    title = Verdict.STASH.displayName,
+                    why = "Если рюкзак забит — положите в тайник до апгрейда персонажа.",
+                    whomOrWhere = "Тайник",
+                    itemName = name,
+                    priority = 40,
+                )
+            }
+            else -> {
+                // Никому не нужно / хуже надетого.
+                val disassemble = shouldDisassemble(item, context)
+                if (disassemble != null) {
+                    advice += disassemble.copy(itemName = name, priority = 90)
+                } else {
+                    advice += Advice(
+                        verdict = Verdict.SELL,
+                        title = Verdict.SELL.displayName,
+                        why = buildSellWhy(item, candidates),
+                        whomOrWhere = null,
+                        itemName = name,
+                        priority = 50,
+                    )
+                }
+                // Если IV и разбор не сработал, но есть открытый чертёж — всё равно намекнуть разобрать.
+                if (disassemble == null && isTierIv(item) && hasOpenBlueprint(item, context)) {
+                    advice.add(
+                        0,
+                        Advice(
+                            verdict = Verdict.DISASSEMBLE,
+                            title = Verdict.DISASSEMBLE.displayName,
+                            why = "Ранг IV и в Библиотеке есть незакрытый чертёж — " +
+                                "разбор полезнее продажи.",
+                            whomOrWhere = "Библиотека",
+                            itemName = name,
+                            priority = 95,
+                        ),
+                    )
+                }
+            }
+        }
+
+        return advice.sortedByDescending { it.priority }
+    }
+
+    private fun evaluateForCharacter(characterName: String, context: AdviceContext): List<Advice> {
+        val card = context.characters.firstOrNull {
+            it.name.equals(characterName, ignoreCase = true)
+        } ?: return listOf(
+            Advice(
+                verdict = Verdict.KEEP,
+                title = "Персонаж не найден",
+                why = "В контексте нет карточки «$characterName».",
+                whomOrWhere = characterName,
+                priority = 0,
+            ),
+        )
+
+        val pool = buildComparisonPool(context, excludeCharacter = card.name)
+        val out = mutableListOf<Advice>()
+        for (slot in Slot.entries) {
+            if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) continue
+            val equipped = card.equipped.firstOrNull { sameSlot(it.slot, slot) }
+            val equippedScore = equipped?.let { ItemScore.of(it) } ?: 0
+            val better = pool
+                .filter { sameSlot(it.slot, slot) }
+                .filter { ItemScore.isMeaningfulUpgrade(it.score, equippedScore) }
+                .maxByOrNull { it.score }
+                ?: continue
+            val verdict = if (better.source == PoolSource.STASH) Verdict.STASH else Verdict.SWAP
+            out += Advice(
+                verdict = if (equipped == null) Verdict.EQUIP else verdict,
+                title = if (equipped == null) {
+                    "${Verdict.EQUIP.displayName}: ${better.name}"
+                } else {
+                    "Улучшить ${slot.displayName}: ${better.name}"
+                },
+                why = buildString {
+                    append(describeNamed(better.name, better.qualityLabel, better.rankLabel, better.emptySockets))
+                    if (equipped != null) {
+                        append(" лучше текущего «${equipped.name}»")
+                    } else {
+                        append(" — слот пуст")
+                    }
+                    append(". Источник: ${better.sourceLabel}.")
+                },
+                whomOrWhere = better.sourceLabel,
+                itemName = better.name,
+                priority = better.score,
+            )
+        }
+        if (out.isEmpty()) {
+            out += Advice(
+                verdict = Verdict.KEEP,
+                title = "Улучшений не найдено",
+                why = "В рюкзаках других персонажей и тайнике нет заметно лучших вещей для ${card.name}.",
+                whomOrWhere = card.name,
+                priority = 0,
+            )
+        }
+        return out.sortedByDescending { it.priority }
+    }
+
+    private fun scoreForCharacter(
+        item: ParsedItem,
+        card: CharacterCard,
+        slot: Slot,
+    ): CharacterFit? {
+        val reqOk = meetsRequirements(item.requirements, card)
+        val classOk = matchesClass(item.requirements, card)
+        val equipped = when (slot) {
+            Slot.UNKNOWN, Slot.OTHER, Slot.POTION -> null
+            else -> card.equipped.firstOrNull { sameSlot(it.slot, slot) }
+        }
+        val itemScore = ItemScore.of(item)
+        val equippedScore = equipped?.let { ItemScore.of(it) } ?: 0
+        val roleBonus = roleFitBonus(item, card, slot)
+        val reqPenalty = if (reqOk && classOk) 0 else -500
+        return CharacterFit(
+            character = card,
+            slot = slot,
+            equipped = equipped,
+            itemScore = itemScore,
+            equippedScore = equippedScore,
+            roleBonus = roleBonus,
+            meetsRequirements = reqOk && classOk,
+            totalScore = itemScore - equippedScore + roleBonus + reqPenalty,
+        )
+    }
+
+    private fun meetsRequirements(req: ParsedRequirements, card: CharacterCard): Boolean {
+        val level = card.level
+        if (req.level != null && level != null && level < req.level) return false
+        if (req.world != null && req.world != ItemRank.UNKNOWN && level != null) {
+            // Мир I–VIII грубо ≈ уровень/10; без точной таблицы — только мягкая проверка.
+            val approxWorld = ((level - 1) / 10 + 1).coerceIn(1, 8)
+            if (approxWorld < req.world.level) return false
+        }
+        fun checkStat(label: String, need: Int?): Boolean {
+            if (need == null) return true
+            val have = card.stats.totalOrBase(label) ?: return true
+            return have >= need
+        }
+        if (!checkStat("Сила", req.strength)) return false
+        if (!checkStat("Ловкость", req.agility)) return false
+        if (!checkStat("Интеллект", req.intellect)) return false
+        return true
+    }
+
+    private fun matchesClass(req: ParsedRequirements, card: CharacterCard): Boolean {
+        if (req.classes.isEmpty()) return true
+        val role = card.role?.lowercase().orEmpty()
+        val name = card.name.lowercase()
+        return req.classes.any { cls ->
+            val c = cls.lowercase().trim()
+            c.isNotEmpty() && (role.contains(c) || name.contains(c) || c.contains(role))
+        }
+    }
+
+    private fun roleFitBonus(item: ParsedItem, card: CharacterCard, slot: Slot): Int {
+        val build = (card.recommendedBuild.orEmpty() + " " + card.descriptionExcerpt.orEmpty())
+            .lowercase()
+        val blob = listOfNotNull(item.name, item.slotLabel, item.kind).joinToString(" ").lowercase()
+        var bonus = 0
+        if (build.contains("двуруч") && (blob.contains("двуруч") || blob.contains("меч"))) bonus += 25
+        if (build.contains("тяжёл") || build.contains("тяжел")) {
+            if (slot == Slot.ARMOR || slot == Slot.HELMET || slot == Slot.PANTS || slot == Slot.BOOTS) {
+                bonus += 15
+            }
+        }
+        if (build.contains("урон") && (slot == Slot.WEAPON || slot == Slot.RING || slot == Slot.AMULET)) {
+            bonus += 10
+        }
+        if (build.contains("маг") && (blob.contains("маг") || blob.contains("интеллект"))) bonus += 20
+        return bonus
+    }
+
+    private fun shouldDisassemble(item: ParsedItem, context: AdviceContext): Advice? {
+        if (!isTierIv(item)) return null
+        val open = findOpenBlueprint(item, context)
+        val none = context.blueprints.none { blueprintMatches(item, it) }
+        return when {
+            open != null || none -> Advice(
+                verdict = Verdict.DISASSEMBLE,
+                title = Verdict.DISASSEMBLE.displayName,
+                why = when {
+                    open != null ->
+                        "Ранг IV; чертёж «${open.name}» в Библиотеке ещё не закрыт — разберите на фрагменты."
+                    else ->
+                        "Ранг IV; в Библиотеке нет закрытого чертежа под этот предмет — " +
+                            "скорее разобрать, чем продавать."
+                },
+                whomOrWhere = "Библиотека",
+                priority = 95,
+            )
+            else -> null
+        }
+    }
+
+    private fun isTierIv(item: ParsedItem): Boolean = item.tier == ItemRank.IV
+
+    private fun hasOpenBlueprint(item: ParsedItem, context: AdviceContext): Boolean =
+        findOpenBlueprint(item, context) != null
+
+    private fun findOpenBlueprint(item: ParsedItem, context: AdviceContext): BlueprintRef? =
+        context.blueprints.firstOrNull { !it.closed && blueprintMatches(item, it) }
+
+    private fun blueprintMatches(item: ParsedItem, bp: BlueprintRef): Boolean {
+        val itemName = item.name?.lowercase().orEmpty()
+        val bpName = bp.name.lowercase()
+        val hint = bp.relatedItemHint?.lowercase().orEmpty()
+        if (itemName.isEmpty()) return false
+        return bpName.contains(itemName) ||
+            itemName.contains(bpName.removePrefix("чертёж:").removePrefix("чертеж:").trim()) ||
+            (hint.isNotEmpty() && (hint.contains(itemName) || itemName.contains(hint)))
+    }
+
+    private fun resolveSlot(item: ParsedItem): Slot {
+        if (item.slot != Slot.UNKNOWN) return item.slot
+        item.slotLabel?.let { label ->
+            val parsed = Slot.parse(label)
+            if (parsed != Slot.UNKNOWN && parsed != Slot.OTHER) return parsed
+        }
+        item.kind?.let { kind ->
+            val parsed = Slot.parse(kind)
+            if (parsed != Slot.UNKNOWN && parsed != Slot.OTHER) return parsed
+        }
+        item.name?.let { name ->
+            val parsed = Slot.parse(name)
+            if (parsed != Slot.UNKNOWN && parsed != Slot.OTHER) return parsed
+        }
+        return Slot.UNKNOWN
+    }
+
+    private fun sameSlot(a: Slot, b: Slot): Boolean {
+        if (a == b) return true
+        // Кольцо / Кольцо 2 считаем одним типом слота для сравнения кандидата.
+        val rings = setOf(Slot.RING, Slot.RING_2)
+        return a in rings && b in rings
+    }
+
+    private fun buildUpgradeWhy(item: ParsedItem, fit: CharacterFit): String {
+        val current = fit.equipped
+        return buildString {
+            append(describeItem(item))
+            if (current != null) {
+                append(" заметно лучше «${current.name}» (")
+                append(describeEquipped(current))
+                append(")")
+            } else {
+                append("; слот свободен")
+            }
+            append(". ")
+            append(roleFitNote(fit))
+            if (item.gemSockets.empty > 0) {
+                append(" Пустых ячеек ◆: ${item.gemSockets.empty}.")
+            }
+        }
+    }
+
+    private fun buildSellWhy(item: ParsedItem, candidates: List<CharacterFit>): String {
+        val blocked = candidates.filter { !it.meetsRequirements }
+        return buildString {
+            append("Никому из персонажей предмет заметно не улучшает сборку")
+            if (candidates.isNotEmpty()) {
+                val best = candidates.first()
+                append(" (лучший Δ для ${best.character.name}: ${best.itemScore - best.equippedScore})")
+            }
+            append(". ")
+            if (blocked.isNotEmpty()) {
+                append("Часть ролей не проходит требования. ")
+            }
+            append(describeItem(item))
+            append(" — можно продать.")
+        }
+    }
+
+    private fun roleFitNote(fit: CharacterFit): String {
+        val build = fit.character.recommendedBuild
+        return if (!build.isNullOrBlank()) {
+            "Сборка ${fit.character.name}: $build."
+        } else {
+            "Роль: ${fit.character.role ?: fit.character.name}."
+        }
+    }
+
+    private fun describeItem(item: ParsedItem): String {
+        val q = if (item.quality.rank >= 0) item.quality.displayName else "?"
+        val r = if (item.tier != ItemRank.UNKNOWN) item.tier.label else "?"
+        val sock = if (item.gemSockets.total > 0) {
+            ", ◆ пусто ${item.gemSockets.empty}/${item.gemSockets.total}"
+        } else {
+            ""
+        }
+        val ench = item.enchant?.let { ", +$it" }.orEmpty()
+        return "«${item.name ?: "предмет"}» $q $r$ench$sock"
+    }
+
+    private fun describeEquipped(item: EquippedItem?): String {
+        if (item == null) return "пусто"
+        return "${item.quality.displayName} ${item.rank.label}"
+    }
+
+    private fun describeNamed(
+        name: String,
+        quality: String,
+        rank: String,
+        emptySockets: Int,
+    ): String {
+        val sock = if (emptySockets > 0) ", пустых ◆: $emptySockets" else ""
+        return "«$name» $quality $rank$sock"
+    }
+
+    private fun buildComparisonPool(
+        context: AdviceContext,
+        excludeCharacter: String,
+    ): List<PoolItem> {
+        val out = ArrayList<PoolItem>()
+        for (card in context.characters) {
+            if (card.name.equals(excludeCharacter, ignoreCase = true)) continue
+            for (eq in card.equipped) {
+                out += PoolItem(
+                    name = eq.name,
+                    slot = eq.slot,
+                    score = ItemScore.of(eq),
+                    qualityLabel = eq.quality.displayName,
+                    rankLabel = eq.rank.label,
+                    emptySockets = eq.sockets.empty,
+                    source = PoolSource.OTHER_CHAR,
+                    sourceLabel = "надето у ${card.name}",
+                )
+            }
+            for (bp in card.backpack) {
+                val slot = bp.slotHint ?: Slot.parse(bp.name)
+                out += PoolItem(
+                    name = bp.name,
+                    slot = slot,
+                    score = ItemScore.of(bp),
+                    qualityLabel = bp.quality.displayName,
+                    rankLabel = bp.rank.label,
+                    emptySockets = bp.sockets.empty,
+                    source = PoolSource.BACKPACK,
+                    sourceLabel = "рюкзак ${card.name}",
+                )
+            }
+        }
+        for (st in context.stash.items) {
+            val slot = st.slotHint ?: Slot.parse(st.name)
+            out += PoolItem(
+                name = st.name,
+                slot = slot,
+                score = ItemScore.of(st),
+                qualityLabel = st.quality.displayName,
+                rankLabel = st.rank.label,
+                emptySockets = st.sockets.empty,
+                source = PoolSource.STASH,
+                sourceLabel = "Тайник",
+            )
+        }
+        return out
+    }
+
+    private data class CharacterFit(
+        val character: CharacterCard,
+        val slot: Slot,
+        val equipped: EquippedItem?,
+        val itemScore: Int,
+        val equippedScore: Int,
+        val roleBonus: Int,
+        val meetsRequirements: Boolean,
+        val totalScore: Int,
+    )
+
+    private enum class PoolSource { STASH, BACKPACK, OTHER_CHAR }
+
+    private data class PoolItem(
+        val name: String,
+        val slot: Slot,
+        val score: Int,
+        val qualityLabel: String,
+        val rankLabel: String,
+        val emptySockets: Int,
+        val source: PoolSource,
+        val sourceLabel: String,
+    )
+}
