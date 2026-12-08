@@ -24,6 +24,9 @@ class CharacterCardParserTest {
         // Критерий фазы 2: уровень, N надетых слотов, M строк рюкзака
         assertEquals(5, card.equipped.size)
         assertEquals(4, card.backpack.size)
+        assertEquals(4, card.backpackUsed)
+        assertEquals(20, card.backpackCapacity)
+        assertEquals(false, card.isBackpackFull())
 
         val helmet = card.equipped.first { it.slot == Slot.HELMET }
         assertEquals("Шлем берсерка", helmet.name)
@@ -39,6 +42,29 @@ class CharacterCardParserTest {
         assertEquals(105, card.stats.totalOrBase("Сила"))
         assertTrue(card.backpack.any { it.name == "Плащ тумана" && it.quantity == 1 })
         assertTrue(card.backpack.any { it.name == "Хлам" && it.quantity == 12 })
+    }
+
+    @Test
+    fun equipped_rank_from_uroven_column() {
+        val md = """
+            # Текущее состояние
+            Уровень: 20
+            ## Надетое
+            | Слот | Предмет | Качество | Уровень |
+            | --- | --- | --- | --- |
+            | Шея | [[Подвеска защиты]] | Редкий | III |
+            ## Рюкзак (20/20)
+            | Предмет | Качество | Уровень | Кол-во |
+            | --- | --- | --- | ---: |
+            | [[Хлам]] | Обычный | I | 1 |
+        """.trimIndent()
+        val card = CharacterCardParser.parse(md, "x.md", "Тест")
+        val neck = card.equipped.first { it.slot == Slot.AMULET || it.name.contains("Подвеска") }
+        assertEquals(ItemQuality.RARE, neck.quality)
+        assertEquals(ItemRank.III, neck.rank)
+        assertEquals(20, card.backpackCapacity)
+        assertEquals(20, card.backpackUsed)
+        assertEquals(true, card.isBackpackFull())
     }
 
     @Test

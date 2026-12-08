@@ -41,6 +41,7 @@ object CharacterCardParser {
         val stats = parseStats(cleaned)
         val equipped = parseEquipped(cleaned)
         val backpack = parseBackpack(cleaned)
+        val (backpackUsed, backpackCapacity) = parseBackpackOccupancy(cleaned, backpack.size)
 
         return CharacterCard(
             name = name,
@@ -51,6 +52,8 @@ object CharacterCardParser {
             stats = stats,
             equipped = equipped,
             backpack = backpack,
+            backpackCapacity = backpackCapacity,
+            backpackUsed = backpackUsed,
             descriptionExcerpt = description?.body?.take(400)?.trim()?.ifBlank { null },
         )
     }
@@ -124,7 +127,8 @@ object CharacterCardParser {
         val slotIdx = table.columnIndex("слот")
         val nameIdx = table.columnIndex("предмет", "название", "имя", "вещь")
         val qualityIdx = table.columnIndex("качество", "редкость")
-        val rankIdx = table.columnIndex("ранг", "tier", "уровень предмета")
+        // «Уровень» в таблице надетого = ранг I–VIII, не уровень персонажа.
+        val rankIdx = table.columnIndex("ранг", "tier", "уровень предмета", "уровень", "ур.")
         val socketIdx = table.columnIndex("ячейк", "сокет", "камн", "◆")
         if (nameIdx < 0) return emptyList()
 
@@ -155,7 +159,7 @@ object CharacterCardParser {
 
         val nameIdx = table.columnIndex("предмет", "название", "имя", "вещь")
         val qualityIdx = table.columnIndex("качество", "редкость")
-        val rankIdx = table.columnIndex("ранг", "tier")
+        val rankIdx = table.columnIndex("ранг", "tier", "уровень предмета", "уровень", "ур.")
         val qtyIdx = table.columnIndex("кол", "шт", "количество", "qty")
         val socketIdx = table.columnIndex("ячейк", "сокет", "камн", "◆")
         val slotIdx = table.columnIndex("слот", "тип")
@@ -176,5 +180,47 @@ object CharacterCardParser {
                 raw = raw,
             )
         }
+    }
+
+    /**
+     * «## Рюкзак (12/20)», «Рюкзак: 12/20», «занято 12 из 20».
+     * @return used to capacity (nullable if unknown)
+     */
+    private fun parseBackpackOccupancy(scope: String, fallbackUsed: Int): Pair<Int?, Int?> {
+        val section = MarkdownTables.findSection(scope, "Рюкзак", "Инвентарь")
+        val haystack = buildString {
+            section?.title?.let { appendLine(it) }
+            // Заголовок секции из splitSections не всегда содержит (N/M) —
+            // ищем и в исходных строках перед таблицей.
+            section?.body?.lineSequence()?.take(6)?.forEach { appendLine(it) }
+            Regex(
+                """^#{1,6}\s+.*(?:рюкзак|инвентарь).*$""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
+            ).findAll(scope).forEach { appendLine(it.value) }
+            Regex(
+                """(?:рюкзак|инвентарь)\s*[:\-]?\s*\(?\s*\d+\s*/\s*\d+""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
+            ).findAll(scope).forEach { appendLine(it.value) }
+        }
+        val slash = Regex("""(\d+)\s*/\s*(\d+)""").find(haystack)
+        if (slash != null) {
+            val used = slash.groupValues[1].toIntOrNull()
+            val capacity = slash.groupValues[2].toIntOrNull()
+            if (used != null && capacity != null && capacity > 0) {
+                return used to capacity
+            }
+        }
+        val ofPattern = Regex(
+            """(?:занято|заполнен[оа]?)\s*(\d+)\s*(?:из|/)\s*(\d+)""",
+            RegexOption.IGNORE_CASE,
+        ).find(haystack)
+        if (ofPattern != null) {
+            val used = ofPattern.groupValues[1].toIntOrNull()
+            val capacity = ofPattern.groupValues[2].toIntOrNull()
+            if (used != null && capacity != null && capacity > 0) {
+                return used to capacity
+            }
+        }
+        return if (fallbackUsed > 0) fallbackUsed to null else null to null
     }
 }

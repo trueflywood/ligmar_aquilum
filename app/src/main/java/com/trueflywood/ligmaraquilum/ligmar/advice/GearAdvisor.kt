@@ -2,6 +2,7 @@ package com.trueflywood.ligmaraquilum.ligmar.advice
 
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
@@ -90,20 +91,14 @@ class GearAdvisor {
                     verdict = Verdict.KEEP,
                     title = Verdict.KEEP.displayName,
                     why = "Небольшое улучшение для ${best.character.name} " +
-                        "(${describeItem(item)} vs ${describeEquipped(best.equipped)}); " +
+                        "(${compareItemVsEquipped(item, best.equipped)}); " +
                         "можно оставить «на вырост».",
                     whomOrWhere = best.character.name,
                     itemName = name,
                     priority = 60,
                 )
-                advice += Advice(
-                    verdict = Verdict.STASH,
-                    title = Verdict.STASH.displayName,
-                    why = "Если рюкзак забит — положите в тайник до апгрейда персонажа.",
-                    whomOrWhere = "Тайник",
-                    itemName = name,
-                    priority = 40,
-                )
+                // «Рюкзак забит» — только по факту из карточки; иначе KEEP достаточно.
+                maybeStashForFullBackpack(itemName = name, card = best.character)?.let { advice += it }
             }
             else -> {
                 // Никому не нужно / хуже надетого.
@@ -174,9 +169,11 @@ class GearAdvisor {
                     "Улучшить ${slot.displayName}: ${better.name}"
                 },
                 why = buildString {
-                    append(describeNamed(better.name, better.qualityLabel, better.rankLabel, better.emptySockets))
+                    append(describeNamed(better.name, better.quality, better.rank, better.emptySockets))
                     if (equipped != null) {
                         append(" лучше текущего «${equipped.name}»")
+                        val eqQr = formatQualityRank(equipped.quality, equipped.rank)
+                        if (eqQr.isNotEmpty()) append(" ($eqQr)")
                     } else {
                         append(" — слот пуст")
                     }
@@ -382,31 +379,79 @@ class GearAdvisor {
         }
     }
 
+    private fun maybeStashForFullBackpack(itemName: String, card: CharacterCard): Advice? {
+        if (card.isBackpackFull() != true) return null
+        val used = card.backpackUsed ?: card.backpack.size
+        val capacity = card.backpackCapacity ?: return null
+        return Advice(
+            verdict = Verdict.STASH,
+            title = Verdict.STASH.displayName,
+            why = "Рюкзак ${card.name} заполнен ($used/$capacity) — положите в тайник до апгрейда.",
+            whomOrWhere = "Тайник",
+            itemName = itemName,
+            priority = 40,
+        )
+    }
+
+    private fun compareItemVsEquipped(item: ParsedItem, equipped: EquippedItem?): String {
+        val left = describeItem(item)
+        val right = describeEquipped(equipped)
+        return "$left vs $right"
+    }
+
     private fun describeItem(item: ParsedItem): String {
-        val q = if (item.quality.rank >= 0) item.quality.displayName else "?"
-        val r = if (item.tier != ItemRank.UNKNOWN) item.tier.label else "?"
+        val qr = formatQualityRank(item.quality, item.tier)
         val sock = if (item.gemSockets.total > 0) {
             ", ◆ пусто ${item.gemSockets.empty}/${item.gemSockets.total}"
         } else {
             ""
         }
         val ench = item.enchant?.let { ", +$it" }.orEmpty()
-        return "«${item.name ?: "предмет"}» $q $r$ench$sock"
+        return buildString {
+            append("«${item.name ?: "предмет"}»")
+            if (qr.isNotEmpty()) append(" $qr")
+            append(ench)
+            append(sock)
+        }
     }
 
     private fun describeEquipped(item: EquippedItem?): String {
         if (item == null) return "пусто"
-        return "${item.quality.displayName} ${item.rank.label}"
+        val qr = formatQualityRank(item.quality, item.rank)
+        return when {
+            qr.isNotEmpty() -> qr
+            item.name.isNotBlank() -> "«${item.name}»"
+            else -> "надетое"
+        }
     }
 
     private fun describeNamed(
         name: String,
-        quality: String,
-        rank: String,
+        quality: ItemQuality,
+        rank: ItemRank,
         emptySockets: Int,
     ): String {
+        val qr = formatQualityRank(quality, rank)
         val sock = if (emptySockets > 0) ", пустых ◆: $emptySockets" else ""
-        return "«$name» $quality $rank$sock"
+        return buildString {
+            append("«$name»")
+            if (qr.isNotEmpty()) append(" $qr")
+            append(sock)
+        }
+    }
+
+    /** Качество + ранг I–VIII; никогда не печатает голый «?». */
+    private fun formatQualityRank(quality: ItemQuality, rank: ItemRank): String {
+        val parts = ArrayList<String>(2)
+        if (quality != ItemQuality.UNKNOWN) {
+            val q = quality.displayName.trim()
+            if (q.isNotEmpty() && q != "?") parts += q
+        }
+        if (rank != ItemRank.UNKNOWN) {
+            val r = rank.label.trim()
+            if (r.isNotEmpty() && r != "?") parts += r
+        }
+        return parts.joinToString(" ")
     }
 
     private fun buildComparisonPool(
@@ -421,8 +466,8 @@ class GearAdvisor {
                     name = eq.name,
                     slot = eq.slot,
                     score = ItemScore.of(eq),
-                    qualityLabel = eq.quality.displayName,
-                    rankLabel = eq.rank.label,
+                    quality = eq.quality,
+                    rank = eq.rank,
                     emptySockets = eq.sockets.empty,
                     source = PoolSource.OTHER_CHAR,
                     sourceLabel = "надето у ${card.name}",
@@ -434,8 +479,8 @@ class GearAdvisor {
                     name = bp.name,
                     slot = slot,
                     score = ItemScore.of(bp),
-                    qualityLabel = bp.quality.displayName,
-                    rankLabel = bp.rank.label,
+                    quality = bp.quality,
+                    rank = bp.rank,
                     emptySockets = bp.sockets.empty,
                     source = PoolSource.BACKPACK,
                     sourceLabel = "рюкзак ${card.name}",
@@ -448,8 +493,8 @@ class GearAdvisor {
                 name = st.name,
                 slot = slot,
                 score = ItemScore.of(st),
-                qualityLabel = st.quality.displayName,
-                rankLabel = st.rank.label,
+                quality = st.quality,
+                rank = st.rank,
                 emptySockets = st.sockets.empty,
                 source = PoolSource.STASH,
                 sourceLabel = "Тайник",
@@ -475,8 +520,8 @@ class GearAdvisor {
         val name: String,
         val slot: Slot,
         val score: Int,
-        val qualityLabel: String,
-        val rankLabel: String,
+        val quality: ItemQuality,
+        val rank: ItemRank,
         val emptySockets: Int,
         val source: PoolSource,
         val sourceLabel: String,

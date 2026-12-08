@@ -154,8 +154,9 @@ class GearAdvisorTest {
     }
 
     @Test
-    fun mild_upgrade_keep_or_stash() {
+    fun mild_upgrade_keep_without_lazy_stash_when_backpack_has_room() {
         // Надето эпик III ◆◆; кандидат эпик III ◆◆◆ — mild (только +1 empty socket * 8 = 8 < 15)
+        // warrior fixture: рюкзак 4/20 — не забит → STASH с «забит» не предлагаем.
         val item = ParsedItem(
             name = "Шлем берсерка+",
             slot = Slot.HELMET,
@@ -167,9 +168,67 @@ class GearAdvisorTest {
         )
         val advice = advisor.evaluateNewItem(item, baseContext())
         assertTrue(
-            "expected KEEP/STASH for mild upgrade, got ${advice.map { it.verdict }}",
-            advice.any { it.verdict == Verdict.KEEP || it.verdict == Verdict.STASH },
+            "expected KEEP for mild upgrade, got ${advice.map { it.verdict }}",
+            advice.any { it.verdict == Verdict.KEEP },
         )
+        assertTrue(
+            "must not suggest STASH when backpack has room, got ${advice.map { it.verdict }}",
+            advice.none { it.verdict == Verdict.STASH },
+        )
+        val why = advice.first { it.verdict == Verdict.KEEP }.why
+        assertTrue("comparison must include ranks, got: $why", why.contains("Эпический III"))
+        assertTrue("must never print bare ?", !why.contains("?"))
+    }
+
+    @Test
+    fun mild_upgrade_stash_when_backpack_full() {
+        val item = ParsedItem(
+            name = "Шлем берсерка+",
+            slot = Slot.HELMET,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.III,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 86,
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 40),
+        )
+        val full = warrior.copy(backpackUsed = 20, backpackCapacity = 20)
+        val advice = advisor.evaluateNewItem(item, baseContext(characters = listOf(full)))
+        assertTrue(advice.any { it.verdict == Verdict.KEEP })
+        val stash = advice.firstOrNull { it.verdict == Verdict.STASH }
+        assertTrue("expected STASH when backpack full, got ${advice.map { it.verdict }}", stash != null)
+        assertTrue(stash!!.why.contains("заполнен") && stash.why.contains("20/20"))
+        assertTrue(!stash.why.contains("Если рюкзак забит"))
+    }
+
+    @Test
+    fun comparison_text_uses_real_ranks_never_question_mark() {
+        val card = warrior.copy(
+            equipped = warrior.equipped + EquippedItem(
+                slot = Slot.AMULET,
+                name = "Амулет уклонения",
+                quality = ItemQuality.RARE,
+                rank = ItemRank.III,
+                sockets = GemSockets.NONE,
+            ),
+        )
+        // Same Rare III + one empty ◆ → mild (+8)
+        val item = ParsedItem(
+            name = "Подвеска защиты",
+            slot = Slot.AMULET,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.III,
+            power = 56,
+            gemSockets = GemSockets(total = 1, empty = 1),
+            requirements = ParsedRequirements(level = 15),
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext(characters = listOf(card)))
+        val keep = advice.firstOrNull { it.verdict == Verdict.KEEP }
+        assertTrue("expected KEEP with comparison, got $advice", keep != null)
+        assertTrue(
+            "expected Редкий III vs Редкий III, got: ${keep!!.why}",
+            keep.why.contains("Редкий III") && keep.why.contains("vs"),
+        )
+        assertTrue("must never print bare ?", !keep.why.contains("?"))
     }
 
     @Test

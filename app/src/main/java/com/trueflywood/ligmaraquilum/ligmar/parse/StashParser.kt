@@ -22,7 +22,7 @@ object StashParser {
 
         val nameIdx = table.columnIndex("предмет", "название", "имя", "вещь")
         val qualityIdx = table.columnIndex("качество", "редкость")
-        val rankIdx = table.columnIndex("ранг", "tier")
+        val rankIdx = table.columnIndex("ранг", "tier", "уровень предмета", "уровень", "ур.")
         val qtyIdx = table.columnIndex("кол", "шт", "количество", "qty")
         val socketIdx = table.columnIndex("ячейк", "сокет", "камн", "◆")
         val slotIdx = table.columnIndex("слот", "тип")
