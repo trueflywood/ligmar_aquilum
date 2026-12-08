@@ -383,6 +383,11 @@ class ItemCardTextParser {
         val slot = Slot.parse(slotLabel)
         if (kind == null && slot == Slot.POTION) kind = "potion"
 
+        // Тир почти всегда есть на карточке; добираем из OCR, если основной проход промахнулся.
+        if (tier == ItemRank.UNKNOWN) {
+            tier = recoverTierFromLines(lines)
+        }
+
         val sockets = if (emptySockets > 0) {
             GemSockets(total = emptySockets, empty = emptySockets)
         } else {
@@ -435,6 +440,44 @@ class ItemCardTextParser {
         if (raw.contains('Ш') || raw.contains('ш')) return ItemRank.III
         if (OcrTextNormalizer.looksLikeIvJunk(raw)) return ItemRank.IV
         return ItemRank.parse(raw)
+    }
+
+    /**
+     * Второй проход: «IV уровень — Редкий», «П уровень», голый «III», «Редкий III».
+     * Строки требований «Уровень: 19» пропускаем.
+     */
+    private fun recoverTierFromLines(lines: List<String>): ItemRank {
+        for (line in lines) {
+            val lower = line.lowercase()
+            if (REQ_LEVEL.containsMatchIn(line)) continue
+            if (lower.startsWith("мир")) continue
+            val tierQuality = TIER_QUALITY.find(line)
+            if (tierQuality != null) {
+                val parsed = parseTierToken(tierQuality.groupValues[1])
+                if (parsed != ItemRank.UNKNOWN) return parsed
+            }
+            if (lower.contains("уровень") && !lower.contains(':')) {
+                val roman = ROMAN_TOKEN.find(line)?.value
+                if (roman != null) {
+                    val parsed = parseTierToken(roman)
+                    if (parsed != ItemRank.UNKNOWN) return parsed
+                }
+                val token = line.substringBefore("уровень", missingDelimiterValue = "")
+                    .trim()
+                val fromPrefix = parseTierToken(token)
+                if (fromPrefix != ItemRank.UNKNOWN) return fromPrefix
+            }
+            if (ROMAN_ONLY.matches(line)) {
+                val parsed = ItemRank.parse(line)
+                if (parsed != ItemRank.UNKNOWN) return parsed
+            }
+            // Качество и тир в одной строке: «Редкий III».
+            if (ItemQuality.parse(line) != ItemQuality.UNKNOWN) {
+                val parsed = ItemRank.parse(line)
+                if (parsed != ItemRank.UNKNOWN) return parsed
+            }
+        }
+        return ItemRank.UNKNOWN
     }
 
     /** Срезает OCR-мусор до первой буквы: `© Молот` → `Молот`, `0 Name` → `Name`. */

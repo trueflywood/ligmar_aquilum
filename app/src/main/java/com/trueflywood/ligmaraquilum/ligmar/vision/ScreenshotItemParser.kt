@@ -68,6 +68,16 @@ class ScreenshotItemParser(
         if (parsed.tier == ItemRank.UNKNOWN && iconTier != ItemRank.UNKNOWN) {
             parsed = parsed.copy(tier = iconTier)
         }
+        // Если OCR+бейдж всё ещё без тира — последний шанс по сырому тексту бейджа/OCR.
+        if (parsed.tier == ItemRank.UNKNOWN) {
+            val fromOcr = ItemRank.parse(ocrText.lines().firstOrNull { line ->
+                val l = line.lowercase()
+                l.contains("уровень") && !l.contains(':')
+            })
+            if (fromOcr != ItemRank.UNKNOWN) {
+                parsed = parsed.copy(tier = fromOcr)
+            }
+        }
         if (parsed.enchant == null && iconEnchant != null) {
             parsed = parsed.copy(enchant = iconEnchant)
         }

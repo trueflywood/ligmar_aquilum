@@ -68,6 +68,27 @@ class CharacterCardParserTest {
     }
 
     @Test
+    fun equipped_rank_from_quality_cell_when_uroven_empty() {
+        val md = """
+            # Текущее состояние
+            Уровень: 15
+            ## Надетое
+            | Слот | Предмет | Качество | Ур |
+            | --- | --- | --- | --- |
+            | Шея | [[Подвеска защиты]] | Редкий IV | |
+            ## Рюкзак (1/20)
+            | Предмет | Качество | Кол-во |
+            | --- | --- | ---: |
+            | [[Хлам]] | Обычный I | 1 |
+        """.trimIndent()
+        val card = CharacterCardParser.parse(md, "x.md", "Тест")
+        val neck = card.equipped.first { it.name.contains("Подвеска") }
+        assertEquals(ItemQuality.RARE, neck.quality)
+        assertEquals(ItemRank.IV, neck.rank)
+        assertEquals(ItemRank.I, card.backpack.first().rank)
+    }
+
+    @Test
     fun strips_html_comments_and_wiki_links() {
         val md = """
             # Текущее состояние

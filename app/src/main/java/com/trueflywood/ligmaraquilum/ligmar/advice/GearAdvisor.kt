@@ -19,7 +19,9 @@ class GearAdvisor {
             is AdviceTrigger.ForCharacter -> evaluateForCharacter(trigger.characterName, context)
         }
 
-    private fun evaluateNewItem(item: ParsedItem, context: AdviceContext): List<Advice> {
+    private fun evaluateNewItem(rawItem: ParsedItem, context: AdviceContext): List<Advice> {
+        // Тир = уровень вещи I–VIII; добираем из OCR/raw до сравнения и скоринга.
+        val item = withResolvedRank(rawItem)
         val name = item.name?.trim().orEmpty().ifBlank { "предмет" }
         if (FlaskAdvisor.isFlask(item)) {
             // Маршрутизация флаконов — в AdviceService; здесь не дублируем.
@@ -27,7 +29,8 @@ class GearAdvisor {
         }
 
         val slot = resolveSlot(item)
-        val candidates = context.characters.mapNotNull { card ->
+        val contextResolved = withResolvedEquippedRanks(context)
+        val candidates = contextResolved.characters.mapNotNull { card ->
             scoreForCharacter(item, card, slot)
         }.sortedByDescending { it.totalScore }
 
@@ -102,7 +105,7 @@ class GearAdvisor {
             }
             else -> {
                 // Никому не нужно / хуже надетого.
-                val disassemble = shouldDisassemble(item, context)
+                val disassemble = shouldDisassemble(item, contextResolved)
                 if (disassemble != null) {
                     advice += disassemble.copy(itemName = name, priority = 90)
                 } else {
@@ -116,7 +119,7 @@ class GearAdvisor {
                     )
                 }
                 // Если IV и разбор не сработал, но есть открытый чертёж — всё равно намекнуть разобрать.
-                if (disassemble == null && isTierIv(item) && hasOpenBlueprint(item, context)) {
+                if (disassemble == null && isTierIv(item) && hasOpenBlueprint(item, contextResolved)) {
                     advice.add(
                         0,
                         Advice(
@@ -137,7 +140,8 @@ class GearAdvisor {
     }
 
     private fun evaluateForCharacter(characterName: String, context: AdviceContext): List<Advice> {
-        val card = context.characters.firstOrNull {
+        val contextResolved = withResolvedEquippedRanks(context)
+        val card = contextResolved.characters.firstOrNull {
             it.name.equals(characterName, ignoreCase = true)
         } ?: return listOf(
             Advice(
@@ -149,7 +153,7 @@ class GearAdvisor {
             ),
         )
 
-        val pool = buildComparisonPool(context, excludeCharacter = card.name)
+        val pool = buildComparisonPool(contextResolved, excludeCharacter = card.name)
         val out = mutableListOf<Advice>()
         for (slot in Slot.entries) {
             if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) continue
@@ -292,7 +296,8 @@ class GearAdvisor {
         }
     }
 
-    private fun isTierIv(item: ParsedItem): Boolean = item.tier == ItemRank.IV
+    private fun isTierIv(item: ParsedItem): Boolean =
+        resolveParsedRank(item) == ItemRank.IV
 
     private fun hasOpenBlueprint(item: ParsedItem, context: AdviceContext): Boolean =
         findOpenBlueprint(item, context) != null
@@ -400,7 +405,8 @@ class GearAdvisor {
     }
 
     private fun describeItem(item: ParsedItem): String {
-        val qr = formatQualityRank(item.quality, item.tier)
+        val rank = resolveParsedRank(item)
+        val qr = formatQualityRank(item.quality, rank)
         val sock = if (item.gemSockets.total > 0) {
             ", ◆ пусто ${item.gemSockets.empty}/${item.gemSockets.total}"
         } else {
@@ -417,12 +423,82 @@ class GearAdvisor {
 
     private fun describeEquipped(item: EquippedItem?): String {
         if (item == null) return "пусто"
-        val qr = formatQualityRank(item.quality, item.rank)
+        val rank = resolveEquippedRank(item)
+        val qr = formatQualityRank(item.quality, rank)
         return when {
             qr.isNotEmpty() -> qr
             item.name.isNotBlank() -> "«${item.name}»"
             else -> "надетое"
         }
+    }
+
+    /** Тир кандидата: ParsedItem.rank/tier, иначе OCR «N уровень». */
+    private fun resolveParsedRank(item: ParsedItem): ItemRank {
+        item.rank.takeIf { it != ItemRank.UNKNOWN }?.let { return it }
+        item.tier.takeIf { it != ItemRank.UNKNOWN }?.let { return it }
+        if (item.rawOcrText.isNotBlank()) {
+            for (line in item.rawOcrText.lineSequence()) {
+                val lower = line.lowercase()
+                if (lower.startsWith("уровень") && ':' in line) continue
+                if (!lower.contains("уровень") &&
+                    !Regex(
+                        """\b(VIII|VII|VI|IV|V|III|II|I)\b""",
+                        RegexOption.IGNORE_CASE,
+                    ).containsMatchIn(line)
+                ) {
+                    continue
+                }
+                val parsed = ItemRank.parse(line)
+                if (parsed != ItemRank.UNKNOWN) return parsed
+            }
+        }
+        return ItemRank.UNKNOWN
+    }
+
+    /** Тир надетого: поле rank, иначе колонка «Уровень»/raw / «Редкий III». */
+    private fun resolveEquippedRank(item: EquippedItem): ItemRank {
+        item.rank.takeIf { it != ItemRank.UNKNOWN }?.let { return it }
+        return ItemRank.fromTableRaw(item.raw, item.name)
+    }
+
+    private fun withResolvedRank(item: ParsedItem): ParsedItem {
+        val rank = resolveParsedRank(item)
+        return if (rank != ItemRank.UNKNOWN && item.tier == ItemRank.UNKNOWN) {
+            item.copy(tier = rank)
+        } else {
+            item
+        }
+    }
+
+    private fun withResolvedEquippedRanks(context: AdviceContext): AdviceContext {
+        val characters = context.characters.map { card ->
+            card.copy(
+                equipped = card.equipped.map { eq ->
+                    val rank = resolveEquippedRank(eq)
+                    if (rank != eq.rank) eq.copy(rank = rank) else eq
+                },
+                backpack = card.backpack.map { bp ->
+                    if (bp.rank != ItemRank.UNKNOWN) {
+                        bp
+                    } else {
+                        val rank = ItemRank.fromTableRaw(bp.raw, bp.name)
+                        if (rank != ItemRank.UNKNOWN) bp.copy(rank = rank) else bp
+                    }
+                },
+            )
+        }
+        val stashItems = context.stash.items.map { st ->
+            if (st.rank != ItemRank.UNKNOWN) {
+                st
+            } else {
+                val rank = ItemRank.fromTableRaw(st.raw, st.name)
+                if (rank != ItemRank.UNKNOWN) st.copy(rank = rank) else st
+            }
+        }
+        return context.copy(
+            characters = characters,
+            stash = context.stash.copy(items = stashItems),
+        )
     }
 
     private fun describeNamed(

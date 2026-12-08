@@ -98,9 +98,29 @@ class OcrTextNormalizerTest {
         assertEquals(85, item.power)
         assertEquals("Палец", item.slotLabel)
         assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemRank.III, item.rank)
         assertEquals(ItemQuality.EPIC, item.quality)
         assertEquals(19, item.requirements.level)
         assertEquals(ItemRank.I, item.requirements.world)
+    }
+
+    @Test
+    fun parser_recovers_tier_iv_rare_from_uroven_line() {
+        val text = """
+            Подвеска защиты
+            56 Мощь предмета
+            Шея
+            IV уровень — Редкий
+            12 Уклонение
+            Требования
+            Уровень: 15
+        """.trimIndent()
+        val item = ItemCardTextParser().parse(text)
+        assertEquals("Подвеска защиты", item.name)
+        assertEquals(ItemQuality.RARE, item.quality)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemRank.IV, item.rank)
+        assertEquals(15, item.requirements.level)
     }
 
     @Test

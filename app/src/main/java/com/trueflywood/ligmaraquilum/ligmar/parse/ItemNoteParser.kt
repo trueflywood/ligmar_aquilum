@@ -70,12 +70,21 @@ object ItemNoteParser {
             else -> Slot.UNKNOWN
         }
 
-        val quality = ItemQuality.parse(labeled["качество"])
+        val quality = ItemQuality.parse(labeled["качество"] ?: labeled["редкость"])
             .takeIf { it != ItemQuality.UNKNOWN }
             ?: variants.map { it.quality }.firstOrNull { it != ItemQuality.UNKNOWN }
             ?: ItemQuality.UNKNOWN
-        val tier = ItemRank.parse(labeled["ранг"] ?: labeled["уровень"] ?: labeled["tier"])
-            .takeIf { it != ItemRank.UNKNOWN }
+        // «Уровень» / «Ранг» / «Тир» в заметке предмета = I–VIII (не ур. персонажа).
+        val tier = ItemRank.firstParsed(
+            labeled["ранг"],
+            labeled["tier"],
+            labeled["тир"],
+            labeled["уровень"],
+            labeled["ур"],
+            labeled["ур."],
+            labeled["качество"],
+            labeled["редкость"],
+        ).takeIf { it != ItemRank.UNKNOWN }
             ?: variants.map { it.tier }.firstOrNull { it != ItemRank.UNKNOWN }
             ?: ItemRank.UNKNOWN
         val power = MarkdownTables.parseIntLoose(labeled["мощь"] ?: labeled["мощь предмета"])
@@ -167,15 +176,17 @@ object ItemNoteParser {
         val tables = MarkdownTables.parseTables(markdown)
         for (table in tables) {
             val qIdx = table.columnIndex("качество", "редкость")
-            val tIdx = table.columnIndex("ранг", "уровень", "tier")
+            val tIdx = table.columnIndex("ранг", "уровень", "tier", "тир", "ур", "ур.")
             val pIdx = table.columnIndex("мощь", "сила")
             if (qIdx < 0 && tIdx < 0) continue
             if (qIdx < 0 && tIdx < 0 && pIdx < 0) continue
             // Не путать с таблицей статов «Параметр | Значение».
             if (table.columnIndex("параметр", "характеристик", "стат") >= 0) continue
             val variants = table.rows.mapNotNull { row ->
-                val quality = if (qIdx >= 0) ItemQuality.parse(table.cell(row, qIdx)) else ItemQuality.UNKNOWN
-                val tier = if (tIdx >= 0) ItemRank.parse(table.cell(row, tIdx)) else ItemRank.UNKNOWN
+                val qualityCell = if (qIdx >= 0) table.cell(row, qIdx) else ""
+                val tierCell = if (tIdx >= 0) table.cell(row, tIdx) else ""
+                val quality = ItemQuality.parse(qualityCell)
+                val tier = ItemRank.firstParsed(tierCell, qualityCell)
                 val power = if (pIdx >= 0) MarkdownTables.parseIntLoose(table.cell(row, pIdx)) else null
                 if (quality == ItemQuality.UNKNOWN && tier == ItemRank.UNKNOWN && power == null) {
                     null

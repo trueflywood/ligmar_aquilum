@@ -31,7 +31,7 @@ internal object ItemScore {
 
     fun of(item: ParsedItem): Int = of(
         quality = item.quality,
-        rank = item.tier,
+        rank = item.rank.takeIf { it != ItemRank.UNKNOWN } ?: item.tier,
         sockets = item.gemSockets,
         enchant = item.enchant,
         power = item.power,
@@ -39,7 +39,8 @@ internal object ItemScore {
 
     fun of(item: EquippedItem): Int = of(
         quality = item.quality,
-        rank = item.rank,
+        rank = item.rank.takeIf { it != ItemRank.UNKNOWN }
+            ?: ItemRank.fromTableRaw(item.raw, item.name),
         sockets = item.sockets,
     )
 

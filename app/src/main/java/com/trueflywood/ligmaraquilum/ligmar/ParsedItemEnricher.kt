@@ -15,7 +15,9 @@ import com.trueflywood.ligmaraquilum.ligmar.vision.OcrTextNormalizer
 object ParsedItemEnricher {
     fun enrich(item: ParsedItem, note: ItemNoteParser.ItemNote): ParsedItem {
         val quality = item.quality.takeIf { it != ItemQuality.UNKNOWN } ?: note.quality
-        val tier = item.tier.takeIf { it != ItemRank.UNKNOWN } ?: note.tier
+        val tier = item.rank.takeIf { it != ItemRank.UNKNOWN }
+            ?: item.tier.takeIf { it != ItemRank.UNKNOWN }
+            ?: note.tier
         val variant = ItemNoteParser.pickVariant(note, quality, tier)
 
         val mergedQuality = quality.takeIf { it != ItemQuality.UNKNOWN }

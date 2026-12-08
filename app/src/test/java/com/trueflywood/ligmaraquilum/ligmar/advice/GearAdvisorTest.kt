@@ -232,6 +232,54 @@ class GearAdvisorTest {
     }
 
     @Test
+    fun rare_question_case_recovers_ranks_from_ocr_and_equipped_raw() {
+        // Кандидат: quality known, tier left UNKNOWN but OCR has «IV уровень — Редкий».
+        val item = ParsedItem(
+            name = "Подвеска защиты",
+            slot = Slot.AMULET,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.UNKNOWN,
+            power = 56,
+            gemSockets = GemSockets(total = 1, empty = 1),
+            requirements = ParsedRequirements(level = 15),
+            rawOcrText = """
+                Подвеска защиты
+                56 Мощь предмета
+                IV уровень — Редкий
+                Шея
+            """.trimIndent(),
+        )
+
+        // Надетое: rank UNKNOWN, но raw колонка «Уровень» = III (типичный Aquilum).
+        val card = warrior.copy(
+            equipped = listOf(
+                EquippedItem(
+                    slot = Slot.AMULET,
+                    name = "Амулет уклонения",
+                    quality = ItemQuality.RARE,
+                    rank = ItemRank.UNKNOWN,
+                    sockets = GemSockets.NONE,
+                    raw = mapOf(
+                        "Слот" to "Шея",
+                        "Предмет" to "Амулет уклонения",
+                        "Качество" to "Редкий",
+                        "Уровень" to "III",
+                    ),
+                ),
+            ),
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext(characters = listOf(card)))
+        val top = advice.first()
+        assertTrue("why must include candidate IV, got: ${top.why}", top.why.contains("IV"))
+        assertTrue("why must include equipped III, got: ${top.why}", top.why.contains("III"))
+        assertTrue("must never print bare ?", !top.why.contains("?"))
+        assertTrue(
+            "must show Редкий with roman tiers, got: ${top.why}",
+            top.why.contains("Редкий IV") && top.why.contains("Редкий III"),
+        )
+    }
+
+    @Test
     fun empty_slot_equip() {
         val mage = CharacterCard(
             name = "Маг",

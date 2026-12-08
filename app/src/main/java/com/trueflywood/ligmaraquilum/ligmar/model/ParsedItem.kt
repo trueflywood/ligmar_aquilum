@@ -9,6 +9,7 @@ data class ParsedItem(
     val power: Int? = null,
     val slotLabel: String? = null,
     val slot: Slot = Slot.UNKNOWN,
+    /** Тир предмета I–VIII (= уровень вещи в UI Ligmar). */
     val tier: ItemRank = ItemRank.UNKNOWN,
     val quality: ItemQuality = ItemQuality.UNKNOWN,
     val enchant: Int? = null,
@@ -23,7 +24,10 @@ data class ParsedItem(
     val confidence: Float = 0f,
     /** Путь заметки Aquilum (`Ligmar Online/Предметы/…`), если сопоставление по имени удалось. */
     val aquilumNotePath: String? = null,
-)
+) {
+    /** Синоним [tier]: ранг/уровень предмета I–VIII. */
+    val rank: ItemRank get() = tier
+}
 
 data class IntRect(
     val x: Int,

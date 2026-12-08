@@ -22,7 +22,9 @@ object StashParser {
 
         val nameIdx = table.columnIndex("предмет", "название", "имя", "вещь")
         val qualityIdx = table.columnIndex("качество", "редкость")
-        val rankIdx = table.columnIndex("ранг", "tier", "уровень предмета", "уровень", "ур.")
+        val rankIdx = table.columnIndex(
+            "ранг", "tier", "тир", "уровень предмета", "уровень", "ур.", "ур", "lvl", "lv",
+        )
         val qtyIdx = table.columnIndex("кол", "шт", "количество", "qty")
         val socketIdx = table.columnIndex("ячейк", "сокет", "камн", "◆")
         val slotIdx = table.columnIndex("слот", "тип")
@@ -35,10 +37,14 @@ object StashParser {
             if (name.isBlank() || name == "-" || name == "—") return@mapNotNull null
             val raw = table.headers.mapIndexed { i, h -> h to table.cell(row, i) }.toMap()
             val qty = MarkdownTables.parseIntLoose(table.cell(row, qtyIdx)) ?: 1
+            val qualityCell = table.cell(row, qualityIdx)
+            val rankCell = table.cell(row, rankIdx)
             StashItem(
                 name = name,
-                quality = ItemQuality.parse(table.cell(row, qualityIdx)),
-                rank = ItemRank.parse(table.cell(row, rankIdx)),
+                quality = ItemQuality.parse(qualityCell),
+                rank = ItemRank.firstParsed(rankCell, qualityCell)
+                    .takeIf { it != ItemRank.UNKNOWN }
+                    ?: ItemRank.fromTableRaw(raw, name),
                 quantity = qty.coerceAtLeast(1),
                 sockets = GemSockets.parse(table.cell(row, socketIdx)),
                 slotHint = table.cell(row, slotIdx).takeIf { it.isNotBlank() }?.let { Slot.parse(it) },

@@ -13,6 +13,15 @@ class EnumsTest {
         assertEquals(ItemRank.IV, ItemRank.parse("IV"))
         assertEquals(ItemRank.II, ItemRank.parse("2"))
         assertEquals(ItemRank.VIII, ItemRank.parse("VIII"))
+        assertEquals(ItemRank.IV, ItemRank.parse("IV уровень — Редкий"))
+        assertEquals(ItemRank.III, ItemRank.parse("Редкий III"))
+        assertEquals(ItemRank.II, ItemRank.parse("ур. II"))
+        assertEquals(ItemRank.UNKNOWN, ItemRank.parse("30"))
+        assertEquals(ItemRank.III, ItemRank.firstParsed("", "Редкий III"))
+        assertEquals(
+            ItemRank.IV,
+            ItemRank.fromTableRaw(mapOf("Уровень" to "IV", "Качество" to "Редкий")),
+        )
         assertEquals(Slot.HELMET, Slot.parse("Шлем"))
         assertEquals(Slot.HELMET, Slot.parse("Голова"))
         assertEquals(Slot.POTION, Slot.parse("Зелье"))
