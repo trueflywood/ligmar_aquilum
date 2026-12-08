@@ -367,4 +367,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-08 | 7 | v0.1.37: release keystore (env secrets), `signingConfigs.release`; первый upgrade с debug-APK требует uninstall. |
 | 2026-12-08 | 3 | v0.1.38: совет — реальные ранги I–VIII (без «?»), STASH «рюкзак забит» только при N/M из карточки. |
 | 2026-12-08 | 3 | v0.1.39: тир I–VIII заполняется из OCR/бейджа/Aquilum/«Уровень»; совет показывает римские ранги, не прячет «?». |
+| 2026-12-08 | 2b | v0.1.40: бейдж тира на иконке — `IconTierBadge` (OCR + визуальные штрихи); «Уровень — Редкий» без III → III с чипа. |
 

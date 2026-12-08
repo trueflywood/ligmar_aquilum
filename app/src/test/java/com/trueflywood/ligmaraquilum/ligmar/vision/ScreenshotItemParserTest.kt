@@ -1,5 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.vision
 
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -106,16 +108,92 @@ class ScreenshotItemParserTest {
         assertTrue(IconFilename.from(item)!!.contains("-plus2"))
     }
 
+    @Test
+    fun pendant_badge_fills_tier_when_tooltip_has_quality_only() = runBlocking {
+        // Live v0.1.39: OCR «Уровень — Редкий» без III, бейдж на иконке белый III.
+        val variant = "подвеска-защиты/редкий-iii"
+        val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+        val source = expected.getJSONObject("icon").getString("source")
+        val image = FixtureImages.loadArgb("screenshots/items/$variant/$source")
+        val liveOcr = """
+            Предмет
+            Подвеска защиты
+            56 Мощь предмета
+            Шея
+            Уровень — Редкий
+            34 Защита
+            +27 Здоровье [20 - 40]
+            +5 Заметность [2 - 8]
+            Требования
+            мир: I
+            Уровень: 15
+        """.trimIndent()
+
+        val parser = ScreenshotItemParser(
+            textRecognizer = RegionAwareTextRecognizer(
+                defaultText = liveOcr,
+                enchantBadgeText = "",
+                tierBadgeText = "", // Tess бейджа пустой — тир с пластины иконки
+            ),
+        )
+        val item = parser.parse(image)
+        assertEquals("Подвеска защиты", item.name)
+        assertEquals(ItemQuality.RARE, item.quality)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemRank.III, item.rank)
+        assertEquals("подвеска-защиты-редкий-iii.png", IconFilename.from(item))
+        assertTrue(
+            SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+                .contains("Редкий"),
+        )
+        assertTrue(
+            SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+                .contains("III"),
+        )
+    }
+
+    @Test
+    fun pendant_badge_ocr_sha_fills_tier() = runBlocking {
+        val variant = "подвеска-защиты/редкий-iii"
+        val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+        val source = expected.getJSONObject("icon").getString("source")
+        val image = FixtureImages.loadArgb("screenshots/items/$variant/$source")
+        val liveOcr = """
+            Подвеска защиты
+            56 Мощь предмета
+            Шея
+            Уровень — Редкий
+            Требования
+            мир: I
+            Уровень: 15
+        """.trimIndent()
+
+        val parser = ScreenshotItemParser(
+            textRecognizer = RegionAwareTextRecognizer(
+                defaultText = liveOcr,
+                enchantBadgeText = "",
+                tierBadgeText = "Ш",
+            ),
+        )
+        val item = parser.parse(image)
+        assertEquals(ItemRank.III, item.tier)
+    }
+
     /**
-     * Отдаёт отдельный текст для кропа [TextRegionCropper.iconEnchantBadge]
-     * (правый нижний угол иконки — обычно меньше основного ROI).
+     * Отдаёт отдельный текст для кропов бейджей иконки
+     * ([TextRegionCropper.iconEnchantBadge] / preprocess tier badge).
      */
     private class RegionAwareTextRecognizer(
         private val defaultText: String,
         private val enchantBadgeText: String,
+        private val tierBadgeText: String? = null,
     ) : TextRecognizer {
         override suspend fun recognize(image: ArgbImage): RecognitionResult {
-            val text = if (looksLikeEnchantBadgeCrop(image)) enchantBadgeText else defaultText
+            val text = when {
+                looksLikePreprocessedTierBadge(image) -> tierBadgeText ?: defaultText
+                looksLikeEnchantBadgeCrop(image) -> enchantBadgeText
+                else -> defaultText
+            }
             val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
             return RecognitionResult(lines = lines, fullText = text)
         }
@@ -124,6 +202,24 @@ class ScreenshotItemParserTest {
             // Бейдж заточки — небольшой crop угла иконки (~80×60 у фикстур 168×190).
             return image.width in 16..120 && image.height in 16..100 &&
                 image.width <= image.height * 2
+        }
+
+        /** После [IconTierBadge.preprocessForOcr] ×4 — крупный ч/б квадрат. */
+        private fun looksLikePreprocessedTierBadge(image: ArgbImage): Boolean {
+            if (tierBadgeText == null) return false
+            if (image.width < 64 || image.height < 64) return false
+            // Бинаризация: почти только чёрный/белый.
+            var extreme = 0
+            val step = maxOf(1, image.width * image.height / 200)
+            var i = 0
+            while (i < image.pixels.size) {
+                val p = image.pixels[i]
+                val r = (p shr 16) and 0xFF
+                if (r <= 5 || r >= 250) extreme++
+                i += step
+            }
+            val samples = (image.pixels.size + step - 1) / step
+            return extreme * 100 >= samples * 85
         }
     }
 }

@@ -50,8 +50,10 @@ class ScreenshotItemParser(
         if (crop != null) {
             val icon = iconSource.image.crop(crop.bounds)
             val badge = TextRegionCropper.iconTierBadge(icon)
-            val badgeText = textRecognizer.recognize(badge).fullText
-            iconTier = extractRoman(badgeText)
+            // Мелкий белый чип: upsample+binarize, иначе Tess часто молчит.
+            val badgeForOcr = IconTierBadge.preprocessForOcr(badge)
+            val badgeText = textRecognizer.recognize(badgeForOcr).fullText
+            iconTier = IconTierBadge.read(badge, badgeText)
             // Заточка с иконки — только при уверенном зелёном бейдже `+N`.
             // Tooltip OCR остаётся основным источником; угол без заточки
             // (стрелка апгрейда / ромб сокета / арт) не должен выдумывать +N.
@@ -64,7 +66,7 @@ class ScreenshotItemParser(
 
         val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
         var parsed = textParser.parse(ocrText)
-        // Бейдж иконки: «П»/«ll» → II уже в extractRoman; подставляем, если текст tier UNKNOWN.
+        // Бейдж иконки закрывает «Уровень — Редкий» без римской цифры в tooltip.
         if (parsed.tier == ItemRank.UNKNOWN && iconTier != ItemRank.UNKNOWN) {
             parsed = parsed.copy(tier = iconTier)
         }
@@ -136,34 +138,6 @@ class ScreenshotItemParser(
         if (lower.contains("метк") || lower.contains("ловкост")) return true
         // «+2 Интеллект» уже отсечён; «Интеллект: 20» в требованиях — оставляем.
         return false
-    }
-
-    private fun extractRoman(text: String): ItemRank {
-        val raw = text.trim()
-        if (raw.isEmpty()) return ItemRank.UNKNOWN
-        // Бейдж II часто как «П» / «ll»; IV — `|\\` / `|V`.
-        if (OcrTextNormalizer.looksLikeIiJunk(raw) || raw.equals("П", ignoreCase = true)) {
-            return ItemRank.II
-        }
-        if (OcrTextNormalizer.looksLikeIvJunk(raw)) return ItemRank.IV
-        val normalized = OcrTextNormalizer.normalizeLine(raw)
-        if (OcrTextNormalizer.looksLikeIiJunk(normalized) ||
-            normalized.equals("II", ignoreCase = true) ||
-            normalized.equals("П", ignoreCase = true)
-        ) {
-            return ItemRank.II
-        }
-        if (normalized.contains('Ш') || normalized.contains('ш')) return ItemRank.III
-        if (OcrTextNormalizer.looksLikeIvJunk(normalized) ||
-            normalized.equals("IV", ignoreCase = true)
-        ) {
-            return ItemRank.IV
-        }
-        val token = Regex(
-            """\b(VIII|VII|VI|IV|V|III|II|I)\b""",
-            RegexOption.IGNORE_CASE,
-        ).find(normalized)?.value
-        return ItemRank.parse(token)
     }
 
     private fun blendConfidence(textConfidence: Float, hasIcon: Boolean): Float {

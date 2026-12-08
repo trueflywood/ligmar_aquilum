@@ -1,0 +1,92 @@
+package com.trueflywood.ligmaraquilum.ligmar.vision
+
+import com.trueflywood.ligmaraquilum.ligmar.model.IntRect
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [26])
+class IconTierBadgeTest {
+    @Test
+    fun parseOcr_reads_roman_and_junk() {
+        assertEquals(ItemRank.III, IconTierBadge.parseOcr("III"))
+        assertEquals(ItemRank.III, IconTierBadge.parseOcr("Ш"))
+        assertEquals(ItemRank.III, IconTierBadge.parseOcr("lll"))
+        assertEquals(ItemRank.II, IconTierBadge.parseOcr("П"))
+        assertEquals(ItemRank.II, IconTierBadge.parseOcr("ll"))
+        assertEquals(ItemRank.IV, IconTierBadge.parseOcr("|V"))
+        assertEquals(ItemRank.IV, IconTierBadge.parseOcr("IV"))
+        assertEquals(ItemRank.UNKNOWN, IconTierBadge.parseOcr(""))
+    }
+
+    @Test
+    fun parseOcr_ignores_full_tooltip_with_world_i() {
+        val tooltip = """
+            Предмет
+            Подвеска защиты
+            56 Мощь предмета
+            Шея
+            Уровень — Редкий
+            34 Защита
+            Требования
+            мир: I
+            Уровень: 15
+        """.trimIndent()
+        assertEquals(
+            "full tooltip must not steal I from мир",
+            ItemRank.UNKNOWN,
+            IconTierBadge.parseOcr(tooltip),
+        )
+    }
+
+    @Test
+    fun pendant_visual_reads_iii_when_ocr_empty() {
+        val badge = tierBadgeCrop("подвеска-защиты/редкий-iii")
+        assertEquals(ItemRank.III, IconTierBadge.readVisual(badge))
+        assertEquals(ItemRank.III, IconTierBadge.read(badge, ""))
+        assertEquals(ItemRank.III, IconTierBadge.read(badge, "шум"))
+    }
+
+    @Test
+    fun hood_visual_reads_ii() {
+        val badge = tierBadgeCrop("волшебный-капюшон/редкий-ii-plus2")
+        assertEquals(ItemRank.II, IconTierBadge.readVisual(badge))
+    }
+
+    @Test
+    fun flask_iv_visual_reads_iv() {
+        val badge = tierBadgeCrop("флакон-маны/эпический-iv")
+        assertEquals(ItemRank.IV, IconTierBadge.readVisual(badge))
+    }
+
+    @Test
+    fun preprocess_enlarges_badge() {
+        val badge = tierBadgeCrop("подвеска-защиты/редкий-iii")
+        val prep = IconTierBadge.preprocessForOcr(badge, scale = 4)
+        assertEquals(badge.width * 4, prep.width)
+        assertEquals(badge.height * 4, prep.height)
+        assertTrue(prep.width > 64)
+    }
+
+    private fun tierBadgeCrop(variant: String): ArgbImage {
+        val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+        val iconMeta = expected.getJSONObject("icon")
+        val source = iconMeta.getString("source")
+        val bbox = iconMeta.getJSONObject("bbox")
+        val frame = FixtureImages.loadArgb("screenshots/items/$variant/$source")
+        val icon = frame.crop(
+            IntRect(
+                bbox.getInt("x"),
+                bbox.getInt("y"),
+                bbox.getInt("width"),
+                bbox.getInt("height"),
+            ),
+        )
+        return TextRegionCropper.iconTierBadge(icon)
+    }
+}

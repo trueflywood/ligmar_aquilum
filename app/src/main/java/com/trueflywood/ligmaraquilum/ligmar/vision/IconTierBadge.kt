@@ -1,0 +1,260 @@
+package com.trueflywood.ligmaraquilum.ligmar.vision
+
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+
+/**
+ * Тир I–VIII с белого бейджа в левом верхнем углу иконки.
+ *
+ * Tooltip часто даёт только «Уровень — Редкий» без римской цифры; бейдж на иконке
+ * при этом читается Tess плохо (крохотный crop). Поэтому: OCR → визуальный
+ * подсчёт вертикальных штрихов на светлой пластине.
+ */
+internal object IconTierBadge {
+    private val ROMAN_TOKEN = Regex(
+        """\b(VIII|VII|VI|IV|V|III|II|I)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Разбор OCR бейджа: «III», «Ш», «П»/«ll», `|V`, «lll».
+     * Длинный tooltip (если stub подсунул весь ROI) игнорируем — иначе
+     * «мир: I» из требований становится ложным тиром; тогда сработает [readVisual].
+     */
+    fun parseOcr(text: String): ItemRank {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return ItemRank.UNKNOWN
+        for (line in lines) {
+            if (!looksLikeBadgeToken(line)) continue
+            val parsed = parseBadgeToken(line)
+            if (parsed != ItemRank.UNKNOWN) return parsed
+        }
+        val raw = text.trim()
+        if (lines.size == 1 && looksLikeBadgeToken(raw)) {
+            return parseBadgeToken(raw)
+        }
+        return ItemRank.UNKNOWN
+    }
+
+    private fun looksLikeBadgeToken(line: String): Boolean {
+        if (line.length > 12) return false
+        val lower = line.lowercase()
+        if (lower.contains("мощь") || lower.contains("уровень") || lower.contains("мир")) {
+            return false
+        }
+        if (lower.contains("защит") || lower.contains("здоров") || lower.contains("треб")) {
+            return false
+        }
+        return true
+    }
+
+    private fun parseBadgeToken(raw: String): ItemRank {
+        if (raw.isEmpty()) return ItemRank.UNKNOWN
+        if (OcrTextNormalizer.looksLikeIiJunk(raw) || raw.equals("П", ignoreCase = true)) {
+            return ItemRank.II
+        }
+        if (OcrTextNormalizer.looksLikeIvJunk(raw)) return ItemRank.IV
+        if (looksLikeIiiJunk(raw)) return ItemRank.III
+
+        val normalized = OcrTextNormalizer.normalizeLine(raw)
+        if (normalized.isEmpty()) return ItemRank.UNKNOWN
+        if (OcrTextNormalizer.looksLikeIiJunk(normalized) ||
+            normalized.equals("II", ignoreCase = true) ||
+            normalized.equals("П", ignoreCase = true)
+        ) {
+            return ItemRank.II
+        }
+        if (looksLikeIiiJunk(normalized)) {
+            return ItemRank.III
+        }
+        if (OcrTextNormalizer.looksLikeIvJunk(normalized) ||
+            normalized.equals("IV", ignoreCase = true)
+        ) {
+            return ItemRank.IV
+        }
+        // Только целый короткий токен, не «find в длинной строке».
+        if (ROMAN_TOKEN.matchEntire(normalized) != null) {
+            return ItemRank.parse(normalized)
+        }
+        return ItemRank.UNKNOWN
+    }
+
+    /**
+     * Увеличивает и бинаризует бейдж перед OCR: мелкий белый чип с III
+     * иначе Tess `rus` часто отдаёт пустую строку.
+     */
+    fun preprocessForOcr(badge: ArgbImage, scale: Int = 4): ArgbImage {
+        val s = scale.coerceIn(2, 8)
+        val w = badge.width * s
+        val h = badge.height * s
+        val out = IntArray(w * h)
+        for (y in 0 until h) {
+            val sy = y / s
+            for (x in 0 until w) {
+                val sx = x / s
+                val p = badge.getPixel(sx, sy)
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                val avg = (r + g + b) / 3
+                // Тёмный текст на светлой пластине → чёрный; фон → белый.
+                out[y * w + x] = if (avg < 160) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+            }
+        }
+        return ArgbImage(w, h, out)
+    }
+
+    /**
+     * Визуальный fallback: светлая пластина бейджа + число вертикальных штрихов.
+     * III vs IV: у IV средний штрих (ножка V) шире равных палочек III.
+     */
+    fun readVisual(badge: ArgbImage): ItemRank {
+        val plate = findPlate(badge) ?: return ItemRank.UNKNOWN
+        val (x0, y0, x1, y1) = plate
+        val ink = ArrayList<Pair<Int, Int>>()
+        for (y in y0..y1) {
+            for (x in x0..x1) {
+                val p = badge.getPixel(x, y)
+                val avg = ((p shr 16) and 0xFF) + ((p shr 8) and 0xFF) + (p and 0xFF)
+                if (avg / 3 < 155) ink += x to y
+            }
+        }
+        if (ink.size < 5) return ItemRank.UNKNOWN
+
+        val xmin = ink.minOf { it.first }
+        val xmax = ink.maxOf { it.first }
+        val width = xmax - xmin + 1
+        val cols = IntArray(width)
+        for ((x, _) in ink) cols[x - xmin]++
+        val thr = maxOf(2, (cols.maxOrNull() ?: 0) * 40 / 100)
+        val widths = ArrayList<Int>()
+        var inPeak = false
+        var start = 0
+        for (i in 0..width) {
+            val c = if (i < width) cols[i] else 0
+            if (c >= thr && !inPeak) {
+                inPeak = true
+                start = i
+            } else if (c < thr && inPeak) {
+                inPeak = false
+                widths += i - start
+            }
+        }
+        val n = widths.size
+        return when (n) {
+            1 -> ItemRank.I
+            2 -> ItemRank.II
+            3 -> {
+                // IV: средняя колонка шире (V); III: три равные палочки.
+                if (widths[1] >= widths[0] + 1 && widths[1] >= widths[2]) ItemRank.IV
+                else ItemRank.III
+            }
+            4 -> {
+                // Шум/засечки: почти равные → III, иначе IV.
+                val spread = (widths.maxOrNull() ?: 0) - (widths.minOrNull() ?: 0)
+                if (spread >= 2) ItemRank.IV else ItemRank.III
+            }
+            5 -> ItemRank.V
+            6 -> ItemRank.VI
+            7 -> ItemRank.VII
+            8 -> ItemRank.VIII
+            else -> ItemRank.UNKNOWN
+        }
+    }
+
+    /** OCR, при неудаче — визуальный разбор пластины. */
+    fun read(badge: ArgbImage, ocrText: String): ItemRank {
+        val fromOcr = parseOcr(ocrText)
+        if (fromOcr != ItemRank.UNKNOWN) return fromOcr
+        return readVisual(badge)
+    }
+
+    fun looksLikeIiiJunk(raw: String): Boolean {
+        val t = raw.trim()
+        if (t.isEmpty()) return false
+        val token = t.split(Regex("""\s+"""), limit = 2).first()
+        if (token.equals("Ш", ignoreCase = true)) return true
+        val folded = token.lowercase()
+            .replace('ı', 'i')
+            .replace('|', 'l')
+            .replace('1', 'l')
+        return folded == "lll" || folded == "ill" || folded == "iil" ||
+            folded == "lli" || folded == "|||" ||
+            folded == "ш" || folded == "www"
+    }
+
+    private data class Plate(val x0: Int, val y0: Int, val x1: Int, val y1: Int)
+
+    private fun findPlate(badge: ArgbImage): Plate? {
+        val w = badge.width
+        val h = badge.height
+        if (w < 8 || h < 8) return null
+        val light = ArrayList<Pair<Int, Int>>()
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val p = badge.getPixel(x, y)
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                val avg = (r + g + b) / 3
+                val sat = maxOf(r, g, b) - minOf(r, g, b)
+                // Светлая почти-нейтральная пластина; синюю рамку редкости отсекаем.
+                if (avg >= 190 && sat <= 35 && b - r < 25) {
+                    light += x to y
+                }
+            }
+        }
+        if (light.size < 25) return null
+
+        val visited = HashSet<Pair<Int, Int>>()
+        var best: Plate? = null
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (seed in light) {
+            if (seed in visited) continue
+            val cells = ArrayList<Pair<Int, Int>>()
+            val q = ArrayDeque<Pair<Int, Int>>()
+            q.add(seed)
+            visited += seed
+            while (q.isNotEmpty()) {
+                val (cx, cy) = q.removeFirst()
+                cells += cx to cy
+                for ((nx, ny) in listOf(
+                    cx + 1 to cy, cx - 1 to cy, cx to cy + 1, cx to cy - 1,
+                )) {
+                    if (nx !in 0 until w || ny !in 0 until h) continue
+                    val n = nx to ny
+                    if (n in visited) continue
+                    val p = badge.getPixel(nx, ny)
+                    val r = (p shr 16) and 0xFF
+                    val g = (p shr 8) and 0xFF
+                    val b = p and 0xFF
+                    val avg = (r + g + b) / 3
+                    val sat = maxOf(r, g, b) - minOf(r, g, b)
+                    if (avg >= 190 && sat <= 35 && b - r < 25) {
+                        visited += n
+                        q.add(n)
+                    }
+                }
+            }
+            if (cells.size < 25) continue
+            val xs = cells.map { it.first }
+            val ys = cells.map { it.second }
+            val x0 = xs.minOrNull()!!
+            val x1 = xs.maxOrNull()!!
+            val y0 = ys.minOrNull()!!
+            val y1 = ys.maxOrNull()!!
+            val ww = x1 - x0 + 1
+            val hh = y1 - y0 + 1
+            val area = ww * hh
+            val fill = cells.size.toDouble() / area
+            if (ww > w * 0.85 || hh > h * 0.85) continue
+            if (ww < 8 || hh < 8 || fill < 0.55) continue
+            if (hh > ww * 1.2) continue
+            val score = fill * 100.0 - (x0 + y0) * 0.5 - kotlin.math.abs(hh - 18)
+            if (score > bestScore) {
+                bestScore = score
+                best = Plate(x0, y0, x1, y1)
+            }
+        }
+        return best
+    }
+}
