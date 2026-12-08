@@ -360,4 +360,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-06 | 2b | v0.1.32: Меч OCR — keep 3-letter name, `П→II` (+icon badge), drop `№…‹ ©` junk. |
 | 2026-12-06 | release | v0.1.33: `applicationId` → `com.trueflywood.ligmaradvisor` (clean install after Studio conflict). |
 | 2026-12-08 | 2b | v0.1.34: Aquilum match по имени (`Предметы/`) + enrich ParsedItem из md; OCR junk после «Мощь предмета»; фаза 2b → `done`. |
+| 2026-12-08 | 2b | v0.1.35: ложный `+N` с угла иконки — заточка только из tooltip OCR или уверенного зелёного бейджа `+N` (не стрелка/ромб). |
 

@@ -52,8 +52,14 @@ class ScreenshotItemParser(
             val badge = TextRegionCropper.iconTierBadge(icon)
             val badgeText = textRecognizer.recognize(badge).fullText
             iconTier = extractRoman(badgeText)
+            // Заточка с иконки — только при уверенном зелёном бейдже `+N`.
+            // Tooltip OCR остаётся основным источником; угол без заточки
+            // (стрелка апгрейда / ромб сокета / арт) не должен выдумывать +N.
             val enchantBadge = TextRegionCropper.iconEnchantBadge(icon)
-            iconEnchant = extractEnchant(textRecognizer.recognize(enchantBadge).fullText)
+            iconEnchant = IconEnchantBadge.read(
+                enchantBadge,
+                textRecognizer.recognize(enchantBadge).fullText,
+            )
         }
 
         val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
@@ -148,15 +154,6 @@ class ScreenshotItemParser(
             RegexOption.IGNORE_CASE,
         ).find(normalized)?.value
         return ItemRank.parse(token)
-    }
-
-    /** OCR бейджа `+3` в углу иконки. */
-    private fun extractEnchant(text: String): Int? {
-        val normalized = OcrTextNormalizer.normalizeLine(text.trim())
-        if (normalized.isEmpty()) return null
-        val match = Regex("""\+?\s*(\d{1,2})""").find(normalized) ?: return null
-        val value = match.groupValues[1].toIntOrNull() ?: return null
-        return value.takeIf { it in 1..20 }
     }
 
     private fun blendConfidence(textConfidence: Float, hasIcon: Boolean): Float {

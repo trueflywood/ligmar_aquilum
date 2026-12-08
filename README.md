@@ -21,7 +21,7 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.34/LigmarAdvisor_0.1.34.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.35/LigmarAdvisor_0.1.35.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -31,6 +31,7 @@ APK: `app/build/outputs/apk/release/app-release.apk`
 
 - Вырезка иконки: эвристика цветной рамки редкости (`IconCropper`), flush к внешней границе.
 - Текст: ROI слева от иконки → on-device **Tesseract `rus`** + `OcrTextNormalizer` → `ItemCardTextParser` (JVM-тесты на `ocr.txt` / `expected.json` + Latin-garbage).
+- Заточка `+N`: в первую очередь из tooltip OCR; с угла иконки — только уверенный зелёный бейдж `+N` (не стрелка апгрейда / ромб сокета).
 - Aquilum: после OCR — `search_notes` / `list_notes` в `Ligmar Online/Предметы/`; при match — дополнение пробелов из md (`ItemNoteParser` / `ParsedItemEnricher`); в сводке строка `Aquilum: …`.
 - Фикстуры: `app/src/test/resources/screenshots/items/`, md предметов в `fixtures/ligmar/items/`.
 
