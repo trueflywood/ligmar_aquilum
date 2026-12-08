@@ -291,12 +291,14 @@ UI: текущий XML / Share-галерея можно оставить до �
 
 ---
 
-### Фаза 7 — Релизный контур — `todo`
+### Фаза 7 — Релизный контур — `in_progress` (signing slice done)
 
-- [ ] Подпись release не debug-keystore (или явная пометка «debug only» в Releases).
-- [ ] `versionCode`/`versionName` bump-процесс.
+- [x] Подпись release не debug-keystore: `signingConfigs.release` из env (`KEYSTORE_BASE64` / `KEYSTORE_FILE` + пароли). См. [docs/SIGNING.md](SIGNING.md). С v0.1.37 APK на GitHub — release-подпись.
+- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 38 / `0.1.37`).
 - [ ] Краткий `docs/QA.md`: матрица проверок на 1–2 устройствах.
 - [ ] Тег v0.2.0 после фаз 1–4; v0.3.0 после фазы 5.
+
+**Важно (подпис):** первый правильно подписанный APK **не** обновит debug-signed установку — нужен **один** uninstall, дальше in-place upgrades работают. Keystore/пароли **не** в git; для облачных агентов — Cursor secrets (координатор биндит из Project store).
 
 ---
 
@@ -362,4 +364,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-08 | 2b | v0.1.34: Aquilum match по имени (`Предметы/`) + enrich ParsedItem из md; OCR junk после «Мощь предмета»; фаза 2b → `done`. |
 | 2026-12-08 | 2b | v0.1.35: ложный `+N` с угла иконки — заточка только из tooltip OCR или уверенного зелёного бейджа `+N` (не стрелка/ромб). |
 | 2026-12-08 | 3 | v0.1.36: `GearAdvisor` + `FlaskAdvisor` stub, IV↔Библиотека, Home «Совет» после OCR; фаза 3 → `done`. |
+| 2026-12-08 | 7 | v0.1.37: release keystore (env secrets), `signingConfigs.release`; первый upgrade с debug-APK требует uninstall. |
 

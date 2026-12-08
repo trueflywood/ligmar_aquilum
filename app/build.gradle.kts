@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,8 +16,8 @@ android {
         applicationId = "com.trueflywood.ligmaradvisor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 37
-        versionName = "0.1.36"
+        versionCode = 38
+        versionName = "0.1.37"
     }
 
     signingConfigs {
@@ -25,12 +27,46 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        create("release") {
+            // Decode KEYSTORE_BASE64 → local file (never commit). See docs/SIGNING.md.
+            val b64 = System.getenv("KEYSTORE_BASE64")
+            val storePasswordEnv = System.getenv("KEYSTORE_PASSWORD")
+            val keyAliasEnv = System.getenv("KEY_ALIAS")
+            val keyPasswordEnv = System.getenv("KEY_PASSWORD")
+            val explicitFile = System.getenv("KEYSTORE_FILE")
+
+            val resolvedStoreFile: File? = when {
+                !explicitFile.isNullOrBlank() -> file(explicitFile)
+                !b64.isNullOrBlank() -> {
+                    val out = file("${rootProject.layout.buildDirectory.get().asFile}/ligmar-release.keystore")
+                    out.parentFile.mkdirs()
+                    out.writeBytes(Base64.getDecoder().decode(b64.trim()))
+                    out
+                }
+                else -> null
+            }
+
+            if (resolvedStoreFile != null &&
+                storePasswordEnv != null &&
+                keyAliasEnv != null &&
+                keyPasswordEnv != null
+            ) {
+                storeFile = resolvedStoreFile
+                storePassword = storePasswordEnv
+                keyAlias = keyAliasEnv
+                keyPassword = keyPasswordEnv
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            val releaseSigning = signingConfigs.getByName("release")
+            // Never fall back to debug for release. Missing secrets → fail only on release tasks.
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
     }
 
@@ -46,6 +82,18 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = false
+    }
+}
+
+afterEvaluate {
+    val releaseConfigured = android.signingConfigs.getByName("release").storeFile != null
+    listOf("assembleRelease", "bundleRelease", "packageRelease").forEach { name ->
+        tasks.findByName(name)?.doFirst {
+            check(releaseConfigured) {
+                "Release signing is not configured. Set KEYSTORE_BASE64 (or KEYSTORE_FILE), " +
+                    "KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD. See docs/SIGNING.md."
+            }
+        }
     }
 }
 

@@ -13,15 +13,22 @@ Kotlin Android-приложение: **скриншот предмета → р�
 
 ## Сборка
 
+Release нужен подписанный keystore через env (см. **[docs/SIGNING.md](docs/SIGNING.md)**):
+
 ```bash
+export KEYSTORE_BASE64='…' KEYSTORE_PASSWORD='…' KEY_ALIAS='ligmaradvisor' KEY_PASSWORD='…'
 ./gradlew :app:assembleRelease
 ```
 
 APK: `app/build/outputs/apk/release/app-release.apk`
 
+Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
+
+**Апгрейд:** с v0.1.37 релизы подписаны постоянным release-ключом. Если на устройстве стоит APK ≤0.1.36 (debug-подпись), **один раз удалите** приложение, затем ставьте новый APK — дальше обновления ставятся поверх без uninstall.
+
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.36/LigmarAdvisor_0.1.36.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.37/LigmarAdvisor_0.1.37.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 

@@ -6,5 +6,7 @@
 .idea/
 .DS_Store
 *.apk
+*.jks
+*.keystore
 captures/
 .kotlin/
