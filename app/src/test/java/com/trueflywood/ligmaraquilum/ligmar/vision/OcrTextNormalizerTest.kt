@@ -296,6 +296,68 @@ class OcrTextNormalizerTest {
     }
 
     @Test
+    fun fixes_amulet_iv_one_backslash_m_tier() {
+        // Живой OCR «Амулет уклонения»: UI «IV уровень — Обычный» → `1\M уровень — Обычный`.
+        assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("1\\M"))
+        assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("1\\М"))
+        assertTrue(OcrTextNormalizer.looksLikeIvJunk("1\\M"))
+        assertTrue(OcrTextNormalizer.looksLikeIvJunk("1\\М"))
+        assertEquals(
+            "IV уровень — Обычный",
+            OcrTextNormalizer.normalizeLine("1\\M уровень — Обычный"),
+        )
+        assertEquals(
+            "IV уровень — Обычный",
+            OcrTextNormalizer.normalizeLine("1\\М уровень — Обычный"),
+        )
+
+        val raw = """
+            Амулет уклонения
+            64 Мощь предмета
+            Шея
+            1\M уровень — Обычный
+            32 Уклонение
+            Требования
+            мир: I
+            Уровень: 23
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue("1\\M→IV: $normalized", normalized.contains("IV уровень — Обычный"))
+        assertFalse("no 1\\M left: $normalized", normalized.contains("1\\M") || normalized.contains("1\\М"))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Амулет уклонения", item.name)
+        assertEquals(64, item.power)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.COMMON, item.quality)
+        assertEquals(23, item.requirements.level)
+        assertEquals(ItemRank.I, item.requirements.world)
+        assertTrue(item.stats.any { it.key == "evasion" && it.value == 32.0 })
+
+        // Парсер сам понимает сырой мусор без нормализации.
+        val fromRaw = ItemCardTextParser().parse(raw)
+        assertEquals(ItemRank.IV, fromRaw.tier)
+        assertEquals(ItemQuality.COMMON, fromRaw.quality)
+    }
+
+    @Test
+    fun canonicalizes_garbled_romans_before_uroven() {
+        assertEquals("II", OcrTextNormalizer.canonicalGarbledRoman("П"))
+        assertEquals("II", OcrTextNormalizer.canonicalGarbledRoman("ll"))
+        assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("Ш"))
+        assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("lll"))
+        assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("|V"))
+        assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("IY"))
+        assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("l\\M"))
+        assertEquals("VI", OcrTextNormalizer.canonicalGarbledRoman("Vl"))
+        assertEquals("VII", OcrTextNormalizer.canonicalGarbledRoman("Vll"))
+        assertEquals("VIII", OcrTextNormalizer.canonicalGarbledRoman("Vlll"))
+        assertEquals("VI уровень — Редкий", OcrTextNormalizer.normalizeLine("Vl уровень — Редкий"))
+        assertEquals("VII уровень — Редкий", OcrTextNormalizer.normalizeLine("Vll уровень — Редкий"))
+        assertEquals("VIII уровень — Редкий", OcrTextNormalizer.normalizeLine("Vlll уровень — Редкий"))
+    }
+
+    @Test
     fun preserves_two_empty_sockets_and_drops_eek_junk() {
         val raw = """
             Предмет

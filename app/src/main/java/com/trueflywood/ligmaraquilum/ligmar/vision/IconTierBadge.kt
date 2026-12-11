@@ -49,27 +49,16 @@ internal object IconTierBadge {
 
     private fun parseBadgeToken(raw: String): ItemRank {
         if (raw.isEmpty()) return ItemRank.UNKNOWN
-        if (OcrTextNormalizer.looksLikeIiJunk(raw) || raw.equals("П", ignoreCase = true)) {
-            return ItemRank.II
+        OcrTextNormalizer.canonicalGarbledRoman(raw)?.let { roman ->
+            val parsed = ItemRank.parse(roman)
+            if (parsed != ItemRank.UNKNOWN) return parsed
         }
-        if (OcrTextNormalizer.looksLikeIvJunk(raw)) return ItemRank.IV
-        if (looksLikeIiiJunk(raw)) return ItemRank.III
 
         val normalized = OcrTextNormalizer.normalizeLine(raw)
         if (normalized.isEmpty()) return ItemRank.UNKNOWN
-        if (OcrTextNormalizer.looksLikeIiJunk(normalized) ||
-            normalized.equals("II", ignoreCase = true) ||
-            normalized.equals("П", ignoreCase = true)
-        ) {
-            return ItemRank.II
-        }
-        if (looksLikeIiiJunk(normalized)) {
-            return ItemRank.III
-        }
-        if (OcrTextNormalizer.looksLikeIvJunk(normalized) ||
-            normalized.equals("IV", ignoreCase = true)
-        ) {
-            return ItemRank.IV
+        OcrTextNormalizer.canonicalGarbledRoman(normalized)?.let { roman ->
+            val parsed = ItemRank.parse(roman)
+            if (parsed != ItemRank.UNKNOWN) return parsed
         }
         // Только целый короткий токен, не «find в длинной строке».
         if (ROMAN_TOKEN.matchEntire(normalized) != null) {
@@ -168,19 +157,7 @@ internal object IconTierBadge {
         return readVisual(badge)
     }
 
-    fun looksLikeIiiJunk(raw: String): Boolean {
-        val t = raw.trim()
-        if (t.isEmpty()) return false
-        val token = t.split(Regex("""\s+"""), limit = 2).first()
-        if (token.equals("Ш", ignoreCase = true)) return true
-        val folded = token.lowercase()
-            .replace('ı', 'i')
-            .replace('|', 'l')
-            .replace('1', 'l')
-        return folded == "lll" || folded == "ill" || folded == "iil" ||
-            folded == "lli" || folded == "|||" ||
-            folded == "ш" || folded == "www"
-    }
+    fun looksLikeIiiJunk(raw: String): Boolean = OcrTextNormalizer.looksLikeIiiJunk(raw)
 
     private data class Plate(val x0: Int, val y0: Int, val x1: Int, val y1: Int)
 

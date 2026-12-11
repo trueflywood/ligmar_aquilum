@@ -66,14 +66,18 @@ object OcrTextNormalizer {
         rx("""a[tт][aа][kк][aа]""") to "атака",
         // Бейдж II часто читается как «П» (кириллица) / «ll».
         rx("""(?<![А-Яа-яA-Za-z0-9])[Пп](?=\s*уровень)""") to "II",
-        rx("""^(?:ll|Ⅱ)\s+(?=уровень)""") to "II ",
-        rx("""^(?:ll|Ⅱ)\s*$""") to "II",
+        rx("""^(?:ll|Ⅱ|11|\|\|)\s+(?=уровень)""") to "II ",
+        rx("""^(?:ll|Ⅱ|11|\|\|)\s*$""") to "II",
         // Бейдж III часто читается как «Ш» / «lll».
         rx("""\b(?:lll|ill|iiı|ııı|ш{1,3}|w{2,3})\b""") to "III",
         rx("""(?<![А-Яа-яA-Za-z])ш(?=\s*уровень)""") to "III",
-        // IV → `|\` / `|\\` / `|V` / `IY` (текст и бейдж иконки).
-        rx("""^(?:[|\\\\/]{1,3}|[|lI1!]V|[lI1!]Y)\s+(?=уровень)""") to "IV ",
-        rx("""^(?:[|\\\\/]{1,3}|[|lI1!]V|[lI1!]Y)\s*$""") to "IV",
+        // IV → `|\` / `|\\` / `|V` / `IY` / `1\M` (OCR «IV» в tooltip; M←V).
+        rx("""^(?:[|\\\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\\\/]+[MmМм])\s+(?=уровень)""") to "IV ",
+        rx("""^(?:[|\\\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\\\/]+[MmМм])\s*$""") to "IV",
+        // VI–VIII: V+палочки → Vl / Vll / Vlll / V1 / V11.
+        rx("""^(?:V[lI1|]{3}|Vlll|vill)\s+(?=уровень)""") to "VIII ",
+        rx("""^(?:V[lI1|]{2}|Vll|vll)\s+(?=уровень)""") to "VII ",
+        rx("""^(?:V[lI1|]|Vl)\s+(?=уровень)""") to "VI ",
         rx("""maney""") to "палец",
         rx("""nale[uy]""") to "палец",
         // иконки справа от «Мощь предмета» → ложная цифра
@@ -160,7 +164,7 @@ object OcrTextNormalizer {
         return line.trim()
     }
 
-    /** Жёсткий пост-пасс: «Мир: |», «П уровень» (II), «Ш уровень» (III), `|\\ уровень` (IV). */
+    /** Жёсткий пост-пасс: «Мир: |», «П уровень» (II), «Ш уровень» (III), `1\M уровень` (IV). */
     private fun fixWorldPipeAndTierJunk(line: String): String {
         val lower = line.lowercase()
         if (Regex("""^мир\s*:\s*\|+\s*$""").matches(lower) ||
@@ -181,15 +185,30 @@ object OcrTextNormalizer {
 
         val parts = line.trim().split(Regex("""\s+"""), limit = 2)
         val head = parts[0]
-        if (II_JUNK_TOKEN.matches(head) || head.equals("П", ignoreCase = true)) {
-            val rest = parts.getOrNull(1)?.trim().orEmpty()
-            return if (rest.isEmpty()) "II" else "II $rest"
-        }
-        if (IV_JUNK_TOKEN.matches(head)) {
-            val rest = parts.getOrNull(1)?.trim().orEmpty()
-            return if (rest.isEmpty()) "IV" else "IV $rest"
+        val rest = parts.getOrNull(1)?.trim().orEmpty()
+        canonicalGarbledRoman(head)?.let { roman ->
+            return if (rest.isEmpty()) roman else "$roman $rest"
         }
         return line
+    }
+
+    /**
+     * OCR-мусор римской цифры I–VIII (бейдж / префикс перед «уровень»).
+     * Примеры: `П`→II, `Ш`/`lll`→III, `|\\`/`|V`/`1\M`→IV, `Vl`→VI.
+     */
+    fun canonicalGarbledRoman(raw: String): String? {
+        val token = raw.trim().split(Regex("""\s+"""), limit = 2).firstOrNull().orEmpty()
+        if (token.isEmpty()) return null
+        if (ROMAN_SHORT.matches(token)) return token.uppercase()
+        if (token.equals("П", ignoreCase = true) || II_JUNK_TOKEN.matches(token)) return "II"
+        if (III_JUNK_TOKEN.matches(token) || token.equals("Ш", ignoreCase = true)) return "III"
+        if (IV_JUNK_TOKEN.matches(token)) return "IV"
+        if (VIII_JUNK_TOKEN.matches(token)) return "VIII"
+        if (VII_JUNK_TOKEN.matches(token)) return "VII"
+        if (VI_JUNK_TOKEN.matches(token)) return "VI"
+        if (V_JUNK_TOKEN.matches(token)) return "V"
+        if (I_JUNK_TOKEN.matches(token)) return "I"
+        return null
     }
 
     /** OCR-мусор бейджа/префикса II: «П», «ll». */
@@ -200,7 +219,15 @@ object OcrTextNormalizer {
         return token.equals("П", ignoreCase = true) || II_JUNK_TOKEN.matches(token)
     }
 
-    /** OCR-мусор бейджа/префикса IV: `|\\`, `|\`, `|V`, `IY`. */
+    /** OCR-мусор бейджа/префикса III: «Ш», «lll». */
+    fun looksLikeIiiJunk(raw: String): Boolean {
+        val t = raw.trim()
+        if (t.isEmpty()) return false
+        val token = t.split(Regex("""\s+"""), limit = 2).first()
+        return token.equals("Ш", ignoreCase = true) || III_JUNK_TOKEN.matches(token)
+    }
+
+    /** OCR-мусор бейджа/префикса IV: `|\\`, `|\`, `|V`, `IY`, `1\M`. */
     fun looksLikeIvJunk(raw: String): Boolean {
         val t = raw.trim()
         if (t.isEmpty()) return false
@@ -221,7 +248,8 @@ object OcrTextNormalizer {
         val t = line.trim()
         if (t.isEmpty()) return true
         if (isEmptySocketLine(t)) return false
-        if (looksLikeIiJunk(t) || looksLikeIvJunk(t)) return false
+        if (looksLikeIiJunk(t) || looksLikeIiiJunk(t) || looksLikeIvJunk(t)) return false
+        if (canonicalGarbledRoman(t) != null) return false
         // Обрывки диапазонов/шума без подписи стата.
         if (ORPHAN_BRACKET_NOISE.matches(t)) return true
         // Графический мусор UI/фона: «№Мплпини‹ ©».
@@ -244,12 +272,25 @@ object OcrTextNormalizer {
         """[‹›]|№\S*[©®™]|[©®™]\s*$|№[А-Яа-яA-Za-z]{2,}""",
     )
 
-    /** Только «ll»/«LL» (две лат. L) и unicode Ⅱ — не путать с римской «II». */
-    private val II_JUNK_TOKEN = Regex("""^(?:ll|LL|Ⅱ)$""")
-    private val IV_JUNK_TOKEN = Regex(
-        """^(?:[|\\/]{1,3}|[|lI1!]V|[lI1!]Y)$""",
+    /** Только «ll»/«LL»/«11»/«||» и unicode Ⅱ — не путать с римской «II». */
+    private val II_JUNK_TOKEN = Regex("""^(?:ll|LL|Ⅱ|11|\|\|)$""")
+    private val III_JUNK_TOKEN = Regex(
+        """^(?:lll|LLL|ill|iiı|ııı|111|\|\|\||ш{1,3}|Ш{1,3}|w{2,3}|W{2,3})$""",
         RegexOption.IGNORE_CASE,
     )
+    /**
+     * IV: `|\\`, `|||`, `|V`, `IY`, и живой OCR tooltip «IV»→`1\M` / `1\М`
+     * (палочка I→1/l/|, диагональ V→`\`+M/М).
+     */
+    private val IV_JUNK_TOKEN = Regex(
+        """^(?:[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм])$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val V_JUNK_TOKEN = Regex("""^(?:У)$""")
+    private val VI_JUNK_TOKEN = Regex("""^(?:V[lI1|]|Vl)$""", RegexOption.IGNORE_CASE)
+    private val VII_JUNK_TOKEN = Regex("""^(?:V[lI1|]{2}|Vll)$""", RegexOption.IGNORE_CASE)
+    private val VIII_JUNK_TOKEN = Regex("""^(?:V[lI1|]{3}|Vlll)$""", RegexOption.IGNORE_CASE)
+    private val I_JUNK_TOKEN = Regex("""^(?:[|!і]|l)$""")
     private val ROMAN_SHORT = Regex("""^(viii|vii|vi|iv|v|iii|ii|i)$""", RegexOption.IGNORE_CASE)
     private val KNOWN_SHORT_TOKENS = setOf(
         "мир", "сила", "да", "нет", "щит", "шея", "руки", "ноги", "пояс", "меч",
