@@ -1,0 +1,103 @@
+{
+  "id": "кастеты/эпический-iv",
+  "phase": "2b",
+  "note": "Регрессия v0.1.44: OCR «Кастеты» после «Предмет», но сводка брала аффикс «Максимальный урон» с битым range. top+bottom (требования на bottom; ловкость unmet красным). Без заточки; одна пустая ячейка. Samples: kastety-iv-game.jpg / kastety-iv-reqs.jpg.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "inventory_chrome",
+        "compare_deltas",
+        "requirements_partial"
+      ]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": [
+        "requirements",
+        "unmet_requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "кастеты-эпический-iv.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 774,
+      "y": 112,
+      "width": 167,
+      "height": 190
+    },
+    "tierBadge": "IV",
+    "note": "Иконка справа ровно по фиолетовой рамке; IV; зелёная стрелка сравнения; одна точка-ячейка; без кнопок «Надеть» / «В тайник» / trash."
+  },
+  "expected": {
+    "name": "Кастеты",
+    "power": 199,
+    "slot": "Оружие",
+    "tier": "IV",
+    "quality": "Эпический",
+    "equipped": false,
+    "ui": {
+      "context": "inventory",
+      "primaryAction": "Надеть",
+      "chrome": [
+        "trash"
+      ],
+      "compareDeltas": true
+    },
+    "stats": {
+      "physicalAttack": {
+        "min": 106,
+        "max": 120
+      },
+      "attackSpeed": {
+        "value": 1.43,
+        "unit": "удар/с"
+      },
+      "health": {
+        "value": 57,
+        "range": [
+          22,
+          85
+        ]
+      },
+      "maxDamage": {
+        "value": 9
+      },
+      "vitality": {
+        "value": 2,
+        "range": [
+          1,
+          4
+        ]
+      }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "classes": [
+        "Воин"
+      ],
+      "level": 22,
+      "strength": 41,
+      "agility": 48,
+      "unmet": [
+        "agility"
+      ]
+    }
+  }
+}

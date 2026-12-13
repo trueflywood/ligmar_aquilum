@@ -870,6 +870,54 @@ class OcrTextNormalizerTest {
     }
 
     @Test
+    fun prefers_short_cyrillic_title_over_max_damage_affix() {
+        // kastety-iv-result-wrong-name.jpg: OCR has «Кастеты» after «Предмет»,
+        // but summary used garbled affix «Максимальный урон ["- 38]».
+        val raw = """
+            Предмет
+            Кастеты
+            199 Мощь предмета
+            Оружие
+            IV уровень — Эпический
+            106-120 Физ. атака
+            1.43 удар/с
+            +57 Здоровье [22 - 85]
+            +9 Максимальный урон ["- 38]
+            +2 Живучесть [1 - 4]
+            Пустая ячейка
+            Требования
+            мир: I
+            Класс: Воин
+            Уровень: 22
+            Сила: 41
+            Ловкость: 48
+        """.trimIndent()
+        val item = ItemCardTextParser().parse(raw)
+        assertEquals("Кастеты", item.name)
+        assertEquals(199, item.power)
+        assertEquals(Slot.WEAPON, item.slot)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertTrue(item.stats.any { it.key == "physicalAttack" && it.min == 106.0 && it.max == 120.0 })
+        assertTrue(item.stats.any { it.key == "attackSpeed" && it.value == 1.43 })
+        assertTrue(item.stats.any { it.key == "health" && it.value == 57.0 })
+        assertTrue(
+            "maxDamage affix parsed, not used as name",
+            item.stats.any { it.key == "maxDamage" && it.value == 9.0 },
+        )
+        assertTrue(item.stats.any { it.key == "vitality" && it.value == 2.0 })
+        assertEquals(22, item.requirements.level)
+        assertEquals(listOf("Воин"), item.requirements.classes)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = true)
+        assertEquals("Кастеты", summary.lines().first())
+        assertTrue(summary, summary.contains("иконка: кастеты-эпический-iv.png"))
+        assertFalse(summary, summary.contains("максимальный-урон", ignoreCase = true))
+        // Стат «Максимальный урон: 9» в сводке ок; имя/файл иконки — нет.
+        assertTrue(summary, summary.contains("Максимальный урон: 9"))
+    }
+
+    @Test
     fun prefers_cyrillic_bag_name_over_tepcamct_junk() {
         // volshebnaya-sumka-iii-result.jpg: OCR `|| ] TEPCAMCT` затем «Волшебная сумка».
         val raw = """

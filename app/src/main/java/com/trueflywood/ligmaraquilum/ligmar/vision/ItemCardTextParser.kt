@@ -239,8 +239,10 @@ class ItemCardTextParser {
             }
 
             // `+5 Меткость` / `-1% Получаемый физ. урон 1-1` / `+3 Ловкость [1-4]`
+            // OCR часто ломает диапазон: `+9 Максимальный урон ["- 38]` — всё равно аффикс, не имя.
             val plusLine = OcrTextNormalizer.fixNumericRanges(line)
             val plusAffix = PLUS_AFFIX.find(plusLine)
+                ?: PLUS_AFFIX_LOOSE.find(plusLine)
             if (plusAffix != null) {
                 val sign = if (plusAffix.groupValues[1] == "-") -1.0 else 1.0
                 val magnitude = plusAffix.groupValues[2].toDouble()
@@ -501,10 +503,29 @@ class ItemCardTextParser {
 
     /**
      * Предпочитаем настоящую кириллическую строку имени
-     * (`Волшебная сумка`) над Latin/confusable-мусором (`TEPCAMCT` / `ТЕРСАМСТ`).
+     * (`Волшебная сумка` / короткое `Кастеты`) над Latin/confusable-мусором
+     * (`TEPCAMCT` / `ТЕРСАМСТ`) и над аффиксными ярлыками (`Максимальный урон…`).
+     *
+     * Уже найденный короткий кириллический заголовок у верха tooltip не затираем
+     * более «длинным» кандидатом ниже по карточке.
      */
-    private fun isBetterName(candidate: String, current: String): Boolean =
-        nameScore(candidate) > nameScore(current)
+    private fun isBetterName(candidate: String, current: String): Boolean {
+        val candScore = nameScore(candidate)
+        val curScore = nameScore(current)
+        if (candScore <= curScore) return false
+        // Короткий нативный заголовок уже есть — не меняем на поздний multi-word ярлык стата.
+        if (looksLikeSolidItemTitle(current) && curScore >= 50) return false
+        return true
+    }
+
+    private fun looksLikeSolidItemTitle(raw: String): Boolean {
+        val name = raw.trim()
+        if (name.length !in 3..40) return false
+        if (name.any { it.isDigit() } || name.contains('[') || name.contains(']')) return false
+        if (statKey(name) != null) return false
+        val letters = name.filter { it.isLetter() }
+        return letters.any { it in NATIVE_CYRILLIC }
+    }
 
     private fun nameScore(raw: String): Int {
         val name = raw.trim()
@@ -529,6 +550,16 @@ class ItemCardTextParser {
         if (!multiWord && letters.length >= 5 && letters.all { it.isUpperCase() }) {
             score -= 15
         }
+        // Короткий однословный кириллический тайтл (`Кастеты`) — типичный заголовок UI.
+        if (!multiWord && hasNative && name.length in 3..16) score += 25
+        // Аффикс/стат-мусор: скобки диапазона, кавычки OCR, цифры в «имени».
+        if (name.contains('[') || name.contains(']') || name.contains('"') ||
+            name.contains('“') || name.contains('”')
+        ) {
+            score -= 60
+        }
+        if (name.any { it.isDigit() }) score -= 40
+        if (statKey(name) != null) score -= 80
         if (name.length in 5..40) score += 5
         return score
     }
@@ -545,9 +576,13 @@ class ItemCardTextParser {
     }
 
     private fun looksLikeName(line: String): Boolean {
-        val cleaned = stripLeadingNoise(line)
+        val trimmed = line.trim()
+        // Аффикс/стат: `+9 Максимальный урон…`, `-1% Получаемый…` — никогда не имя.
+        if (AFFIX_PREFIX.containsMatchIn(trimmed)) return false
+        val cleaned = stripLeadingNoise(trimmed)
         if (cleaned.length < 3 || cleaned.length > 48) return false
-        if (cleaned.any { it.isDigit() } && cleaned.none { it.isLetter() }) return false
+        if (cleaned.any { it.isDigit() }) return false
+        if (cleaned.contains('[') || cleaned.contains(']')) return false
         if (ROMAN_ONLY.matches(cleaned)) return false
         val lower = cleaned.lowercase()
         if (lower == "предмет") return false
@@ -557,17 +592,22 @@ class ItemCardTextParser {
         if (KNOWN_SLOT_LABELS.any { it.equals(cleaned, ignoreCase = true) }) return false
         val q = ItemQuality.parse(cleaned)
         if (q != ItemQuality.UNKNOWN && cleaned.length <= 16) return false
+        // Ярлык стата/аффикса без числа (`Максимальный урон`) — не имя предмета.
+        if (statKey(cleaned) != null) return false
         return cleaned.firstOrNull()?.isLetter() == true
     }
 
     private fun statKey(label: String): String? {
         val l = label.lowercase()
+            .replace(Regex("""\s*\[.*$"""), "")
+            .trim()
         return when {
             l.contains("физ") && l.contains("атак") -> "physicalAttack"
             (l.contains("маг") && l.contains("атак")) || l == "маг. атака" || l.startsWith("маг.") ->
                 "magicAttack"
             l.contains("скорость атак") || l.contains("удар") && l.contains("/с") ||
                 l == "удар/с" || l.startsWith("удар/") -> "attackSpeed"
+            l.contains("максимальн") && l.contains("урон") -> "maxDamage"
             l.startsWith("мана") && !l.contains("восст") -> "mana"
             l.contains("восстановление маны") || l.contains("регенерация маны") -> "manaRegen"
             l.startsWith("здоров") && !l.contains("восст") -> "health"
@@ -620,9 +660,17 @@ class ItemCardTextParser {
         )
         private val REQ_WORLD = cyr("""^мир\s*:""")
         private val REQ_LEVEL = cyr("""^уровень\s*:""")
+        private val AFFIX_PREFIX = Regex("""^[+\-]\d""")
         private val PLUS_AFFIX = Regex(
             // `+5 Меткость [4-8]` / `-1% Получаемый физ. урон [1-1]`
             """^([+\-])(\d+(?:[.,]\d+)?)(%?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*?)(?:\s*\[?(\d+)\s*[-–—]\s*(\d+)\]?)?$""",
+        )
+        /**
+         * Loose: range OCR сломан (`["- 38]` / `[“- 38]`), но `+N Ярлык` всё ещё аффикс.
+         * Groups 5–6 пустые — диапазон не парсим.
+         */
+        private val PLUS_AFFIX_LOOSE = Regex(
+            """^([+\-])(\d+(?:[.,]\d+)?)(%?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]+?)(?:\s*[\[].*)?$""",
         )
         private val VALUE_FIRST_STAT = Regex(
             """^(\d+(?:[.,]\d+)?)\s+(.+)$""",
