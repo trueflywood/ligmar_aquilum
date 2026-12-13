@@ -21,6 +21,10 @@ Repo: `trueflywood/ligmar_aquilum`. Push to `main`; no PR unless asked.
   `https://github.com/trueflywood/ligmar_aquilum/releases/download/vX.Y.Z/LigmarAdvisor_X.Y.Z.apk`
 - Include **how many screenshot fixtures** recognition ran against (count of `items/` variant folders, not unit-test count). Also report unit-test totals if useful.
 
+## Advice vs existing tests
+
+When a new recommendation rule **contradicts** existing advice (old `GearAdvisorTest` / verdict cases fail, or two owner requests disagree): **stop and ask** how the advisor should behave. Do not silently rewrite old tests to match the new request, and do not ignore the new request to keep old tests green. Wait for an explicit choice, then update tests and code together.
+
 ## Related (do not skip)
 
 - Comparison deltas like `(-209)` / `(+43)` next to stats are not for advice; strip them from parsed stat names/values.
