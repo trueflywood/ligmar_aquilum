@@ -1,7 +1,7 @@
 {
   "id": "кастеты/эпический-iv",
   "phase": "2b",
-  "note": "Регрессия v0.1.44: OCR «Кастеты» после «Предмет», но сводка брала аффикс «Максимальный урон» с битым range. top+bottom (требования на bottom; ловкость unmet красным). Без заточки; одна пустая ячейка. Samples: kastety-iv-game.jpg / kastety-iv-reqs.jpg.",
+  "note": "Регрессия v0.1.44/45: имя Кастеты не аффикс; OCR quote-as-4 range [\"- 38] → [4,38] (игра [4 - 38]). top+bottom. Samples: kastety-iv-game.jpg / kastety-max-damage-range-result.jpg.",
   "frames": [
     {
       "file": "top.jpg",
@@ -71,7 +71,11 @@
         ]
       },
       "maxDamage": {
-        "value": 9
+        "value": 9,
+        "range": [
+          4,
+          38
+        ]
       },
       "vitality": {
         "value": 2,

@@ -667,7 +667,8 @@ class ItemCardTextParser {
         )
         /**
          * Loose: range OCR сломан (`["- 38]` / `[“- 38]`), но `+N Ярлык` всё ещё аффикс.
-         * Groups 5–6 пустые — диапазон не парсим.
+         * После [OcrTextNormalizer.fixNumericRanges] (`"`→`4`) обычно срабатывает [PLUS_AFFIX];
+         * этот путь — запасной, groups 5–6 пустые.
          */
         private val PLUS_AFFIX_LOOSE = Regex(
             """^([+\-])(\d+(?:[.,]\d+)?)(%?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]+?)(?:\s*[\[].*)?$""",

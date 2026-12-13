@@ -359,9 +359,21 @@ object OcrTextNormalizer {
     private val NATIVE_CYRILLIC =
         "бБгГдДжЖзЗйЙпПфФчЧшШщЩъЪыЫьЬэЭюЮяЯёЁ".toHashSet()
 
+    /**
+     * OCR часто читает «4» как кавычку в диапазоне аффикса:
+     * `["- 38]` / `[" - 38]` / `['-38]` ← `[4 - 38]` (кастеты: макс. урон).
+     */
+    private val QUOTE_AS_FOUR_RANGE = Regex(
+        """\[(["'`´“”‘’])\s*[-–—]\s*(\d+)\s*\]""",
+    )
+
     /** Чинит `п-4`, `[п - 4]`, `[l-4]`, `п -2]` (OCR `[1-2]`) внутри/после статов. */
     fun fixNumericRanges(line: String): String {
         var s = line
+        // До общего pass по скобкам: `"`/`'` → `4` только в паттерне `["- N]`.
+        s = QUOTE_AS_FOUR_RANGE.replace(s) { m ->
+            "[4-${m.groupValues[2]}]"
+        }
         s = Regex("""\[([^\[\]]+)\]""").replace(s) { m ->
             "[" + fixDigitsInToken(m.groupValues[1]) + "]"
         }
