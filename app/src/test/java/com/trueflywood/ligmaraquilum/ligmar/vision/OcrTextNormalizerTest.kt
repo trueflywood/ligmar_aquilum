@@ -346,6 +346,10 @@ class OcrTextNormalizerTest {
         assertEquals("II", OcrTextNormalizer.canonicalGarbledRoman("ll"))
         assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("Ш"))
         assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("lll"))
+        assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("1И"))
+        assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("lИ"))
+        assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("IIИ"))
+        assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("|I|"))
         assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("|V"))
         assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("IY"))
         assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("l\\M"))
@@ -355,6 +359,71 @@ class OcrTextNormalizerTest {
         assertEquals("VI уровень — Редкий", OcrTextNormalizer.normalizeLine("Vl уровень — Редкий"))
         assertEquals("VII уровень — Редкий", OcrTextNormalizer.normalizeLine("Vll уровень — Редкий"))
         assertEquals("VIII уровень — Редкий", OcrTextNormalizer.normalizeLine("Vlll уровень — Редкий"))
+    }
+
+    @Test
+    fun fixes_boots_iii_one_cyrillic_i_tier() {
+        // Живой OCR «Волшебные башмаки»: UI «III уровень — Обычный» → `1И уровень — Обычный`.
+        // Без фикса ItemRank.parse схлопывает «1И» в арабскую «1» → I.
+        assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("1И"))
+        assertTrue(OcrTextNormalizer.looksLikeIiiJunk("1И"))
+        assertTrue(OcrTextNormalizer.looksLikeIiiJunk("lИ"))
+        assertTrue(OcrTextNormalizer.looksLikeIiiJunk("|I|"))
+        assertTrue(OcrTextNormalizer.looksLikeGarbledRomanToken("1И"))
+        assertFalse(OcrTextNormalizer.looksLikeGarbledRomanToken("III"))
+        assertEquals(
+            "III уровень — Обычный",
+            OcrTextNormalizer.normalizeLine("1И уровень — Обычный"),
+        )
+        assertEquals(
+            "III уровень — Обычный",
+            OcrTextNormalizer.normalizeLine("lИ уровень — Обычный"),
+        )
+        assertEquals(
+            "III уровень — Обычный",
+            OcrTextNormalizer.normalizeLine("IIИ уровень — Обычный"),
+        )
+        assertEquals(
+            "III уровень — Обычный",
+            OcrTextNormalizer.normalizeLine("|I| уровень — Обычный"),
+        )
+        assertFalse(
+            OcrTextNormalizer.tooltipTierPrefixIsCleanRoman("1И уровень — Обычный"),
+        )
+        assertTrue(
+            OcrTextNormalizer.tooltipTierPrefixIsCleanRoman("III уровень — Обычный"),
+        )
+
+        val raw = """
+            Волшебные башмаки
+            27 Мощь предмета и. | Ступни
+            1И уровень — Обычный
+            15 Защита
+            139 Сопротивление
+            ◆ Пустая ячейка
+            ◆ Пустая ячейка
+            Требования
+            мир: I
+            Уровень: 17
+            Сила: 12
+            Интеллект: 27
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue("1И→III: $normalized", normalized.contains("III уровень — Обычный"))
+        assertFalse("no 1И left: $normalized", normalized.contains("1И"))
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Волшебные башмаки", item.name)
+        assertEquals(27, item.power)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemQuality.COMMON, item.quality)
+        assertEquals(17, item.requirements.level)
+        assertEquals(ItemRank.I, item.requirements.world)
+
+        // Парсер сам понимает сырой мусор без нормализации (не через арабскую 1→I).
+        val fromRaw = ItemCardTextParser().parse(raw)
+        assertEquals(ItemRank.III, fromRaw.tier)
+        assertEquals(ItemQuality.COMMON, fromRaw.quality)
     }
 
     @Test

@@ -66,9 +66,13 @@ class ScreenshotItemParser(
 
         val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
         var parsed = textParser.parse(ocrText)
-        // Бейдж иконки закрывает «Уровень — Редкий» без римской цифры в tooltip.
-        if (parsed.tier == ItemRank.UNKNOWN && iconTier != ItemRank.UNKNOWN) {
-            parsed = parsed.copy(tier = iconTier)
+        // Бейдж: нет римской в tooltip («Уровень — Редкий») ИЛИ OCR-римская
+        // искажена (`1И`/`Ш`/`1\M`) — доверяем IconTierBadge сильнее текста.
+        if (iconTier != ItemRank.UNKNOWN) {
+            val cleanRoman = OcrTextNormalizer.tooltipTierPrefixIsCleanRoman(ocrText)
+            if (parsed.tier == ItemRank.UNKNOWN || !cleanRoman) {
+                parsed = parsed.copy(tier = iconTier)
+            }
         }
         // Если OCR+бейдж всё ещё без тира — последний шанс по сырому тексту бейджа/OCR.
         if (parsed.tier == ItemRank.UNKNOWN) {

@@ -179,6 +179,48 @@ class ScreenshotItemParserTest {
         assertEquals(ItemRank.III, item.tier)
     }
 
+    @Test
+    fun boots_badge_preferred_when_tooltip_roman_is_one_cyrillic_i() = runBlocking {
+        // Live v0.1.41/42: OCR `1И уровень — Обычный` → I; бейдж на иконке III.
+        val variant = "волшебные-башмаки/эпический-iii"
+        val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+        val source = expected.getJSONObject("icon").getString("source")
+        val image = FixtureImages.loadArgb("screenshots/items/$variant/$source")
+        val liveOcr = """
+            Предмет
+            Волшебные башмаки
+            27 Мощь предмета и. | Ступни
+            1И уровень — Обычный
+            15 Защита
+            139 Сопротивление
+            ◆ Пустая ячейка
+            ◆ Пустая ячейка
+            Требования
+            мир: I
+            Уровень: 17
+            Сила: 12
+            Интеллект: 27
+        """.trimIndent()
+
+        // Даже если текстовый путь уже чинит 1И→III, garbled prefix → бейдж.
+        val parser = ScreenshotItemParser(
+            textRecognizer = RegionAwareTextRecognizer(
+                defaultText = liveOcr,
+                enchantBadgeText = "",
+                tierBadgeText = "III",
+            ),
+        )
+        val item = parser.parse(image)
+        assertEquals("Волшебные башмаки", item.name)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemRank.III, item.rank)
+        assertEquals(ItemQuality.COMMON, item.quality)
+        assertTrue(
+            SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+                .contains("III"),
+        )
+    }
+
     /**
      * Отдаёт отдельный текст для кропов бейджей иконки
      * ([TextRegionCropper.iconEnchantBadge] / preprocess tier badge).

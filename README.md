@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.42/LigmarAdvisor_0.1.42.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.43/LigmarAdvisor_0.1.43.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -38,7 +38,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 - Вырезка иконки: эвристика цветной рамки редкости (`IconCropper`), flush к внешней границе.
 - Текст: ROI слева от иконки → on-device **Tesseract `rus`** + `OcrTextNormalizer` → `ItemCardTextParser` (JVM-тесты на `ocr.txt` / `expected.json` + Latin-garbage).
-- Тир I–VIII: из строки «N уровень», иначе с белого бейджа на иконке (`IconTierBadge`: OCR + визуальные штрихи), даже если tooltip дал только «Уровень — Редкий».
+- Тир I–VIII: из строки «N уровень» (в т.ч. OCR-мусор `1И`/`Ш`/`1\M`→III/III/IV); если римская в tooltip отсутствует или искажена — с белого бейджа (`IconTierBadge`: OCR + визуальные штрихи).
 - Заточка `+N`: в первую очередь из tooltip OCR; с угла иконки — только уверенный зелёный бейдж `+N` (не стрелка апгрейда / ромб сокета).
 - Aquilum: после OCR — `search_notes` / `list_notes` в `Ligmar Online/Предметы/`; при match — дополнение пробелов из md (`ItemNoteParser` / `ParsedItemEnricher`); в сводке строка `Aquilum: …`.
 - Фикстуры: `app/src/test/resources/screenshots/items/`, md предметов в `fixtures/ligmar/items/`.

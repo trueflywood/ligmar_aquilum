@@ -68,9 +68,11 @@ object OcrTextNormalizer {
         rx("""(?<![А-Яа-яA-Za-z0-9])[Пп](?=\s*уровень)""") to "II",
         rx("""^(?:ll|Ⅱ|11|\|\|)\s+(?=уровень)""") to "II ",
         rx("""^(?:ll|Ⅱ|11|\|\|)\s*$""") to "II",
-        // Бейдж III часто читается как «Ш» / «lll».
+        // Бейдж III часто читается как «Ш» / «lll» / «1И» (три палочки → 1+И).
         rx("""\b(?:lll|ill|iiı|ııı|ш{1,3}|w{2,3})\b""") to "III",
         rx("""(?<![А-Яа-яA-Za-z])ш(?=\s*уровень)""") to "III",
+        rx("""^(?:1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\|)\s+(?=уровень)""") to "III ",
+        rx("""^(?:1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\|)\s*$""") to "III",
         // IV → `|\` / `|\\` / `|V` / `IY` / `1\M` (OCR «IV» в tooltip; M←V).
         rx("""^(?:[|\\\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\\\/]+[MmМм])\s+(?=уровень)""") to "IV ",
         rx("""^(?:[|\\\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\\\/]+[MmМм])\s*$""") to "IV",
@@ -195,7 +197,7 @@ object OcrTextNormalizer {
 
     /**
      * OCR-мусор римской цифры I–VIII (бейдж / префикс перед «уровень»).
-     * Примеры: `П`→II, `Ш`/`lll`→III, `|\\`/`|V`/`1\M`→IV, `Vl`→VI.
+     * Примеры: `П`→II, `Ш`/`lll`/`1И`→III, `|\\`/`|V`/`1\M`→IV, `Vl`→VI.
      */
     fun canonicalGarbledRoman(raw: String): String? {
         val token = raw.trim().split(Regex("""\s+"""), limit = 2).firstOrNull().orEmpty()
@@ -212,6 +214,31 @@ object OcrTextNormalizer {
         return null
     }
 
+    /**
+     * Префикс перед «уровень» — чистая римская I–VIII (не OCR-мусор вроде `1И` / `Ш` / `1\M`).
+     * Пустой префикс («Уровень — Редкий») = не чистая римская.
+     */
+    fun tooltipTierPrefixIsCleanRoman(ocrText: String): Boolean {
+        val line = ocrText.lines().map { it.trim() }.firstOrNull { line ->
+            val lower = line.lowercase()
+            lower.contains("уровень") && !lower.contains(':')
+        } ?: return false
+        val prefix = line.substringBefore("уровень", missingDelimiterValue = "")
+            .trim()
+            .split(Regex("""\s+"""))
+            .firstOrNull()
+            .orEmpty()
+        if (prefix.isEmpty()) return false
+        return ROMAN_SHORT.matches(prefix)
+    }
+
+    /** Любой известный OCR-мусор римской (не чистый I–VIII). */
+    fun looksLikeGarbledRomanToken(raw: String): Boolean {
+        val token = raw.trim().split(Regex("""\s+"""), limit = 2).firstOrNull().orEmpty()
+        if (token.isEmpty() || ROMAN_SHORT.matches(token)) return false
+        return canonicalGarbledRoman(token) != null
+    }
+
     /** OCR-мусор бейджа/префикса II: «П», «ll». */
     fun looksLikeIiJunk(raw: String): Boolean {
         val t = raw.trim()
@@ -220,7 +247,7 @@ object OcrTextNormalizer {
         return token.equals("П", ignoreCase = true) || II_JUNK_TOKEN.matches(token)
     }
 
-    /** OCR-мусор бейджа/префикса III: «Ш», «lll». */
+    /** OCR-мусор бейджа/префикса III: «Ш», «lll», «1И», `|I|`. */
     fun looksLikeIiiJunk(raw: String): Boolean {
         val t = raw.trim()
         if (t.isEmpty()) return false
@@ -298,8 +325,12 @@ object OcrTextNormalizer {
 
     /** Только «ll»/«LL»/«11»/«||» и unicode Ⅱ — не путать с римской «II». */
     private val II_JUNK_TOKEN = Regex("""^(?:ll|LL|Ⅱ|11|\|\|)$""")
+    /**
+     * III: «lll»/«Ш», и живой OCR «Волшебные башмаки»: UI «III» → `1И` / `lИ` / `IIИ` / `|I|`
+     * (три палочки сливаются в «1»+кириллическая «И» или палки с шумом).
+     */
     private val III_JUNK_TOKEN = Regex(
-        """^(?:lll|LLL|ill|iiı|ııı|111|\|\|\||ш{1,3}|Ш{1,3}|w{2,3}|W{2,3})$""",
+        """^(?:lll|LLL|ill|iiı|ııı|111|\|\|\||ш{1,3}|Ш{1,3}|w{2,3}|W{2,3}|1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\|)$""",
         RegexOption.IGNORE_CASE,
     )
     /**
