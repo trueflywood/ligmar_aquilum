@@ -7,7 +7,8 @@ Kotlin Android-приложение: **скрин предмета → расп�
 1. Прочитай [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) — там фазы, критерии и ограничения.
 2. Бери **первую фазу со статусом `todo`**. Не прыгай к LLM. **Фазу 2b (OCR/vision) не начинать**, пока владелец явно не скажет «делай».
 3. `aquilum-client` — только стенд API; продуктовый код Ligmar пишется **здесь**.
-4. Баги OCR/parse и GitHub APK-релизы — строго по [`.cursor/skills/ligmar-ocr-release/SKILL.md`](.cursor/skills/ligmar-ocr-release/SKILL.md) (сначала fixture, все screenshot fixtures, прямая ссылка на APK + число fixtures); если новые правила совета ломают старые тесты — спросить, не править тесты молча.
+4. Баги OCR/parse и GitHub APK-релизы — строго по [`.cursor/skills/ligmar-ocr-release/SKILL.md`](.cursor/skills/ligmar-ocr-release/SKILL.md) (сначала fixture, все screenshot fixtures, прямая ссылка на APK + число fixtures).
+5. Изменения `GearAdvisor` / правил совета — по [`.cursor/skills/ligmar-gear-advice/SKILL.md`](.cursor/skills/ligmar-gear-advice/SKILL.md); если новые правила ломают старые тесты — спросить, не править тесты молча.
 
 ## Стек и границы
 
