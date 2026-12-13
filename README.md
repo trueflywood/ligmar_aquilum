@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.45/LigmarAdvisor_0.1.45.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.46/LigmarAdvisor_0.1.46.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 

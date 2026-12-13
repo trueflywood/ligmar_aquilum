@@ -116,7 +116,7 @@ class ScreenshotItemParser(
 
         val start = lines.indexOfFirst {
             val l = it.lowercase()
-            l == "требования" || l.startsWith("мир") ||
+            l == "требования" || l.startsWith("мир") || l.startsWith("класс") ||
                 (l.startsWith("уровень") && (':' in it || it.any { ch -> ch.isDigit() }))
         }
         if (start < 0) return

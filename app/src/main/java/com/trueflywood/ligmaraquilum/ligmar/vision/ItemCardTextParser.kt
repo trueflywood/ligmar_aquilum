@@ -1,6 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.vision
 
 import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
+import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedEffect
@@ -408,6 +409,12 @@ class ItemCardTextParser {
         )
         val confidence = (filled.size / 5f).coerceIn(0f, 1f)
 
+        val reqClasses = if (classes.isEmpty()) {
+            LigmarClassMatcher.recoverClassesFromRaw(ocrText)
+        } else {
+            classes.mapNotNull { LigmarClassMatcher.normalizeClassToken(it) }.ifEmpty { classes }
+        }
+
         return ParsedItem(
             name = name,
             power = power,
@@ -424,7 +431,7 @@ class ItemCardTextParser {
                 strength = strength,
                 agility = agility,
                 intellect = intellect,
-                classes = classes,
+                classes = reqClasses,
                 healthPowder = healthPowder,
                 manaPowder = manaPowder,
             ),
@@ -564,16 +571,8 @@ class ItemCardTextParser {
         return score
     }
 
-    private fun parseClassBody(line: String): List<String> {
-        val body = if (':' in line) {
-            line.substringAfter(':').trim()
-        } else {
-            line.substringAfter(' ').trim()
-        }.trimStart(':', ' ')
-        return body.split(',', '/', ' ')
-            .map { it.trim().trimStart(':') }
-            .filter { it.isNotEmpty() && !it.equals("класс", ignoreCase = true) }
-    }
+    private fun parseClassBody(line: String): List<String> =
+        LigmarClassMatcher.parseClassLine(line)
 
     private fun looksLikeName(line: String): Boolean {
         val trimmed = line.trim()

@@ -392,6 +392,108 @@ class GearAdvisorTest {
     }
 
     @Test
+    fun warrior_kastety_not_given_to_mage() {
+        val mage = CharacterCard(
+            name = "Маг",
+            notePath = "Ligmar Online/Персонажи/Маг.md",
+            role = "Маг",
+            level = 50,
+            stats = Stats(listOf(StatLine("Интеллект", total = 120))),
+            equipped = listOf(
+                EquippedItem(
+                    Slot.WEAPON,
+                    "Посох бури",
+                    ItemQuality.EPIC,
+                    ItemRank.III,
+                    GemSockets(total = 2, empty = 1),
+                ),
+            ),
+        )
+        val item = ParsedItem(
+            name = "Кастеты",
+            slot = Slot.WEAPON,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.III,
+            power = 120,
+            gemSockets = GemSockets(total = 1, empty = 1),
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 1),
+        )
+        val warriorOpenWeapon = warrior.copy(
+            equipped = warrior.equipped.filter { it.slot != Slot.WEAPON },
+        )
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(warriorOpenWeapon, mage)),
+        )
+        assertTrue(
+            "Маг must not receive GIVE/EQUIP/KEEP for warrior-only кастеты, got $advice",
+            advice.none {
+                it.whomOrWhere == "Маг" &&
+                    it.verdict in setOf(Verdict.GIVE, Verdict.EQUIP, Verdict.KEEP)
+            },
+        )
+        assertTrue(
+            "Воин with empty weapon slot should EQUIP warrior кастеты, got $advice",
+            advice.any { it.verdict == Verdict.EQUIP && it.whomOrWhere == "Воин" },
+        )
+    }
+
+    @Test
+    fun no_class_requirement_does_not_block_any_role() {
+        val mage = CharacterCard(
+            name = "Маг",
+            notePath = "Ligmar Online/Персонажи/Маг.md",
+            role = "Маг",
+            level = 30,
+            equipped = emptyList(),
+        )
+        val ring = ParsedItem(
+            name = "Кольцо искры",
+            slot = Slot.RING,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.II,
+            gemSockets = GemSockets(total = 1, empty = 1),
+            requirements = ParsedRequirements(level = 10),
+            rawOcrText = """
+                Кольцо искры
+                Требования
+                Уровень: 10
+            """.trimIndent(),
+        )
+        val advice = advisor.evaluateNewItem(ring, baseContext(characters = listOf(mage)))
+        assertEquals(Verdict.EQUIP, advice.first().verdict)
+        assertEquals("Маг", advice.first().whomOrWhere)
+    }
+
+    @Test
+    fun class_recovered_from_raw_ocr_excludes_wrong_role() {
+        val mage = CharacterCard(
+            name = "Маг",
+            role = "Маг",
+            notePath = "x",
+            level = 40,
+            equipped = emptyList(),
+        )
+        val item = ParsedItem(
+            name = "Кастеты",
+            slot = Slot.WEAPON,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            requirements = ParsedRequirements(level = 22),
+            rawOcrText = """
+                Кастеты
+                Требования
+                Класс: Воин
+                Уровень: 22
+            """.trimIndent(),
+        )
+        val advice = advisor.evaluateNewItem(item, baseContext(characters = listOf(mage)))
+        assertTrue(
+            advice.none { it.whomOrWhere == "Маг" && it.verdict == Verdict.EQUIP },
+        )
+    }
+
+    @Test
     fun closed_blueprint_allows_sell_when_useless() {
         val item = ParsedItem(
             name = "Шлем бури",

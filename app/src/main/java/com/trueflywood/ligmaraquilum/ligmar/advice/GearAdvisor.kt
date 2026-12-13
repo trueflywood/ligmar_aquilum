@@ -1,6 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.advice
 
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
+import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
@@ -21,7 +22,7 @@ class GearAdvisor {
 
     private fun evaluateNewItem(rawItem: ParsedItem, context: AdviceContext): List<Advice> {
         // Тир = уровень вещи I–VIII; добираем из OCR/raw до сравнения и скоринга.
-        val item = withResolvedRank(rawItem)
+        val item = withResolvedRank(withResolvedRequirements(rawItem))
         val name = item.name?.trim().orEmpty().ifBlank { "предмет" }
         if (FlaskAdvisor.isFlask(item)) {
             // Маршрутизация флаконов — в AdviceService; здесь не дублируем.
@@ -246,14 +247,12 @@ class GearAdvisor {
         return true
     }
 
-    private fun matchesClass(req: ParsedRequirements, card: CharacterCard): Boolean {
-        if (req.classes.isEmpty()) return true
-        val role = card.role?.lowercase().orEmpty()
-        val name = card.name.lowercase()
-        return req.classes.any { cls ->
-            val c = cls.lowercase().trim()
-            c.isNotEmpty() && (role.contains(c) || name.contains(c) || c.contains(role))
-        }
+    private fun matchesClass(req: ParsedRequirements, card: CharacterCard): Boolean =
+        LigmarClassMatcher.characterMatches(req.classes, card)
+
+    private fun withResolvedRequirements(item: ParsedItem): ParsedItem {
+        val req = LigmarClassMatcher.resolveRequirements(item.requirements, item.rawOcrText)
+        return if (req == item.requirements) item else item.copy(requirements = req)
     }
 
     private fun roleFitBonus(item: ParsedItem, card: CharacterCard, slot: Slot): Int {
