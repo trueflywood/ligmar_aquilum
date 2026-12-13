@@ -294,7 +294,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 ### Фаза 7 — Релизный контур — `in_progress` (signing slice done)
 
 - [x] Подпись release не debug-keystore: `signingConfigs.release` из env (`KEYSTORE_BASE64` / `KEYSTORE_FILE` + пароли). См. [docs/SIGNING.md](SIGNING.md). С v0.1.37 APK на GitHub — release-подпись.
-- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 43 / `0.1.42`).
+- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 48 / `0.1.47`).
 - [ ] Краткий `docs/QA.md`: матрица проверок на 1–2 устройствах.
 - [ ] Тег v0.2.0 после фаз 1–4; v0.3.0 после фазы 5.
 
@@ -374,4 +374,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-13 | 3 | v0.1.46: класс предмета — recovery из OCR/stitch; `LigmarClassMatcher` в `GearAdvisor` (кастеты Воин ≠ совет Магу). |
 | 2026-12-13 | 2b | v0.1.44: имя — короткий кириллический заголовок («Кастеты»), не аффикс `+N Максимальный урон…`; фикстура `кастеты/эпический-iv`. |
 | 2026-12-13 | 2b | v0.1.45: OCR `["- 38]` → `[4-38]` (кавычка ← «4»); макс. урон в сводке с диапазоном 4–38. |
+| 2026-12-13 | 2b | v0.1.47: OCR `1\` / `1\\` перед «уровень» → IV (не III); бейдж IV по неровным штрихам `[3,4,5]`; фикстура `драгоценное-кольцо/эпический-iv`. |
 

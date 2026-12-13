@@ -4,6 +4,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -219,6 +220,45 @@ class ScreenshotItemParserTest {
             SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
                 .contains("III"),
         )
+    }
+
+    @Test
+    fun ring_iv_one_backslash_stays_iv_even_if_badge_visual_disagrees() = runBlocking {
+        // Live v0.1.46: OCR `1\ уровень – Эпический`, UI IV; сводка была III.
+        val variant = "драгоценное-кольцо/эпический-iv"
+        val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+        val source = expected.getJSONObject("icon").getString("source")
+        val image = FixtureImages.loadArgb("screenshots/items/$variant/$source")
+        val liveOcr = FixtureImages.loadText("screenshots/items/$variant/ocr.txt")
+
+        val parser = ScreenshotItemParser(
+            textRecognizer = RegionAwareTextRecognizer(
+                defaultText = liveOcr,
+                enchantBadgeText = "",
+                tierBadgeText = "IV",
+            ),
+        )
+        val item = parser.parse(image)
+        assertEquals("Драгоценное кольцо", item.name)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemRank.IV, item.rank)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertEquals("драгоценное-кольцо-эпический-iv.png", IconFilename.from(item))
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        assertTrue("summary IV: $summary", summary.contains("IV"))
+        assertTrue("summary epic: $summary", summary.contains("Эпический"))
+        assertFalse("summary not III: $summary", Regex("""\bIII\b""").containsMatchIn(summary))
+
+        // Визуальный бейдж / пустой OCR не должен затирать канонизированный `1\`→IV.
+        val withoutBadgeOcr = ScreenshotItemParser(
+            textRecognizer = RegionAwareTextRecognizer(
+                defaultText = liveOcr,
+                enchantBadgeText = "",
+                tierBadgeText = "",
+            ),
+        ).parse(image)
+        assertEquals(ItemRank.IV, withoutBadgeOcr.tier)
+        assertEquals(ItemQuality.EPIC, withoutBadgeOcr.quality)
     }
 
     /**

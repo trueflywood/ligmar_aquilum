@@ -20,6 +20,8 @@ class IconTierBadgeTest {
         assertEquals(ItemRank.II, IconTierBadge.parseOcr("П"))
         assertEquals(ItemRank.II, IconTierBadge.parseOcr("ll"))
         assertEquals(ItemRank.IV, IconTierBadge.parseOcr("|V"))
+        assertEquals(ItemRank.IV, IconTierBadge.parseOcr("1\\"))
+        assertEquals(ItemRank.IV, IconTierBadge.parseOcr("1\\M"))
         assertEquals(ItemRank.IV, IconTierBadge.parseOcr("IV"))
         assertEquals(ItemRank.UNKNOWN, IconTierBadge.parseOcr(""))
     }
@@ -62,6 +64,14 @@ class IconTierBadgeTest {
     fun flask_iv_visual_reads_iv() {
         val badge = tierBadgeCrop("флакон-маны/эпический-iv")
         assertEquals(ItemRank.IV, IconTierBadge.readVisual(badge))
+    }
+
+    @Test
+    fun ring_iv_visual_reads_iv() {
+        val badge = tierBadgeCrop("драгоценное-кольцо/эпический-iv")
+        assertEquals(ItemRank.IV, IconTierBadge.readVisual(badge))
+        assertEquals(ItemRank.IV, IconTierBadge.read(badge, "IV"))
+        assertEquals(ItemRank.IV, IconTierBadge.read(badge, "1\\"))
     }
 
     @Test

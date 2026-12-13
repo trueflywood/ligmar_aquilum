@@ -1,0 +1,46 @@
+{
+  "id": "драгоценное-кольцо/эпический-iv",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Регрессия: UI «IV уровень — Эпический» и бейдж IV; живой OCR `1\\ уровень – Эпический` парсился как III. Без заточки. Фиолетовая рамка эпика.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements", "inventory_chrome"]
+    }
+  ],
+  "icon": {
+    "file": "драгоценное-кольцо-эпический-iv.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 156,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "IV",
+    "note": "Иконка справа ровно по фиолетовой рамке; бейдж IV; зелёная стрелка сравнения; без заточки; без кнопок «Надеть» / «В тайник» / trash."
+  },
+  "expected": {
+    "name": "Драгоценное кольцо",
+    "power": 192,
+    "slot": "Палец",
+    "tier": "IV",
+    "quality": "Эпический",
+    "equipped": false,
+    "ui": {
+      "context": "inventory",
+      "primaryAction": "Надеть",
+      "chrome": ["trash", "favorite_star", "dismantle"]
+    },
+    "stats": {
+      "magicAttack": { "value": 44 },
+      "mana": { "value": 40, "range": [35, 90] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 29
+    }
+  }
+}

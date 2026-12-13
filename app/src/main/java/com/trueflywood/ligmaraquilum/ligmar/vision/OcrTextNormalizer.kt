@@ -73,9 +73,9 @@ object OcrTextNormalizer {
         rx("""(?<![А-Яа-яA-Za-z])ш(?=\s*уровень)""") to "III",
         rx("""^(?:1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\|)\s+(?=уровень)""") to "III ",
         rx("""^(?:1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\|)\s*$""") to "III",
-        // IV → `|\` / `|\\` / `|V` / `IY` / `1\M` (OCR «IV» в tooltip; M←V).
-        rx("""^(?:[|\\\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\\\/]+[MmМм])\s+(?=уровень)""") to "IV ",
-        rx("""^(?:[|\\\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\\\/]+[MmМм])\s*$""") to "IV",
+        // IV → `|\` / `|\\` / `|V` / `IY` / `1\` / `1\M` (OCR «IV»; V→`\` , опционально M).
+        rx("""^(?:[|\\\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\\\/]+[MmМм]?)\s+(?=уровень)""") to "IV ",
+        rx("""^(?:[|\\\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\\\/]+[MmМм]?)\s*$""") to "IV",
         // VI–VIII: V+палочки → Vl / Vll / Vlll / V1 / V11.
         rx("""^(?:V[lI1|]{3}|Vlll|vill)\s+(?=уровень)""") to "VIII ",
         rx("""^(?:V[lI1|]{2}|Vll|vll)\s+(?=уровень)""") to "VII ",
@@ -197,7 +197,7 @@ object OcrTextNormalizer {
 
     /**
      * OCR-мусор римской цифры I–VIII (бейдж / префикс перед «уровень»).
-     * Примеры: `П`→II, `Ш`/`lll`/`1И`→III, `|\\`/`|V`/`1\M`→IV, `Vl`→VI.
+     * Примеры: `П`→II, `Ш`/`lll`/`1И`→III, `|\\`/`|V`/`1\`/`1\M`→IV, `Vl`→VI.
      */
     fun canonicalGarbledRoman(raw: String): String? {
         val token = raw.trim().split(Regex("""\s+"""), limit = 2).firstOrNull().orEmpty()
@@ -215,19 +215,27 @@ object OcrTextNormalizer {
     }
 
     /**
-     * Префикс перед «уровень» — чистая римская I–VIII (не OCR-мусор вроде `1И` / `Ш` / `1\M`).
-     * Пустой префикс («Уровень — Редкий») = не чистая римская.
+     * Префикс перед «уровень» на tooltip-строке (без «Уровень: 19»).
+     * Пустой — нет римской / «Уровень — Редкий».
      */
-    fun tooltipTierPrefixIsCleanRoman(ocrText: String): Boolean {
-        val line = ocrText.lines().map { it.trim() }.firstOrNull { line ->
-            val lower = line.lowercase()
+    fun tooltipTierPrefix(ocrText: String): String {
+        val line = ocrText.lines().map { it.trim() }.firstOrNull { candidate ->
+            val lower = candidate.lowercase()
             lower.contains("уровень") && !lower.contains(':')
-        } ?: return false
-        val prefix = line.substringBefore("уровень", missingDelimiterValue = "")
+        } ?: return ""
+        return line.substringBefore("уровень", missingDelimiterValue = "")
             .trim()
             .split(Regex("""\s+"""))
             .firstOrNull()
             .orEmpty()
+    }
+
+    /**
+     * Префикс перед «уровень» — чистая римская I–VIII (не OCR-мусор вроде `1И` / `Ш` / `1\` / `1\M`).
+     * Пустой префикс («Уровень — Редкий») = не чистая римская.
+     */
+    fun tooltipTierPrefixIsCleanRoman(ocrText: String): Boolean {
+        val prefix = tooltipTierPrefix(ocrText)
         if (prefix.isEmpty()) return false
         return ROMAN_SHORT.matches(prefix)
     }
@@ -255,7 +263,7 @@ object OcrTextNormalizer {
         return token.equals("Ш", ignoreCase = true) || III_JUNK_TOKEN.matches(token)
     }
 
-    /** OCR-мусор бейджа/префикса IV: `|\\`, `|\`, `|V`, `IY`, `1\M`. */
+    /** OCR-мусор бейджа/префикса IV: `|\\`, `|\`, `|V`, `IY`, `1\`, `1\M`. */
     fun looksLikeIvJunk(raw: String): Boolean {
         val t = raw.trim()
         if (t.isEmpty()) return false
@@ -334,11 +342,11 @@ object OcrTextNormalizer {
         RegexOption.IGNORE_CASE,
     )
     /**
-     * IV: `|\\`, `|||`, `|V`, `IY`, и живой OCR tooltip «IV»→`1\M` / `1\М`
-     * (палочка I→1/l/|, диагональ V→`\`+M/М).
+     * IV: `|\\`, `|||`, `|V`, `IY`, и живой OCR tooltip «IV»→`1\` / `1\\` / `1\M` / `1\М`
+     * (палочка I→1/l/|, диагональ V→`\` , хвост M/М опционален).
      */
     private val IV_JUNK_TOKEN = Regex(
-        """^(?:[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм])$""",
+        """^(?:[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм]?)$""",
         RegexOption.IGNORE_CASE,
     )
     private val V_JUNK_TOKEN = Regex("""^(?:У)$""")

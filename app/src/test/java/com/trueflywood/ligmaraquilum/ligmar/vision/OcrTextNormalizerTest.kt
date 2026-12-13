@@ -341,6 +341,52 @@ class OcrTextNormalizerTest {
     }
 
     @Test
+    fun fixes_ring_iv_one_backslash_without_m_tier() {
+        // Живой OCR «Драгоценное кольцо»: UI «IV уровень — Эпический» → `1\ уровень – Эпический`.
+        // Без M после `\`; раньше TIER_QUALITY не матчился → quality UNKNOWN, бейдж затирал IV→III.
+        assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("1\\"))
+        assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("1\\\\"))
+        assertTrue(OcrTextNormalizer.looksLikeIvJunk("1\\"))
+        assertTrue(OcrTextNormalizer.looksLikeIvJunk("1\\\\"))
+        assertTrue(OcrTextNormalizer.looksLikeGarbledRomanToken("1\\"))
+        assertEquals(
+            "IV уровень – Эпический",
+            OcrTextNormalizer.normalizeLine("1\\ уровень – Эпический"),
+        )
+        assertEquals(
+            "IV уровень — Эпический",
+            OcrTextNormalizer.normalizeLine("1\\\\ уровень — Эпический"),
+        )
+
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/драгоценное-кольцо/эпический-iv/ocr.txt",
+        )
+        val normalized = OcrTextNormalizer.normalize(ocr)
+        assertTrue("1\\→IV: $normalized", normalized.contains("IV уровень"))
+        assertTrue(normalized.contains("Эпический"))
+        assertFalse("no 1\\ left: $normalized", normalized.contains("1\\"))
+
+        val item = ItemCardTextParser().parse(ocr)
+        assertEquals("Драгоценное кольцо", item.name)
+        assertEquals(192, item.power)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertEquals(29, item.requirements.level)
+        assertEquals(ItemRank.I, item.requirements.world)
+        assertTrue(item.stats.any { it.key == "magicAttack" && it.value == 44.0 })
+        assertTrue(
+            item.stats.any {
+                it.key == "mana" && it.value == 40.0 && it.rangeMin == 35.0 && it.rangeMax == 90.0
+            },
+        )
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        assertTrue("summary IV: $summary", summary.contains("IV"))
+        assertTrue("summary epic: $summary", summary.contains("Эпический"))
+        assertFalse("summary not III: $summary", Regex("""\bIII\b""").containsMatchIn(summary))
+    }
+
+    @Test
     fun canonicalizes_garbled_romans_before_uroven() {
         assertEquals("II", OcrTextNormalizer.canonicalGarbledRoman("П"))
         assertEquals("II", OcrTextNormalizer.canonicalGarbledRoman("ll"))
@@ -352,6 +398,7 @@ class OcrTextNormalizerTest {
         assertEquals("III", OcrTextNormalizer.canonicalGarbledRoman("|I|"))
         assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("|V"))
         assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("IY"))
+        assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("1\\"))
         assertEquals("IV", OcrTextNormalizer.canonicalGarbledRoman("l\\M"))
         assertEquals("VI", OcrTextNormalizer.canonicalGarbledRoman("Vl"))
         assertEquals("VII", OcrTextNormalizer.canonicalGarbledRoman("Vll"))

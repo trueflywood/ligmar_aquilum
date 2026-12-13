@@ -445,7 +445,7 @@ class ItemCardTextParser {
 
     private fun parseTierToken(raw: String): ItemRank {
         if (raw.isBlank()) return ItemRank.UNKNOWN
-        // «П»/«ll»→II, «Ш»/«lll»→III, `|\\`/`1\M`→IV, «Vl»→VI, …
+        // «П»/«ll»→II, «Ш»/«lll»→III, `|\\`/`1\`/`1\M`→IV, «Vl»→VI, …
         OcrTextNormalizer.canonicalGarbledRoman(raw)?.let { roman ->
             val parsed = ItemRank.parse(roman)
             if (parsed != ItemRank.UNKNOWN) return parsed
@@ -650,11 +650,11 @@ class ItemCardTextParser {
         )
         private val TIER_QUALITY = cyr(
             // цифровой rest («Уровень 7») отсекается в коде;
-            // «П»/«ll»=II; «Ш»/«lll»/«1И»/`|I|`=III; `|\\`/`|V`/`1\M`=IV; «Vl»…=VI–VIII.
-            """^(?:(VIII|VII|VI|IV|V|III|II|I|Ш|П|ll|lll|11|\|\||1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\||[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм]|V[lI1|]{1,3})\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
+            // «П»/«ll»=II; «Ш»/«lll»/«1И»/`|I|`=III; `|\\`/`|V`/`1\`/`1\M`=IV; «Vl»…=VI–VIII.
+            """^(?:(VIII|VII|VI|IV|V|III|II|I|Ш|П|ll|lll|11|\|\||1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\||[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм]?|V[lI1|]{1,3})\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
         )
         private val ROMAN_TOKEN = Regex(
-            """\b(VIII|VII|VI|IV|V|III|II|I|Ш|П)\b|ll\b|lll\b|11\b|\|\||1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\||[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм]|V[lI1|]{1,3}""",
+            """\b(VIII|VII|VI|IV|V|III|II|I|Ш|П)\b|ll\b|lll\b|11\b|\|\||1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\||[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм]?|V[lI1|]{1,3}""",
             RegexOption.IGNORE_CASE,
         )
         private val REQ_WORLD = cyr("""^мир\s*:""")

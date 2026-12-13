@@ -66,11 +66,14 @@ class ScreenshotItemParser(
 
         val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
         var parsed = textParser.parse(ocrText)
-        // Бейдж: нет римской в tooltip («Уровень — Редкий») ИЛИ OCR-римская
-        // искажена (`1И`/`Ш`/`1\M`) — доверяем IconTierBadge сильнее текста.
+        // Бейдж: нет римской в tooltip («Уровень — Редкий») или префикс —
+        // незнакомый мусор. Известный OCR-мусор (`1И`→III, `1\`/`1\M`→IV)
+        // уже канонизирован парсером — не затираем визуальным III.
         if (iconTier != ItemRank.UNKNOWN) {
-            val cleanRoman = OcrTextNormalizer.tooltipTierPrefixIsCleanRoman(ocrText)
-            if (parsed.tier == ItemRank.UNKNOWN || !cleanRoman) {
+            val prefix = OcrTextNormalizer.tooltipTierPrefix(ocrText)
+            val understood = OcrTextNormalizer.tooltipTierPrefixIsCleanRoman(ocrText) ||
+                OcrTextNormalizer.looksLikeGarbledRomanToken(prefix)
+            if (parsed.tier == ItemRank.UNKNOWN || !understood) {
                 parsed = parsed.copy(tier = iconTier)
             }
         }
