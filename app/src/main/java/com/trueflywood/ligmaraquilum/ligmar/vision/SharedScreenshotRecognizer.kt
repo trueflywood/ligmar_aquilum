@@ -7,6 +7,7 @@ import com.trueflywood.ligmaraquilum.SharedImageStore
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import java.io.File
 
 /**
@@ -79,9 +80,11 @@ class SharedScreenshotRecognizer(
                 appendLine("Aquilum: $path")
             }
             IconFilename.from(item)?.let { appendLine("иконка: $it") }
+            val slotShown = item.slotLabel?.takeIf { it.isNotBlank() }
+                ?: item.slot.takeIf { it != Slot.UNKNOWN && it != Slot.OTHER }?.displayName
             val powerSlot = listOfNotNull(
                 item.power?.let { "Мощь $it" },
-                item.slotLabel,
+                slotShown,
             )
             if (powerSlot.isNotEmpty()) appendLine(powerSlot.joinToString(" · "))
             if (item.stats.isNotEmpty()) {

@@ -44,6 +44,7 @@ object ItemNoteParser {
             .removeSuffix(".md")
             .ifBlank { null }
         val folderSlot = slotFromPath(notePath)
+        val folderSlotLabel = folderSlotLabel(notePath)
 
         val title = MarkdownTables.splitSections(cleaned)
             .firstOrNull { it.level in 1..2 && it.title.isNotBlank() }
@@ -61,8 +62,10 @@ object ItemNoteParser {
         val sockets = parseSockets(cleaned, labeled)
         val requirements = parseRequirements(cleaned)
 
+        // Папка Aquilum (`Руки`) — ярлык UI игры; displayName слота (`Перчатки`) — запасной.
         val slotLabel = labeled["слот"]
             ?: labeled["место"]
+            ?: folderSlotLabel
             ?: folderSlot?.displayName
         val slot = when {
             slotLabel != null -> Slot.parse(slotLabel)
@@ -129,14 +132,7 @@ object ItemNoteParser {
     }
 
     fun slotFromPath(notePath: String): Slot? {
-        val marker = "/Предметы/"
-        val idx = notePath.indexOf(marker)
-        if (idx < 0) return null
-        val rest = notePath.substring(idx + marker.length)
-        val folder = rest.substringBefore('/').trim()
-        if (folder.isEmpty() || folder.equals(rest.removeSuffix(".md"), ignoreCase = true)) {
-            return null
-        }
+        val folder = itemsFolderName(notePath) ?: return null
         val slot = Slot.parse(folder)
         return slot.takeIf { it != Slot.UNKNOWN && it != Slot.OTHER }
             ?: when (folder.lowercase()) {
@@ -154,6 +150,24 @@ object ItemNoteParser {
                 "зелье", "флакон" -> Slot.POTION
                 else -> null
             }
+    }
+
+    /** Ярлык слота из папки `Предметы/{Слот}/…` (`Руки`, `Ступни`), если слот распознан. */
+    fun folderSlotLabel(notePath: String): String? {
+        val folder = itemsFolderName(notePath) ?: return null
+        return folder.takeIf { slotFromPath(notePath) != null }
+    }
+
+    private fun itemsFolderName(notePath: String): String? {
+        val marker = "/Предметы/"
+        val idx = notePath.indexOf(marker)
+        if (idx < 0) return null
+        val rest = notePath.substring(idx + marker.length)
+        val folder = rest.substringBefore('/').trim()
+        if (folder.isEmpty() || folder.equals(rest.removeSuffix(".md"), ignoreCase = true)) {
+            return null
+        }
+        return folder
     }
 
     private fun parseLabeled(markdown: String): Map<String, String> {

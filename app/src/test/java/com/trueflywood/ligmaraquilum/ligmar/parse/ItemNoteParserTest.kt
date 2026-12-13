@@ -45,6 +45,14 @@ class ItemNoteParserTest {
             Slot.HELMET,
             ItemNoteParser.slotFromPath("Ligmar Online/Предметы/Шлем/Шлем берсерка.md"),
         )
+        assertEquals(
+            Slot.GLOVES,
+            ItemNoteParser.slotFromPath("Ligmar Online/Предметы/Руки/Тяжёлые рукавицы.md"),
+        )
+        assertEquals(
+            "Руки",
+            ItemNoteParser.folderSlotLabel("Ligmar Online/Предметы/Руки/Тяжёлые рукавицы.md"),
+        )
     }
 
     @Test

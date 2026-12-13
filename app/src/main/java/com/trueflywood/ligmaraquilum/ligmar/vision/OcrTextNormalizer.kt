@@ -94,6 +94,12 @@ object OcrTextNormalizer {
         // хвост мусора у мощи: `202 Мощь предмета &` / `85 Мощь предмета йа`
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+[&*]+(?:\s+[A-Za-zА-Яа-яЁё]{1,3})?\s*$""") to "$1",
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+[A-Za-zА-Яа-яЁё]{1,3}\s*$""") to "$1",
+        // слот + мусор иконок: `Руки * 8` / `Руки *8`
+        rx("""^(голова|грудь|ноги|ступни|руки|пояс|оружие|палец|шея|плечи|зелье|щит)\s*[\*×xх./|\\]+\s*\d*\s*$""") to "$1",
+        // стат + короткий хвост: `140 Защита ы` / `59 Сопротивление а`
+        rx("""^(\d+(?:[.,]\d+)?\s+(?:защита|сопротивление|уклонение|меткость|точность|сила|ловкость|интеллект|мана|здоровье|заметность|скрытность))\s+[A-Za-zА-Яа-яЁё]{1,2}\s*$""") to "$1",
+        // префикс `[65 Name` у заголовка
+        rx("""^[\[\(\{]+\s*\d{1,4}\s*[\]\)\}]*\s+""") to "",
     )
 
     private val DICTIONARY = linkedSetOf(
@@ -166,6 +172,17 @@ object OcrTextNormalizer {
         line = fixWorldPipeAndTierJunk(line)
         line = stripInventoryCompareArtifacts(line)
         return line.trim()
+    }
+
+    /**
+     * Короткий OCR-хвост после ярлыка стата: `Защита ы` → `Защита`.
+     * Не трогает многословные ярлыки (`Маг. атака`, `Физ. атака`).
+     */
+    fun stripTrailingStatJunk(label: String): String {
+        val trimmed = label.trim()
+        if (trimmed.isEmpty()) return trimmed
+        val stripped = TRAILING_STAT_LETTER_JUNK.replace(trimmed, "").trim()
+        return stripped.ifEmpty { trimmed }
     }
 
     /**
@@ -448,6 +465,10 @@ object OcrTextNormalizer {
     private val AFFIX_LINE_START = Regex("""^[+\-]\d""")
     private val COMPARE_DELTA = Regex("""\s*\([+\-]\d+(?:[.,]\d+)?\)""")
     private val TRAILING_OVERLAY_PIPES = Regex("""\s*\|+\s*$""")
+    /** `Защита ы` / `Сопротивление а` — 1–2 буквы после целого слова. */
+    private val TRAILING_STAT_LETTER_JUNK = Regex(
+        """\s+[A-Za-zА-Яа-яЁё]{1,2}$""",
+    )
 
     fun fixDigitsInToken(token: String): String = buildString(token.length) {
         for (ch in token) {

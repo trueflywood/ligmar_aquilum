@@ -236,8 +236,9 @@ class ItemCardTextParser {
                 continue
             }
 
-            if (KNOWN_SLOT_LABELS.any { it.equals(line, ignoreCase = true) }) {
-                slotLabel = line
+            val matchedSlot = matchKnownSlotLabel(line)
+            if (matchedSlot != null) {
+                slotLabel = matchedSlot
                 continue
             }
 
@@ -294,17 +295,23 @@ class ItemCardTextParser {
             }
 
             // `27 Маг. атака (+24)` / `116 Защита (-209) |` — compare vs надетое, не стат.
+            // `140 Защита ы` — хвост OCR-мусора после ярлыка.
             val valueFirst = VALUE_FIRST_STAT.find(line)
             if (valueFirst != null) {
                 var label = OcrTextNormalizer.stripInventoryCompareArtifacts(
                     valueFirst.groupValues[2].trim(),
                 )
                 label = COMPARE_DELTA_TAIL.replace(label, "").trim()
+                label = OcrTextNormalizer.stripTrailingStatJunk(label)
                 val key = statKey(label)
                 if (key != null) {
                     val value = valueFirst.groupValues[1].replace(',', '.').toDouble()
                     val unit = if (key == "attackSpeed") " удар/с" else null
-                    val displayLabel = if (key == "attackSpeed") "Скорость атаки" else label
+                    val displayLabel = if (key == "attackSpeed") {
+                        "Скорость атаки"
+                    } else {
+                        canonicalStatLabel(key, label)
+                    }
                     stats.add(
                         ParsedStat(
                             key = key,
@@ -358,7 +365,7 @@ class ItemCardTextParser {
 
             val statMatch = STAT_LINE.find(line)
             if (statMatch != null) {
-                val label = statMatch.groupValues[1].trim()
+                val label = OcrTextNormalizer.stripTrailingStatJunk(statMatch.groupValues[1].trim())
                 val key = statKey(label)
                 val num = statMatch.groupValues[2].replace(',', '.').toDoubleOrNull()
                 val unit = statMatch.groupValues[3].ifBlank { null }
@@ -366,7 +373,7 @@ class ItemCardTextParser {
                     stats.add(
                         ParsedStat(
                             key = key,
-                            label = label,
+                            label = canonicalStatLabel(key, label),
                             value = num,
                             unit = unit,
                         ),
@@ -498,16 +505,33 @@ class ItemCardTextParser {
 
     /**
      * Срезает OCR-мусор до первой буквы:
-     * `© Молот` → `Молот`, `|| ] TEPCAMCT` → `TEPCAMCT`, `0 Name` → `Name`.
+     * `© Молот` → `Молот`, `|| ] TEPCAMCT` → `TEPCAMCT`,
+     * `[65 Тяжелые рукавицы` → `Тяжелые рукавицы`, `0 Name` → `Name`.
      */
     private fun stripLeadingNoise(line: String): String {
         var trimmed = line.trim()
+        // `[65 Name` / `65] Name` — бейдж мощи/хром перед заголовком.
+        trimmed = LEADING_BRACKET_DIGITS.replace(trimmed, "").trim()
         // Палочки/скобки от иконки глобуса перед именем: `|| ] …`.
         trimmed = LEADING_OCR_CHROME.replace(trimmed, "").trim()
         val letterIdx = trimmed.indexOfFirst { it.isLetter() }
         if (letterIdx > 0) return trimmed.substring(letterIdx).trim()
         return trimmed.replace(Regex("""^\d+\s+"""), "").trim()
     }
+
+    /** `Руки * 8` / `Руки 8` → канонический ярлык слота. */
+    private fun matchKnownSlotLabel(line: String): String? {
+        val trimmed = line.trim()
+        for (label in KNOWN_SLOT_LABELS) {
+            if (trimmed.equals(label, ignoreCase = true)) return label
+        }
+        val prefixed = SLOT_WITH_TRAILING_JUNK.find(trimmed) ?: return null
+        val head = prefixed.groupValues[1]
+        return KNOWN_SLOT_LABELS.firstOrNull { it.equals(head, ignoreCase = true) }
+    }
+
+    private fun canonicalStatLabel(key: String, rawLabel: String): String =
+        CANONICAL_STAT_LABELS[key] ?: rawLabel
 
     private fun formatItemName(cleaned: String): String =
         cleaned.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
@@ -592,7 +616,9 @@ class ItemCardTextParser {
         if (lower.startsWith("мощь") || lower.startsWith("сила предмета")) return false
         // «П уровень — Редкий» / garbled tier line — не имя.
         if (lower.contains("уровень")) return false
-        if (KNOWN_SLOT_LABELS.any { it.equals(cleaned, ignoreCase = true) }) return false
+        if (matchKnownSlotLabel(cleaned) != null || matchKnownSlotLabel(trimmed) != null) {
+            return false
+        }
         val q = ItemQuality.parse(cleaned)
         if (q != ItemQuality.UNKNOWN && cleaned.length <= 16) return false
         // Ярлык стата/аффикса без числа (`Максимальный урон`) — не имя предмета.
@@ -601,7 +627,7 @@ class ItemCardTextParser {
     }
 
     private fun statKey(label: String): String? {
-        val l = label.lowercase()
+        val l = OcrTextNormalizer.stripTrailingStatJunk(label).lowercase()
             .replace(Regex("""\s*\[.*$"""), "")
             .trim()
         return when {
@@ -704,6 +730,30 @@ class ItemCardTextParser {
         )
         /** `|| ]`, `|]` и прочий хром иконки перед именем. */
         private val LEADING_OCR_CHROME = Regex("""^[\s|\\/\[\]{}<>©®™§*&]+""")
+        /** `[65 Name` / `65] Name` / `[65]Name` — цифры/скобки перед заголовком. */
+        private val LEADING_BRACKET_DIGITS = Regex(
+            """^[\[\(\{]*\s*\d{1,4}\s*[\]\)\}]*\s+""",
+        )
+        /** `Руки * 8` / `Руки 8` / `Грудь *` — слот + мусор от иконок справа. */
+        private val SLOT_WITH_TRAILING_JUNK = Regex(
+            """^([A-Za-zА-Яа-яЁё]+)(?:\s*[\*×xх./|\\]+\s*\d*|\s+\d+)\s*$""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val CANONICAL_STAT_LABELS = mapOf(
+            "defense" to "Защита",
+            "resistance" to "Сопротивление",
+            "evasion" to "Уклонение",
+            "accuracy" to "Меткость",
+            "strength" to "Сила",
+            "agility" to "Ловкость",
+            "intellect" to "Интеллект",
+            "health" to "Здоровье",
+            "mana" to "Мана",
+            "stealth" to "Скрытность",
+            "vitality" to "Живучесть",
+            "visibility" to "Заметность",
+            "attackSpeed" to "Скорость атаки",
+        )
         /**
          * Кириллица, которую Latin lookalike-map обычно не даёт из ASCII
          * (б/ш/я/… vs Т/Е/Р/С/А/М из `TEPCAMCT`→`ТЕРСАМСТ`).

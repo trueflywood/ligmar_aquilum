@@ -96,6 +96,45 @@ class ItemCardTextParserTest {
         assertEquals(7, item.requirements.level)
     }
 
+    @Test
+    fun heavy_gauntlets_common_iv_strips_name_slot_and_stat_junk() {
+        // Live dump: «[65 Тяжелые рукавицы», «Руки * 8», «140 Защита ы».
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/тяжелые-рукавицы/обычный-iv/ocr.txt",
+        )
+        assertTrue(ocr.contains("[65"))
+        assertTrue(ocr.contains("Руки * 8"))
+        assertTrue(ocr.contains("Защита ы"))
+
+        val item = ItemCardTextParser().parse(ocr)
+        assertEquals("Тяжелые рукавицы", item.name)
+        assertEquals(64, item.power)
+        assertEquals("Руки", item.slotLabel)
+        assertEquals(Slot.GLOVES, item.slot)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.COMMON, item.quality)
+
+        val defense = item.stats.single { it.key == "defense" }
+        val resist = item.stats.single { it.key == "resistance" }
+        assertEquals(140.0, defense.value)
+        assertEquals(59.0, resist.value)
+        assertEquals("Защита", defense.label)
+        assertEquals("Сопротивление", resist.label)
+        assertFalse("trailing ы: '${defense.label}'", defense.label.contains("ы"))
+        assertEquals(24, item.requirements.level)
+        assertEquals(64, item.requirements.strength)
+        assertEquals(17, item.requirements.agility)
+        assertEquals(2, item.gemSockets.empty)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = summary.substringBefore("--- OCR ---")
+        assertTrue("slot in summary: $parsedBlock", parsedBlock.contains("Руки"))
+        assertTrue(parsedBlock.contains("Защита: 140"))
+        assertFalse("stat junk: $parsedBlock", parsedBlock.contains("Защита ы"))
+        assertFalse("name junk: $parsedBlock", parsedBlock.contains("[65"))
+        assertEquals("тяжелые-рукавицы-обыкновенный-iv.png", IconFilename.from(item))
+    }
+
     companion object {
         data class Score(val ok: Boolean, val detail: String = "")
 

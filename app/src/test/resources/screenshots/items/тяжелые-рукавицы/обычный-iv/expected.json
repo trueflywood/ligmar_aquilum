@@ -1,0 +1,76 @@
+{
+  "id": "тяжелые-рукавицы/обычный-iv",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Регрессия v0.1.50: OCR «[65 Тяжелые рукавицы», слот «Руки * 8», стат «140 Защита ы». Срезать префикс [65 / цифры/скобки у имени; парсить слот Руки; Защита 140 без хвоста «ы». Без заточки; две пустые ячейки; quality UI «Обычный»; inventory compare (+39)/(+17) на карте, в live OCR — хвост «ы».",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "inventory_chrome",
+        "requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "тяжелые-рукавицы-обыкновенный-iv.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 140,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "IV",
+    "note": "Иконка справа по серой рамке обычного; бейдж IV; зелёная стрелка compare; две точки-ячейки; без заточки."
+  },
+  "expected": {
+    "name": "Тяжелые рукавицы",
+    "power": 64,
+    "slot": "Руки",
+    "tier": "IV",
+    "quality": "Обычный",
+    "equipped": false,
+    "ui": {
+      "context": "inventory",
+      "primaryAction": "Надеть",
+      "chrome": [
+        "trash",
+        "favorite_star",
+        "dismantle"
+      ],
+      "compareDeltas": true
+    },
+    "stats": {
+      "defense": {
+        "value": 140
+      },
+      "resistance": {
+        "value": 59
+      }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      },
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 24,
+      "strength": 64,
+      "agility": 17
+    }
+  }
+}
