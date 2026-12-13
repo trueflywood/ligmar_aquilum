@@ -294,7 +294,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 ### Фаза 7 — Релизный контур — `in_progress` (signing slice done)
 
 - [x] Подпись release не debug-keystore: `signingConfigs.release` из env (`KEYSTORE_BASE64` / `KEYSTORE_FILE` + пароли). См. [docs/SIGNING.md](SIGNING.md). С v0.1.37 APK на GitHub — release-подпись.
-- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 38 / `0.1.37`).
+- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 43 / `0.1.42`).
 - [ ] Краткий `docs/QA.md`: матрица проверок на 1–2 устройствах.
 - [ ] Тег v0.2.0 после фаз 1–4; v0.3.0 после фазы 5.
 
@@ -369,4 +369,5 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-08 | 3 | v0.1.39: тир I–VIII заполняется из OCR/бейджа/Aquilum/«Уровень»; совет показывает римские ранги, не прячет «?». |
 | 2026-12-08 | 2b | v0.1.40: бейдж тира на иконке — `IconTierBadge` (OCR + визуальные штрихи); «Уровень — Редкий» без III → III с чипа. |
 | 2026-12-11 | 2b | v0.1.41: OCR `1\M уровень` → IV (и др. мусор римских перед «уровень»); тир из текста tooltip, не только с бейджа. |
+| 2026-12-13 | 2b | v0.1.42: имя предмета — предпочитать кириллическую строку над `|| ] TEPCAMCT`/Latin-мусором («Волшебная сумка»). |
 

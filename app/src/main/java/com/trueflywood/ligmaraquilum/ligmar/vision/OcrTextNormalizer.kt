@@ -86,8 +86,9 @@ object OcrTextNormalizer {
         rx("""\s+B\d+\s*$""") to "",
         // compare vs надетое в инвентаре — не характеристика предмета (\z = конец строки)
         rx("""\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\z""") to "",
-        // иконка/глоб перед именем: `© Молот` → `Молот`
+        // иконка/глоб перед именем: `© Молот` → `Молот`, `|| ] TEPCAMCT` → `TEPCAMCT`
         rx("""^[©®™§*&]+\s+""") to "",
+        rx("""^\|+\s*\]?\s*""") to "",
         // хвост мусора у мощи: `202 Мощь предмета &` / `85 Мощь предмета йа`
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+[&*]+(?:\s+[A-Za-zА-Яа-яЁё]{1,3})?\s*$""") to "$1",
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+[A-Za-zА-Яа-яЁё]{1,3}\s*$""") to "$1",
@@ -254,6 +255,8 @@ object OcrTextNormalizer {
         if (ORPHAN_BRACKET_NOISE.matches(t)) return true
         // Графический мусор UI/фона: «№Мплпини‹ ©».
         if (OCR_DECOR_GARBAGE.containsMatchIn(t)) return true
+        // `|| ] TEPCAMCT` → `ТЕРСАМСТ`: CAPS без native-кириллицы / словаря.
+        if (isLatinLookalikeGarbageToken(t)) return true
         if (t.any { it.isDigit() }) return false
         val folded = foldForMatch(t)
         if (folded in KNOWN_SHORT_TOKENS) return false
@@ -263,6 +266,27 @@ object OcrTextNormalizer {
         if (t.length > 4) return false
         // 1–3 буквы без словарного смысла: «еек», «вв», …
         return folded.length in 1..3 && folded.all { it.isLetter() }
+    }
+
+    /**
+     * Одно слово CAPS из Latin lookalikes (`TEPCAMCT` / `ТЕРСАМСТ`) — шум иконки,
+     * не имя предмета (в отличие от «Волшебная сумка» с native-кириллицей).
+     */
+    fun isLatinLookalikeGarbageToken(line: String): Boolean {
+        val t = line.trim()
+        if (' ' in t || t.length !in 5..16) return false
+        val letters = t.filter { it.isLetter() }
+        if (letters.length < 5 || letters.length != t.count { !it.isWhitespace() }) return false
+        if (!letters.all { it.isUpperCase() }) return false
+        if (letters.any { it in NATIVE_CYRILLIC }) return false
+        val hasLat = letters.any { it in 'A'..'Z' }
+        val hasCyr = letters.any { it in '\u0400'..'\u04FF' }
+        if (!hasLat && !hasCyr) return false
+        // Только confusable Latin↔Cyrillic; словарные имена не трогаем.
+        if (DICTIONARY.any { foldForMatch(it) == foldForMatch(t) }) return false
+        return letters.all { ch ->
+            ch in LATIN_CONFUSABLE_LETTERS || ch in CYR_CONFUSABLE_LETTERS
+        }
     }
 
     private val ORPHAN_BRACKET_NOISE = Regex("""^\[\d[\d\s\-–—]*\]$""")
@@ -295,6 +319,14 @@ object OcrTextNormalizer {
     private val KNOWN_SHORT_TOKENS = setOf(
         "мир", "сила", "да", "нет", "щит", "шея", "руки", "ноги", "пояс", "меч",
     )
+    /** ASCII, которые CHAR_MAP переводит в кириллицу. */
+    private val LATIN_CONFUSABLE_LETTERS =
+        "AaBbCcEeHhKkMmOoPpTtXxYy".toHashSet()
+    private val CYR_CONFUSABLE_LETTERS =
+        "АаВСсЕеНКкМмОоРрТХхУу".toHashSet()
+    /** Кириллица вне Latin lookalike-map (б/ш/я/…). */
+    private val NATIVE_CYRILLIC =
+        "бБгГдДжЖзЗйЙпПфФчЧшШщЩъЪыЫьЬэЭюЮяЯёЁ".toHashSet()
 
     /** Чинит `п-4`, `[п - 4]`, `[l-4]`, `п -2]` (OCR `[1-2]`) внутри/после статов. */
     fun fixNumericRanges(line: String): String {

@@ -801,6 +801,82 @@ class OcrTextNormalizerTest {
     }
 
     @Test
+    fun prefers_cyrillic_bag_name_over_tepcamct_junk() {
+        // volshebnaya-sumka-iii-result.jpg: OCR `|| ] TEPCAMCT` затем «Волшебная сумка».
+        val raw = """
+            || ] TEPCAMCT
+            Волшебная сумка
+            27 Мощь предмета
+            Пояс
+            III уровень – Обычный
+            38 Сопротивление
+            Требования
+            мир: I
+            Уровень: 18
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertTrue(
+            "chrome stripped: $normalized",
+            normalized.lines().none { it.trimStart().startsWith("||") },
+        )
+        assertTrue(
+            "real name kept: $normalized",
+            normalized.lines().any { it.equals("Волшебная сумка", ignoreCase = true) },
+        )
+
+        val item = ItemCardTextParser().parse(normalized)
+        assertEquals("Волшебная сумка", item.name)
+        assertEquals(27, item.power)
+        assertEquals(Slot.BELT, item.slot)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemQuality.COMMON, item.quality)
+        assertTrue(item.stats.any { it.key == "resistance" && it.value == 38.0 })
+        assertEquals(18, item.requirements.level)
+        assertEquals(ItemRank.I, item.requirements.world)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        assertTrue(summary, summary.startsWith("Волшебная сумка") || summary.contains("Волшебная сумка\n"))
+        assertTrue(summary, summary.contains("иконка: волшебная-сумка-обыкновенный-iii.png"))
+        assertFalse(summary, summary.contains("TEPCAMCT", ignoreCase = true))
+        assertFalse(summary, summary.contains("терсамст", ignoreCase = true))
+        assertFalse(summary, summary.contains("ТЕРСАМСТ", ignoreCase = true))
+    }
+
+    @Test
+    fun prefers_cyrillic_name_when_latin_junk_comes_first_raw() {
+        // Без нормализатора: Latin `TEPCAMCT` не должен побеждать русское имя.
+        val raw = """
+            || ] TEPCAMCT
+            Волшебная сумка
+            27 Мощь предмета
+            Пояс
+            III уровень — Обычный
+            38 Сопротивление
+        """.trimIndent()
+        val item = ItemCardTextParser().parse(raw)
+        assertEquals("Волшебная сумка", item.name)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemQuality.COMMON, item.quality)
+    }
+
+    @Test
+    fun strips_pipe_bracket_chrome_before_name_token() {
+        // Latin lookalikes → кириллица после среза `|| ]`.
+        assertEquals("ТЕРСАМСТ", OcrTextNormalizer.normalizeLine("|| ] TEPCAMCT"))
+        assertEquals("Волшебная сумка", OcrTextNormalizer.normalizeLine("|| ] Волшебная сумка"))
+        assertTrue(OcrTextNormalizer.isLatinLookalikeGarbageToken("TEPCAMCT"))
+        assertTrue(OcrTextNormalizer.isLatinLookalikeGarbageToken("ТЕРСАМСТ"))
+        assertFalse(OcrTextNormalizer.isLatinLookalikeGarbageToken("Волшебная сумка"))
+        assertFalse(OcrTextNormalizer.isLatinLookalikeGarbageToken("Меч"))
+        assertTrue(
+            "junk dropped from normalize",
+            OcrTextNormalizer.normalize("|| ] TEPCAMCT\nВолшебная сумка")
+                .lines()
+                .none { it.equals("ТЕРСАМСТ", true) || it.equals("TEPCAMCT", true) },
+        )
+    }
+
+    @Test
     fun fixes_armor2_stealth_range_keeps_iii_iv_regressions() {
         val raw = """
             Предмет

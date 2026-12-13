@@ -369,9 +369,12 @@ class ItemCardTextParser {
                 }
             }
 
-            if (name == null && looksLikeName(line)) {
-                name = stripLeadingNoise(line)
-                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+            if (looksLikeName(line)) {
+                val candidate = formatItemName(stripLeadingNoise(line))
+                val current = name
+                if (current == null || isBetterName(candidate, current)) {
+                    name = candidate
+                }
                 continue
             }
 
@@ -480,12 +483,54 @@ class ItemCardTextParser {
         return ItemRank.UNKNOWN
     }
 
-    /** Срезает OCR-мусор до первой буквы: `© Молот` → `Молот`, `0 Name` → `Name`. */
+    /**
+     * Срезает OCR-мусор до первой буквы:
+     * `© Молот` → `Молот`, `|| ] TEPCAMCT` → `TEPCAMCT`, `0 Name` → `Name`.
+     */
     private fun stripLeadingNoise(line: String): String {
-        val trimmed = line.trim()
+        var trimmed = line.trim()
+        // Палочки/скобки от иконки глобуса перед именем: `|| ] …`.
+        trimmed = LEADING_OCR_CHROME.replace(trimmed, "").trim()
         val letterIdx = trimmed.indexOfFirst { it.isLetter() }
         if (letterIdx > 0) return trimmed.substring(letterIdx).trim()
         return trimmed.replace(Regex("""^\d+\s+"""), "").trim()
+    }
+
+    private fun formatItemName(cleaned: String): String =
+        cleaned.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+
+    /**
+     * Предпочитаем настоящую кириллическую строку имени
+     * (`Волшебная сумка`) над Latin/confusable-мусором (`TEPCAMCT` / `ТЕРСАМСТ`).
+     */
+    private fun isBetterName(candidate: String, current: String): Boolean =
+        nameScore(candidate) > nameScore(current)
+
+    private fun nameScore(raw: String): Int {
+        val name = raw.trim()
+        if (name.isEmpty()) return -100
+        val letters = name.filter { it.isLetter() }
+        if (letters.isEmpty()) return -100
+
+        var score = 0
+        val hasNative = letters.any { it in NATIVE_CYRILLIC }
+        val hasCyr = letters.any { it in '\u0400'..'\u04FF' }
+        val hasLat = letters.any { it in 'A'..'Z' || it in 'a'..'z' }
+        val multiWord = name.contains(' ')
+
+        when {
+            hasNative -> score += 50
+            hasCyr && !hasLat -> score += 10 // только confusable-кириллица после Latin→Cyr map
+            hasLat && !hasCyr -> score -= 40 // чистый Latin-мусор
+            else -> score -= 10
+        }
+        if (multiWord) score += 20
+        // Одно слово CAPS без пробелов — типичный OCR-мусор иконки (`TEPCAMCT`).
+        if (!multiWord && letters.length >= 5 && letters.all { it.isUpperCase() }) {
+            score -= 15
+        }
+        if (name.length in 5..40) score += 5
+        return score
     }
 
     private fun parseClassBody(line: String): List<String> {
@@ -605,5 +650,13 @@ class ItemCardTextParser {
             """восстанавливает\s+(\d+)\s+(здоровья|маны)\s+за\s+(\d+)\s*с""",
             RegexOption.IGNORE_CASE,
         )
+        /** `|| ]`, `|]` и прочий хром иконки перед именем. */
+        private val LEADING_OCR_CHROME = Regex("""^[\s|\\/\[\]{}<>©®™§*&]+""")
+        /**
+         * Кириллица, которую Latin lookalike-map обычно не даёт из ASCII
+         * (б/ш/я/… vs Т/Е/Р/С/А/М из `TEPCAMCT`→`ТЕРСАМСТ`).
+         */
+        private val NATIVE_CYRILLIC =
+            "бБгГдДжЖзЗйЙпПфФчЧшШщЩъЪыЫьЬэЭюЮяЯёЁ".toHashSet()
     }
 }
