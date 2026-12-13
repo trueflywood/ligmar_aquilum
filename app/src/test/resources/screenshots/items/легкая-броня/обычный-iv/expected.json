@@ -1,0 +1,77 @@
+{
+  "id": "легкая-броня/обычный-iv",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Регрессия v0.1.48: инвентарные compare-дельты «116 Защита (-209) |» / «179 Сопротивление (+43)» протекали в ParsedStat.label (Защита (-209) |: 116). Хвост «|» — оверлей. Дельты vs надетое не нужны для совета. Без заточки; две пустые ячейки; quality UI «Обычный».",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "inventory_chrome",
+        "compare_deltas",
+        "requirements_partial"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "легкая-броня-обыкновенный-iv.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 140,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "IV",
+    "note": "Иконка справа по серой рамке обычного; бейдж IV; две точки-ячейки; без заточки."
+  },
+  "expected": {
+    "name": "Легкая броня",
+    "power": 64,
+    "slot": "Грудь",
+    "tier": "IV",
+    "quality": "Обычный",
+    "equipped": false,
+    "ui": {
+      "context": "inventory",
+      "primaryAction": "Надеть",
+      "chrome": [
+        "trash",
+        "favorite_star",
+        "dismantle"
+      ],
+      "compareDeltas": true
+    },
+    "stats": {
+      "defense": {
+        "value": 116
+      },
+      "resistance": {
+        "value": 179
+      }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      },
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 21,
+      "strength": 25,
+      "agility": 26
+    }
+  }
+}

@@ -6,6 +6,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -35,6 +36,48 @@ class ItemCardTextParserTest {
             "OCR parse pass $pass/${variants.size}. Failures:\n" + failures.joinToString("\n"),
             failures.isEmpty() && rate >= 0.85f,
         )
+    }
+
+    @Test
+    fun light_armor_common_iv_strips_compare_deltas_and_overlay_pipe() {
+        // Live dump: «Защита (-209) |: 116» — дельта vs надетое + хвост «|».
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/легкая-броня/обычный-iv/ocr.txt",
+        )
+        assertTrue("fixture must contain live delta", ocr.contains("(-209)"))
+        assertTrue("fixture must contain live delta", ocr.contains("(+43)"))
+
+        val item = ItemCardTextParser().parse(ocr)
+        assertEquals("Легкая броня", item.name)
+        assertEquals(64, item.power)
+        assertEquals(Slot.ARMOR, item.slot)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.COMMON, item.quality)
+
+        val defense = item.stats.single { it.key == "defense" }
+        val resist = item.stats.single { it.key == "resistance" }
+        assertEquals(116.0, defense.value)
+        assertEquals(179.0, resist.value)
+        assertEquals("Защита", defense.label)
+        assertEquals("Сопротивление", resist.label)
+        assertEquals(null, defense.bonus)
+        assertEquals(null, resist.bonus)
+
+        val delta = Regex("""\([+\-]\d+(?:[.,]\d+)?\)""")
+        for (stat in item.stats) {
+            val blob = listOfNotNull(stat.key, stat.label, stat.value?.toString()).joinToString(" ")
+            assertFalse("delta leaked into stat: $stat", delta.containsMatchIn(blob))
+            assertFalse("overlay | leaked into label: '${stat.label}'", '|' in stat.label)
+        }
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = summary.substringBefore("--- OCR ---")
+        assertFalse("summary stats: $parsedBlock", parsedBlock.contains("(-209)"))
+        assertFalse("summary stats: $parsedBlock", parsedBlock.contains("(+43)"))
+        assertTrue(parsedBlock.contains("Защита: 116"))
+        assertTrue(parsedBlock.contains("Сопротивление: 179"))
+        assertFalse("pipe junk: $parsedBlock", parsedBlock.contains("Защита (-209)"))
+        assertFalse("pipe junk: $parsedBlock", Regex("""Защита\s*\|""").containsMatchIn(parsedBlock))
     }
 
     @Test
@@ -97,6 +140,13 @@ class ItemCardTextParserTest {
             if (expected.has("enchant")) {
                 val want = expected.getInt("enchant")
                 if (parsed.enchant != want) problems += "enchant got=${parsed.enchant} want=$want"
+            }
+
+            val leakedDelta = Regex("""\([+\-]\d+(?:[.,]\d+)?\)""")
+            for (stat in parsed.stats) {
+                if (leakedDelta.containsMatchIn(stat.label) || '|' in stat.label) {
+                    problems += "stat ${stat.key} overlay leaked into label '${stat.label}'"
+                }
             }
 
             if (expected.has("stats")) {

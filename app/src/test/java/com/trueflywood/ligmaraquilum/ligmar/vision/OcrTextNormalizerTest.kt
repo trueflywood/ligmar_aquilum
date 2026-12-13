@@ -236,6 +236,10 @@ class OcrTextNormalizerTest {
     fun strips_inventory_compare_deltas() {
         assertEquals("27 Маг. атака", OcrTextNormalizer.normalizeLine("27 Маг. атака (+24)"))
         assertEquals("74 Защита", OcrTextNormalizer.normalizeLine("74 Защита (-7)"))
+        // Живой OCR: дельта + хвост «|» от оверлея (не конец строки сразу после скобок).
+        assertEquals("116 Защита", OcrTextNormalizer.normalizeLine("116 Защита (-209) |"))
+        assertEquals("179 Сопротивление", OcrTextNormalizer.normalizeLine("179 Сопротивление (+43)"))
+        assertEquals("116 Защита", OcrTextNormalizer.normalizeLine("116 Защита |"))
 
         val item = ItemCardTextParser().parse(
             """

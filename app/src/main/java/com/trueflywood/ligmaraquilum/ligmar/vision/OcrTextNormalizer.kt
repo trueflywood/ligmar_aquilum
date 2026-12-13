@@ -86,8 +86,8 @@ object OcrTextNormalizer {
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+\d+\s*$""") to "$1",
         // хвост мусора от второго ROI («B1» и т.п.)
         rx("""\s+B\d+\s*$""") to "",
-        // compare vs надетое в инвентаре — не характеристика предмета (\z = конец строки)
-        rx("""\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\z""") to "",
+        // compare vs надетое: `(+43)` / `(-209)` и хвост оверлея `|`
+        rx("""\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\|*\s*$""") to "",
         // иконка/глоб перед именем: `© Молот` → `Молот`, `|| ] TEPCAMCT` → `TEPCAMCT`
         rx("""^[©®™§*&]+\s+""") to "",
         rx("""^\|+\s*\]?\s*""") to "",
@@ -164,7 +164,24 @@ object OcrTextNormalizer {
         line = rewriteWithDictionary(line)
         line = fixNumericRanges(line) // ещё раз после словаря
         line = fixWorldPipeAndTierJunk(line)
+        line = stripInventoryCompareArtifacts(line)
         return line.trim()
+    }
+
+    /**
+     * Инвентарный compare vs надетое: `(+43)` / `(-209)` — не стат предмета.
+     * OCR часто добавляет хвост оверлея `|` после дельты (`116 Защита (-209) |`).
+     * «Мир: |» не трогаем: нет дельты и строка не value-first.
+     */
+    fun stripInventoryCompareArtifacts(line: String): String {
+        if (line.isEmpty()) return line
+        val stripped = COMPARE_DELTA.replace(line, "")
+        val removedDelta = stripped != line
+        var s = stripped
+        if (removedDelta || s.firstOrNull()?.isDigit() == true) {
+            s = TRAILING_OVERLAY_PIPES.replace(s, "")
+        }
+        return s.replace(Regex("""\s{2,}"""), " ").trim()
     }
 
     /** Жёсткий пост-пасс: «Мир: |», «П уровень» (II), «Ш уровень» (III), `1\M уровень` (IV). */
@@ -429,6 +446,8 @@ object OcrTextNormalizer {
     }
 
     private val AFFIX_LINE_START = Regex("""^[+\-]\d""")
+    private val COMPARE_DELTA = Regex("""\s*\([+\-]\d+(?:[.,]\d+)?\)""")
+    private val TRAILING_OVERLAY_PIPES = Regex("""\s*\|+\s*$""")
 
     fun fixDigitsInToken(token: String): String = buildString(token.length) {
         for (ch in token) {

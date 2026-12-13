@@ -51,7 +51,9 @@ class ItemCardTextParser {
         val pendingRangeFor = ArrayList<Int>()
 
         for (raw in lines) {
-            val line = raw.replace('\u00A0', ' ').trim()
+            val line = OcrTextNormalizer.stripInventoryCompareArtifacts(
+                raw.replace('\u00A0', ' ').trim(),
+            )
             val lowerProbe = line.lowercase()
 
             if (lowerProbe == "требования") {
@@ -291,10 +293,12 @@ class ItemCardTextParser {
                 }
             }
 
-            // `27 Маг. атака (+24)` — хвост (+N)/(-N) = compare vs надетое, не стат предмета.
+            // `27 Маг. атака (+24)` / `116 Защита (-209) |` — compare vs надетое, не стат.
             val valueFirst = VALUE_FIRST_STAT.find(line)
             if (valueFirst != null) {
-                var label = valueFirst.groupValues[2].trim()
+                var label = OcrTextNormalizer.stripInventoryCompareArtifacts(
+                    valueFirst.groupValues[2].trim(),
+                )
                 label = COMPARE_DELTA_TAIL.replace(label, "").trim()
                 val key = statKey(label)
                 if (key != null) {
@@ -680,9 +684,9 @@ class ItemCardTextParser {
             """^(\d+[.,]\d+)\s*удар\s*/\s*с\s*$""",
             RegexOption.IGNORE_CASE,
         )
-        /** Инвентарный compare vs надетое: `(+24)` / `(-7)` — не бонус предмета. */
+        /** Инвентарный compare vs надетое: `(+24)` / `(-209)` + хвост `|`. */
         private val COMPARE_DELTA_TAIL = Regex(
-            """\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\z""",
+            """\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\|*""",
         )
         private val STAT_LINE = Regex(
             """^([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё\s/]+?)\s+(-?\d+(?:[.,]\d+)?)(?:\s*(%|удар/с))?$""",

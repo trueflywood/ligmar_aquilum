@@ -261,6 +261,42 @@ class ScreenshotItemParserTest {
         assertEquals(ItemQuality.EPIC, withoutBadgeOcr.quality)
     }
 
+    @Test
+    fun light_armor_common_iv_drops_compare_deltas_from_stats() = runBlocking {
+        val variant = "легкая-броня/обычный-iv"
+        val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+        val source = expected.getJSONObject("icon").getString("source")
+        val image = FixtureImages.loadArgb("screenshots/items/$variant/$source")
+        val liveOcr = FixtureImages.loadText("screenshots/items/$variant/ocr.txt")
+
+        val parser = ScreenshotItemParser(
+            textRecognizer = RegionAwareTextRecognizer(
+                defaultText = liveOcr,
+                enchantBadgeText = "",
+                tierBadgeText = "IV",
+            ),
+        )
+        val item = parser.parse(image)
+        assertEquals("Легкая броня", item.name)
+        assertEquals(64, item.power)
+        assertEquals(ItemQuality.COMMON, item.quality)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(116.0, item.stats.single { it.key == "defense" }.value)
+        assertEquals(179.0, item.stats.single { it.key == "resistance" }.value)
+        val delta = Regex("""\([+\-]\d+(?:[.,]\d+)?\)""")
+        for (stat in item.stats) {
+            assertFalse("delta in $stat", delta.containsMatchIn(stat.label))
+            assertFalse("pipe in '${stat.label}'", '|' in stat.label)
+        }
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = summary.substringBefore("--- OCR ---")
+        assertFalse(parsedBlock.contains("(-209)"))
+        assertFalse(parsedBlock.contains("(+43)"))
+        assertTrue(parsedBlock.contains("Защита: 116"))
+        assertTrue(parsedBlock.contains("Сопротивление: 179"))
+        assertEquals("легкая-броня-обыкновенный-iv.png", IconFilename.from(item))
+    }
+
     /**
      * Отдаёт отдельный текст для кропов бейджей иконки
      * ([TextRegionCropper.iconEnchantBadge] / preprocess tier badge).
