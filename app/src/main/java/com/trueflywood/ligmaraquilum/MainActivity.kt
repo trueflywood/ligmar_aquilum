@@ -61,10 +61,9 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             navigationView.setCheckedItem(R.id.nav_home)
             showFragment(HomeFragment(), R.string.nav_home, R.id.nav_home)
-        }
-
-        if (isShareIntent(intent)) {
-            deliverShare(intent)
+            if (isShareIntent(intent)) {
+                deliverShare(intent)
+            }
         }
     }
 

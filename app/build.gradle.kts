@@ -16,8 +16,8 @@ android {
         applicationId = "com.trueflywood.ligmaradvisor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 49
-        versionName = "0.1.48"
+        versionCode = 50
+        versionName = "0.1.49"
     }
 
     signingConfigs {
@@ -106,6 +106,7 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
     // On-device OCR (фаза 2b): Tesseract rus — ML Kit latin не умеет кириллицу.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     // Опциональный fallback / цифры; не используется по умолчанию.

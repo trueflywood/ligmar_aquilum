@@ -24,6 +24,7 @@ object SharedImageStore {
         val file: File,
         val displayName: String,
         val addedAtMs: Long,
+        val sourceKey: String = "",
     )
 
     fun extractStreamUris(intent: Intent?): List<Uri> {
@@ -47,10 +48,17 @@ object SharedImageStore {
             val name = obj.optString("displayName", "screenshot.png")
             val added = obj.optLong("addedAtMs", 0L)
             val fileName = obj.optString("fileName")
+            val sourceKey = obj.optString("sourceKey", "")
             if (id.isBlank() || fileName.isBlank()) continue
             val file = File(dir, fileName)
             if (!file.isFile) continue
-            items += Item(id = id, file = file, displayName = name, addedAtMs = added)
+            items += Item(
+                id = id,
+                file = file,
+                displayName = name,
+                addedAtMs = added,
+                sourceKey = sourceKey,
+            )
         }
         // Новые сверху
         return items.sortedByDescending { it.addedAtMs }
@@ -59,9 +67,15 @@ object SharedImageStore {
     fun importAll(context: Context, uris: List<Uri>): List<Item> {
         if (uris.isEmpty()) return list(context)
         val existing = list(context).toMutableList()
+        val knownSources = existing.map { it.sourceKey }.filter { it.isNotBlank() }.toMutableSet()
+        var added = 0
         for (uri in uris) {
-            existing.add(0, importOne(context, uri))
+            val key = uri.toString()
+            if (key.isNotBlank() && !knownSources.add(key)) continue
+            existing.add(0, importOne(context, uri, key))
+            added++
         }
+        if (added == 0) return existing
         while (existing.size > MAX_ITEMS) {
             val dropped = existing.removeAt(existing.lastIndex)
             dropped.file.delete()
@@ -86,7 +100,7 @@ object SharedImageStore {
         }
     }
 
-    private fun importOne(context: Context, uri: Uri): Item {
+    private fun importOne(context: Context, uri: Uri, sourceKey: String): Item {
         val displayName = guessName(context, uri)
         val id = "${System.currentTimeMillis()}_${displayName.hashCode().toUInt()}"
         val safeExt = displayName.substringAfterLast('.', "png").take(8)
@@ -101,6 +115,7 @@ object SharedImageStore {
             file = target,
             displayName = displayName,
             addedAtMs = System.currentTimeMillis(),
+            sourceKey = sourceKey,
         )
     }
 
@@ -112,7 +127,8 @@ object SharedImageStore {
                     .put("id", item.id)
                     .put("fileName", item.file.name)
                     .put("displayName", item.displayName)
-                    .put("addedAtMs", item.addedAtMs),
+                    .put("addedAtMs", item.addedAtMs)
+                    .put("sourceKey", item.sourceKey),
             )
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

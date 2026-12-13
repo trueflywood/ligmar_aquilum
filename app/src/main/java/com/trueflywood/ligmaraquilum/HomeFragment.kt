@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
 import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
@@ -55,6 +56,8 @@ class HomeFragment : Fragment() {
     private lateinit var adviceHeader: TextView
     private lateinit var adviceResults: LinearLayout
 
+    private val inboxViewModel: ScreenshotInboxViewModel by viewModels()
+
     private var screenshots: List<SharedImageStore.Item> = emptyList()
     private var pendingShareIntent: Intent? = null
     private var suppressCharacterCallback = false
@@ -83,7 +86,12 @@ class HomeFragment : Fragment() {
             output.text = getString(R.string.pick_cancelled)
             return@registerForActivityResult
         }
-        importImageUris(uris, fromGallery = true)
+        val toImport = inboxViewModel.takePickerUris(uris)
+        if (toImport.isEmpty()) {
+            renderScreenshots(SharedImageStore.list(requireContext()))
+            return@registerForActivityResult
+        }
+        importImageUris(toImport, fromGallery = true)
     }
 
     override fun onCreateView(
@@ -144,6 +152,7 @@ class HomeFragment : Fragment() {
         }
         clearShare.setOnClickListener {
             SharedImageStore.clear(requireContext())
+            inboxViewModel.onSelectionCleared()
             clearRecognitionResults()
             clearAdviceResults()
             renderScreenshots(emptyList())
@@ -151,6 +160,7 @@ class HomeFragment : Fragment() {
         }
         recognizeShare.setOnClickListener { recognizeScreenshots() }
         pickFromGallery.setOnClickListener {
+            inboxViewModel.onPickerLaunch()
             pickImages.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
@@ -196,7 +206,12 @@ class HomeFragment : Fragment() {
             output.text = getString(R.string.share_failed)
             return
         }
-        importImageUris(uris, fromGallery = false)
+        val toImport = inboxViewModel.takeShareUris(uris)
+        if (toImport.isEmpty()) {
+            renderScreenshots(SharedImageStore.list(requireContext()))
+            return
+        }
+        importImageUris(toImport, fromGallery = false)
     }
 
     private fun importImageUris(uris: List<Uri>, fromGallery: Boolean) {
