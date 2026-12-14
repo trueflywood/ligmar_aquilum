@@ -1,16 +1,16 @@
 ---
 name: ligmar-gear-advice
-description: Ligmar Advisor gear recommendation rules and tests. Use when changing GearAdvisor, verdicts (GIVE/EQUIP/KEEP/SELL/DISASSEMBLE/STASH), class filters, or GearAdvisorTest for ligmar_aquilum.
+description: Правила и тесты рекомендаций экипировки Ligmar Advisor. Использовать при изменении GearAdvisor, вердиктов (GIVE/EQUIP/KEEP/SELL/DISASSEMBLE/STASH), фильтров классов или GearAdvisorTest для ligmar_aquilum.
 ---
 
-# Ligmar Advisor: gear advice
+# Ligmar Advisor: советы по экипировке
 
-Repo: `trueflywood/ligmar_aquilum`. Push to `main`; no PR unless asked.
+Репозиторий: `trueflywood/ligmar_aquilum`. Пуш в `main`; PR только если попросили.
 
-Advice is covered by unit tests on a ready `ParsedItem` (`GearAdvisorTest`), not by screenshot OCR fixtures. OCR/parse bugs use skill `ligmar-ocr-release`.
+Советы покрываются unit-тестами на готовом `ParsedItem` (`GearAdvisorTest`), а не screenshot OCR-фикстурами. OCR/parse-баги — скилл `ligmar-ocr-release`.
 
-## When new rules contradict old tests
+## Когда новые правила противоречат старым тестам
 
-If a new recommendation requirement **contradicts** existing advice (old `GearAdvisorTest` / verdict cases fail, or two owner requests disagree): **stop and ask** how the advisor should behave.
+Если новое требование к рекомендациям **противоречит** уже существующим советам (падают старые кейсы `GearAdvisorTest` / вердикты, или два запроса владельца расходятся): **остановись и спроси**, как должен вести себя советник.
 
-Do not silently rewrite old tests to match the new request, and do not ignore the new request to keep old tests green. Wait for an explicit choice, then update tests and code together.
+Не переписывай молча старые тесты под новый запрос и не игнорируй новый запрос ради зелёных старых тестов. Дождись явного выбора, затем обновляй тесты и код вместе.

@@ -1,27 +1,27 @@
 ---
 name: ligmar-ocr-release
-description: Ligmar Advisor OCR bugfix ritual and release APK handoff. Use when fixing item-card OCR/parse, assembleRelease, or GitHub Release for ligmar_aquilum. Fixture layout lives in ligmar-ocr-fixtures.
+description: Ритуал фикса OCR-багов Ligmar Advisor и handoff release APK. Использовать при фиксе OCR/parse карточек предметов, assembleRelease или GitHub Release для ligmar_aquilum. Раскладка фикстур — в ligmar-ocr-fixtures.
 ---
 
-# Ligmar Advisor: OCR bug → fix → APK handoff
+# Ligmar Advisor: OCR-баг → фикс → handoff APK
 
-Repo: `trueflywood/ligmar_aquilum`. Push to `main`; no PR unless asked.
+Репозиторий: `trueflywood/ligmar_aquilum`. Пуш в `main`; PR только если попросили.
 
-## When an OCR/parse bug is reported
+## Когда сообщили об OCR/parse-баге
 
-1. **Fixture first.** Add or update the example under `app/src/test/resources/screenshots/items/` **before** the recognition fix lands. Layout, naming, required files, and counting → skill `ligmar-ocr-fixtures`.
-2. Item **уровень** is always I–VIII: never leave UNKNOWN or print `?`.
-3. Run unit recognition tests on **that** fixture, then on **all** screenshot fixtures (`./gradlew :app:testDebugUnitTest`). Do not assembleRelease/APK until green.
+1. **Сначала фикстура.** Добавь или обнови пример в `app/src/test/resources/screenshots/items/` **до** фикса распознавания. Раскладка, имена, обязательные файлы и подсчёт → скилл `ligmar-ocr-fixtures`.
+2. **Уровень** предмета всегда I–VIII: никогда не оставляй UNKNOWN и не пиши `?`.
+3. Прогони unit-тесты распознавания на **этой** фикстуре, затем на **всех** screenshot-фикстурах (`./gradlew :app:testDebugUnitTest`). Не делай assembleRelease/APK, пока не зелёные.
 
-## When sending a build to the user
+## Когда отдаёшь сборку пользователю
 
-- Direct APK URL, not only the Release page:  
+- Прямой URL APK, не только страница Release:  
   `https://github.com/trueflywood/ligmar_aquilum/releases/download/vX.Y.Z/LigmarAdvisor_X.Y.Z.apk`
-- Include **how many screenshot fixtures** recognition ran against (count of `items/` variant folders — see `ligmar-ocr-fixtures`). Also report unit-test totals if useful.
+- Укажи **сколько screenshot-фикстур** прогоняло распознавание (число папок вариантов `items/` — см. `ligmar-ocr-fixtures`). Итоги unit-тестов тоже можно сообщить, если полезно.
 
-## Related (do not skip)
+## Связанное (не пропускать)
 
-- Comparison deltas like `(-209)` / `(+43)` next to stats are not for advice; strip them from parsed stat names/values.
-- Signing: env `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; never commit or log values.
+- Дельты сравнения вроде `(-209)` / `(+43)` рядом со статами не для совета; срезай их из разобранных имён/значений статов.
+- Подпись: env `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; никогда не коммить и не логируй значения.
 
-Advice conflicts (new recommendation rules vs old `GearAdvisorTest`) live in skill `ligmar-gear-advice`.
+Конфликты советов (новые правила рекомендаций vs старые `GearAdvisorTest`) — в скилле `ligmar-gear-advice`.

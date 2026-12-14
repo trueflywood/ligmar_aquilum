@@ -1,24 +1,24 @@
 ---
 name: ligmar-ocr-fixtures
-description: Ligmar Advisor screenshot fixture library under screenshots/items. Use when adding or updating item-card fixtures from any source (chat, another agent, bulk import), not only OCR bugfixes.
+description: Библиотека screenshot-фикстур Ligmar Advisor в screenshots/items. Использовать при добавлении или обновлении фикстур карточек предметов из любого источника (чат, другой агент, массовый импорт), не только при OCR-багфиксах.
 ---
 
-# Ligmar Advisor: screenshot fixture library
+# Ligmar Advisor: библиотека screenshot-фикстур
 
-Repo: `trueflywood/ligmar_aquilum`. Root: `app/src/test/resources/screenshots/items/`.
+Репозиторий: `trueflywood/ligmar_aquilum`. Корень: `app/src/test/resources/screenshots/items/`.
 
-## When
+## Когда
 
-Add or update fixtures whenever a new item-card example arrives — from chat, another agent, bulk import, or a regression case. This skill covers the **library layout**, not the OCR bug→fix→APK ritual.
+Добавляй или обновляй фикстуры, как только появляется новый пример карточки предмета — из чата, от другого агента, при массовом импорте или как регрессионный кейс. Этот скилл про **раскладку библиотеки**, а не про ритуал OCR-баг → фикс → APK.
 
-- OCR/parse bugfix + release APK → skill `ligmar-ocr-release` (fixture first, then recognition tests, then APK).
-- Gear advice / `GearAdvisor` rules → skill `ligmar-gear-advice`.
+- Фикс OCR/parse + release APK → скилл `ligmar-ocr-release` (сначала фикстура, потом тесты распознавания, потом APK).
+- Советы по экипировке / правила `GearAdvisor` → скилл `ligmar-gear-advice`.
 
-Do **not** assemble or ship an APK from this skill alone.
+**Не** собирай и не выкладывай APK только из этого скилла.
 
-## Path layout
+## Раскладка путей
 
-One **variant** = one folder (same item name ≠ same fixture):
+Один **вариант** = одна папка (одно имя предмета ≠ одна фикстура):
 
 ```
 items/{имя}/{редкость}-{tier}[-plusN]/
@@ -26,45 +26,45 @@ items/{имя}/{редкость}-{tier}[-plusN]/
 
 | Segment | Rule |
 | --- | --- |
-| `{имя}` | Cyrillic kebab-case, lowercase (`волшебный-капюшон`, `легкая-броня`) |
-| `{редкость}` | Prefer `обыкновенный` / `редкий` / `эпический`. UI may show «Обычный»; some existing folders use `обычный` — keep that name if the folder already exists |
-| `{tier}` | Lowercase roman `i`–`viii` |
-| `[-plusN]` | Enchant only; omit if none (`plus2`, `plus3`) |
+| `{имя}` | Кириллический kebab-case, нижний регистр (`волшебный-капюшон`, `легкая-броня`) |
+| `{редкость}` | Предпочтительно `обыкновенный` / `редкий` / `эпический`. В UI может быть «Обычный»; в части существующих папок — `обычный` — сохраняй имя, если папка уже есть |
+| `{tier}` | Строчные римские `i`–`viii` |
+| `[-plusN]` | Только зачарование; опускай, если нет (`plus2`, `plus3`) |
 
-Examples: `волшебный-капюшон/редкий-ii-plus2/`, `волшебные-брюки/эпический-iv/`, `флакон-здоровья/обыкновенный-iii/`.
+Примеры: `волшебный-капюшон/редкий-ii-plus2/`, `волшебные-брюки/эпический-iv/`, `флакон-здоровья/обыкновенный-iii/`.
 
 ### ё / е
 
-Match **existing** item folder names. Current library uses `е`, not `ё` (`легкая-броня`, `тяжелая-броня`, `легкое-наголовье`). Do not invent a new spelling next to an existing one.
+Совпадай с **существующими** именами папок предметов. Сейчас в библиотеке `е`, не `ё` (`легкая-броня`, `тяжелая-броня`, `легкое-наголовье`). Не вводи новое написание рядом с уже существующим.
 
-### One folder per variant
+### Одна папка на вариант
 
-Same display name with different rarity, tier, enchant, or stats = **separate** variant folders. Example: `волшебные-брюки/эпический-iii` and `волшебные-брюки/эпический-iv` are two fixtures.
+Одно отображаемое имя при разной редкости, tier, зачаровании или статах = **отдельные** папки вариантов. Пример: `волшебные-брюки/эпический-iii` и `волшебные-брюки/эпический-iv` — две фикстуры.
 
-## Required files
+## Обязательные файлы
 
 | File | Must contain |
 | --- | --- |
-| Screenshot frame(s) | At least one of: `full.jpg` (single frame); `full_a.jpg`/`full_b.jpg` (duplicates of the same variant — do not overwrite an existing `full.jpg`); or `top.jpg`+`bottom.jpg` (scroll; stitch vertically) |
-| `{имя}-{редкость}-{tier}[-plusN].png` | Icon crop flush to the rarity frame (no outer padding, no action buttons) |
-| `expected.json` | Ground truth for recognition (see shape below) |
-| `ocr.txt` | Synthetic/canonical tooltip text for JVM `ItemCardTextParser` tests (not raw ML Kit output) |
+| Screenshot frame(s) | Хотя бы одно из: `full.jpg` (один кадр); `full_a.jpg`/`full_b.jpg` (дубликаты того же варианта — не перезаписывай существующий `full.jpg`); или `top.jpg`+`bottom.jpg` (скролл; склеивать по вертикали) |
+| `{имя}-{редкость}-{tier}[-plusN].png` | Кроп иконки вплотную к рамке редкости (без внешнего padding, без кнопок действий) |
+| `expected.json` | Эталон для распознавания (формат ниже) |
+| `ocr.txt` | Синтетический/канонический текст тултипа для JVM-тестов `ItemCardTextParser` (не сырой вывод ML Kit) |
 
-Item **уровень**/tier is always I–VIII: never leave UNKNOWN or `?`.
+**Уровень**/tier предмета всегда I–VIII: никогда не оставляй UNKNOWN и не пиши `?`.
 
-## `expected.json` shape (from real fixtures)
+## Форма `expected.json` (по реальным фикстурам)
 
-Top-level:
+Верхний уровень:
 
-- `id` — path relative to `items/` (`легкая-броня/обычный-iv`)
+- `id` — путь относительно `items/` (`легкая-броня/обычный-iv`)
 - `phase` — `"2b"`
-- `singleFrame` — `true` when one full frame (omit or false for top+bottom)
-- `note` — short human note
+- `singleFrame` — `true`, если один полный кадр (опускай или false для top+bottom)
+- `note` — короткая человеческая заметка
 - `frames[]` — `{ file, role, covers[, duplicate] }` (`role`: `full` / `top` / `bottom`)
 - `icon` — `{ file, source, bbox: {x,y,width,height}[, tierBadge, enchantBadge, note] }`
-- `expected` — parsed card fields
+- `expected` — разобранные поля карточки
 
-Gear example (`волшебный-капюшон/редкий-ii-plus2`):
+Пример экипировки (`волшебный-капюшон/редкий-ii-plus2`):
 
 ```json
 {
@@ -97,25 +97,25 @@ Gear example (`волшебный-капюшон/редкий-ii-plus2`):
 }
 ```
 
-Scroll / multi-stat gear (`волшебные-брюки/эпический-iv`): `frames` use `top.jpg`+`bottom.jpg`; stats may include `bonus` and `range`; `gemSockets` when present.
+Скролл / экипировка с несколькими статами (`волшебные-брюки/эпический-iv`): в `frames` — `top.jpg`+`bottom.jpg`; в статах могут быть `bonus` и `range`; `gemSockets`, если есть.
 
-Potion example (`флакон-здоровья/эпический-ii`): `expected.kind` = `"potion"`; `effect` / `activation` / powder in `requirements` instead of gear stats.
+Пример зелья (`флакон-здоровья/эпический-ii`): `expected.kind` = `"potion"`; `effect` / `activation` / порошок в `requirements` вместо статов экипировки.
 
-Inventory chrome / compare deltas (e.g. `легкая-броня/обычный-iv`): optional `expected.ui` (`context`, `primaryAction`, `chrome`, `compareDeltas`). Strip `(±N)` compare tails from parsed stat labels in recognition code — they are not advice inputs.
+Хром инвентаря / дельты сравнения (напр. `легкая-броня/обычный-iv`): опционально `expected.ui` (`context`, `primaryAction`, `chrome`, `compareDeltas`). В коде распознавания срезай хвосты сравнения `(±N)` у подписей статов — они не вход для совета.
 
-## How to count fixtures
+## Как считать фикстуры
 
-Count **variant folders** (directories under `items/{имя}/` that contain `expected.json`), not item-name folders and not Gradle unit-test totals.
+Считай **папки вариантов** (каталоги под `items/{имя}/`, в которых есть `expected.json`), а не папки имён предметов и не число unit-тестов Gradle.
 
 ```bash
 find app/src/test/resources/screenshots/items -mindepth 2 -maxdepth 2 -type d | wc -l
 # or: folders with expected.json — same as FixtureImages.listVariantDirs()
 ```
 
-## After adding
+## После добавления
 
-1. Run unit recognition tests for the new/changed fixture, then the full suite: `./gradlew :app:testDebugUnitTest`.
-2. Keep green before any recognition fix lands on top of the fixture.
-3. Do not ship APK from this skill; handoff is `ligmar-ocr-release`.
+1. Прогони unit-тесты распознавания для новой/изменённой фикстуры, затем весь набор: `./gradlew :app:testDebugUnitTest`.
+2. Держи зелёный статус до того, как поверх фикстуры ляжет фикс распознавания.
+3. Не выкладывай APK из этого скилла; handoff — `ligmar-ocr-release`.
 
-Canonical catalog notes also live in `app/src/test/resources/screenshots/items/README.md` — update that list when adding notable variants.
+Канонические заметки каталога также в `app/src/test/resources/screenshots/items/README.md` — обновляй список при добавлении заметных вариантов.
