@@ -1,0 +1,58 @@
+{
+  "id": "тяжелые-сапоги/редкий-iii-p56",
+  "phase": "2b",
+  "singleFrame": false,
+  "note": "Скролл: top + bottom. Ролл +39 защита [12-45]. Без заточки; одна пустая ячейка. Коллизия с редкий-iii (мана, мощь 56).",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements_partial"]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "icon": {
+    "file": "тяжелые-сапоги-редкий-iii.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 378,
+      "y": 61,
+      "width": 94,
+      "height": 107
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по синей рамке; III; 1 ромб; без заточки. REUSE из Files."
+  },
+  "expected": {
+    "name": "Тяжелые сапоги",
+    "power": 56,
+    "slot": "Ступни",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": { "value": 151 },
+      "resistance": { "value": 64 },
+      "defenseAffix": { "value": 39, "range": [12, 45] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 17,
+      "strength": 41,
+      "agility": 12
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "defense": 81,
+        "resistance": -48
+      }
+    }
+  }
+}

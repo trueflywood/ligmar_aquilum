@@ -1,0 +1,61 @@
+{
+  "id": "легкие-штаны/редкий-iii",
+  "phase": "2b",
+  "singleFrame": false,
+  "note": "Скролл: top + bottom. Ролл -13% требования. Без заточки; одна пустая ячейка. Сила/ловкость 15/16 — сниженные требования.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements_partial"]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкие-штаны-редкий-iii.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 385,
+      "y": 54,
+      "width": 94,
+      "height": 107
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по синей рамке; III; ромб ячейки; без заточки. Авто-bbox низковат — в expected высота 107; файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Легкие штаны",
+    "power": 54,
+    "slot": "Ноги",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": { "value": 80 },
+      "resistance": { "value": 125 },
+      "requirementsReduction": { "value": -13, "unit": "%", "range": [10, 20] }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 16,
+      "strength": 15,
+      "agility": 16
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "defense": -7,
+        "resistance": -11
+      }
+    }
+  }
+}

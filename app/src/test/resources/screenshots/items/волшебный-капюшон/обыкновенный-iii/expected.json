@@ -1,0 +1,53 @@
+{
+  "id": "волшебный-капюшон/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Один кадр без скролла. В UI «Обычный»; slug — обыкновенный. Без заточки; одна пустая ячейка. Сравнение маны (-4) — UI-дельта, в expected не входит.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебный-капюшон-обыкновенный-iii.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 385,
+      "y": 52,
+      "width": 94,
+      "height": 116
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по серой рамке; III; ромб ячейки; без заточки; без кнопок «Надеть» / «В тайник». Авто-кроп по рамке на этом кадре не сработал — bbox вручную; файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Волшебный капюшон",
+    "power": 27,
+    "slot": "Голова",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "mana": { "value": 40 }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 14,
+      "strength": 11
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "mana": -4
+      }
+    }
+  }
+}

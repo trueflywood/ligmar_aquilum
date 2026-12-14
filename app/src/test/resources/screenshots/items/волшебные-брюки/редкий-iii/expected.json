@@ -1,0 +1,59 @@
+{
+  "id": "волшебные-брюки/редкий-iii",
+  "phase": "2b",
+  "singleFrame": false,
+  "note": "Скролл: top + bottom. Ролл +9 здоровье [5-10]. Без заточки; две пустые ячейки.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements_partial"]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебные-брюки-редкий-iii.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 379,
+      "y": 64,
+      "width": 94,
+      "height": 107
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по синей рамке; III; 2 ромба; без заточки. Авто-bbox низковат — в expected высота 107; файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Волшебные брюки",
+    "power": 56,
+    "slot": "Ноги",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": { "value": 20 },
+      "resistance": { "value": 191 },
+      "health": { "value": 9, "range": [5, 10] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 16,
+      "strength": 11,
+      "intellect": 23
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "defense": -67,
+        "resistance": 55
+      }
+    }
+  }
+}

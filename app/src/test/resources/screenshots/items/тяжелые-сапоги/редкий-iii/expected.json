@@ -1,0 +1,62 @@
+{
+  "id": "тяжелые-сапоги/редкий-iii",
+  "phase": "2b",
+  "singleFrame": false,
+  "note": "Скролл: top — карточка; bottom — требования. Роллы +15 мана и +30 сопротивление. Без заточки; одна пустая ячейка.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements_partial"]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "icon": {
+    "file": "тяжелые-сапоги-редкий-iii.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 382,
+      "y": 62,
+      "width": 94,
+      "height": 107
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по синей рамке; III; ромб ячейки; без заточки. Файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Тяжелые сапоги",
+    "power": 56,
+    "slot": "Ступни",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": { "value": 151 },
+      "resistance": { "value": 64 },
+      "mana": { "value": 15, "range": [8, 30] },
+      "resistanceAffix": { "value": 30, "range": [14, 45] }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 17,
+      "strength": 41,
+      "agility": 12
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "defense": 133,
+        "resistance": -102
+      }
+    }
+  }
+}

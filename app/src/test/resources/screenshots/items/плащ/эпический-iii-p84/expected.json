@@ -1,0 +1,47 @@
+{
+  "id": "плащ/эпический-iii-p84",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Другой ролл от эпический-iii (мощь 81, мана). Без заточки; без ячеек. Диапазоны [1-3]/[1-2] у роллов.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "плащ-эпический-iii.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 401,
+      "y": 50,
+      "width": 94,
+      "height": 107
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по фиолетовой рамке; III; без заточки. Авто-bbox низковат — в expected высота 107; файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Плащ",
+    "power": 84,
+    "slot": "Плечи",
+    "tier": "III",
+    "quality": "Эпический",
+    "stats": {
+      "evasion": { "value": 49 },
+      "healthRegen": { "value": 2, "range": [1, 3] },
+      "vitality": { "value": 1, "range": [1, 2] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 17
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "evasion": 4
+      }
+    }
+  }
+}

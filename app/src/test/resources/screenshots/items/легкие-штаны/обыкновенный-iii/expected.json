@@ -1,0 +1,61 @@
+{
+  "id": "легкие-штаны/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": false,
+  "note": "Скролл: top — карточка; bottom — требования с ловкостью. В UI «Обычный»/«Легкие»; slug — обыкновенный, легкие. Без заточки; одна пустая ячейка.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements_partial"]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкие-штаны-обыкновенный-iii.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 380,
+      "y": 50,
+      "width": 94,
+      "height": 116
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по серой рамке; III; ромб ячейки; без заточки. Авто-кроп не сработал — bbox вручную; файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Легкие штаны",
+    "power": 27,
+    "slot": "Ноги",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "defense": { "value": 73 },
+      "resistance": { "value": 114 }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 16,
+      "strength": 17,
+      "agility": 18
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "defense": 53,
+        "resistance": -77
+      }
+    }
+  }
+}

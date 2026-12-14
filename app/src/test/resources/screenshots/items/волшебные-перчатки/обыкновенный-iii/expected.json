@@ -1,0 +1,61 @@
+{
+  "id": "волшебные-перчатки/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": false,
+  "note": "Скролл: top — карточка до силы; bottom — полный блок требований с интеллектом. В UI «Обычный»; slug — обыкновенный. Без заточки; одна пустая ячейка.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "icon": {
+    "file": "волшебные-перчатки-обыкновенный-iii.png",
+    "source": "top.jpg",
+    "bbox": {
+      "x": 390,
+      "y": 55,
+      "width": 94,
+      "height": 116
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по серой рамке; III; ромб ячейки; без заточки. Авто-bbox узкий — в expected 94×116; файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Волшебные перчатки",
+    "power": 27,
+    "slot": "Руки",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "defense": { "value": 10 },
+      "resistance": { "value": 94 }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 15,
+      "strength": 12,
+      "intellect": 25
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "defense": -1,
+        "resistance": -9
+      }
+    }
+  }
+}

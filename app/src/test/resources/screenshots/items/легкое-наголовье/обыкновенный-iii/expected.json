@@ -1,0 +1,51 @@
+{
+  "id": "легкое-наголовье/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Один кадр. В UI «Обычный»; slug — обыкновенный. Две пустые ячейки. Без заточки.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкое-наголовье-обыкновенный-iii.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 380,
+      "y": 50,
+      "width": 94,
+      "height": 116
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по серой рамке; III; 2 ромба; без заточки. Авто-кроп не сработал — bbox вручную; файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Легкое наголовье",
+    "power": 27,
+    "slot": "Голова",
+    "tier": "III",
+    "quality": "Обыкновенный",
+    "qualityUiLabel": "Обычный",
+    "stats": {
+      "evasion": { "value": 20 }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 14,
+      "strength": 18
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "evasion": 6
+      }
+    }
+  }
+}

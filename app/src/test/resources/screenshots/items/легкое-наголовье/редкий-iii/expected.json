@@ -1,0 +1,47 @@
+{
+  "id": "легкое-наголовье/редкий-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Один кадр. Ролл +29 сопротивление [22-80]. Без заточки; без ячеек на карточке. Зелёная дельта уклонения (+8) — UI.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкое-наголовье-редкий-iii.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 392,
+      "y": 59,
+      "width": 94,
+      "height": 107
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по синей рамке; III; без заточки. Файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Легкое наголовье",
+    "power": 54,
+    "slot": "Голова",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "evasion": { "value": 22 },
+      "resistanceAffix": { "value": 29, "range": [22, 80] }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 14,
+      "strength": 18
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "evasion": 8
+      }
+    }
+  }
+}

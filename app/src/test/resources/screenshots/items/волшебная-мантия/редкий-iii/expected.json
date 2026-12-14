@@ -1,0 +1,72 @@
+{
+  "id": "волшебная-мантия/редкий-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Один кадр без скролла. Ролл +120 сопротивление [40-124]. Без заточки; одна пустая ячейка. Сравнения (−2)/(−16) — UI-дельты.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "волшебная-мантия-редкий-iii.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 389,
+      "y": 55,
+      "width": 94,
+      "height": 116
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по синей рамке; III; ромб ячейки; без заточки. Авто-bbox обрезал низ — в expected высота 116 до ромба; файл иконки из Files (reuse)."
+  },
+  "expected": {
+    "name": "Волшебная мантия",
+    "power": 56,
+    "slot": "Грудь",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": {
+        "value": 18
+      },
+      "resistance": {
+        "value": 174
+      },
+      "resistanceAffix": {
+        "value": 120,
+        "range": [
+          40,
+          124
+        ]
+      }
+    },
+    "gemSockets": [
+      {
+        "state": "empty",
+        "label": "Пустая ячейка"
+      }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 13
+    },
+    "ui": {
+      "primaryAction": "Надеть",
+      "compareDeltas": {
+        "defense": -2,
+        "resistance": -16
+      }
+    }
+  }
+}
