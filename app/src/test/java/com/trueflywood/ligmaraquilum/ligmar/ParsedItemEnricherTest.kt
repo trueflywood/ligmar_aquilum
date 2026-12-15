@@ -1,5 +1,6 @@
 package com.trueflywood.ligmaraquilum.ligmar
 
+import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
@@ -81,6 +82,35 @@ class ParsedItemEnricherTest {
         assertTrue(ParsedItemEnricher.namesMatch("Волшебные брюки", "волшебные брюки"))
         assertTrue(ParsedItemEnricher.namesMatch("Шлем берсерка", "Шлем берсерка"))
         assertNull(ParsedItemEnricher.normalizeName("   "))
+    }
+
+    @Test
+    fun doesNotFillSocketsFromNoteWhenOcrHasNone() {
+        // Регрессия: «Легкая броня» Epic III без строк ячеек → не «7 пустых / 7» из md.
+        val note = ItemNoteParser.parse(
+            markdown = """
+                # Лёгкая броня
+                Слот: Грудь
+                Ячейки: ◆◆◆◆◆◆◆
+            """.trimIndent(),
+            notePath = "Ligmar Online/Предметы/Грудь/Лёгкая броня.md",
+        )
+        assertTrue("note fixture must claim sockets", note.gemSockets.total > 0)
+
+        val ocr = ParsedItem(
+            name = "Легкая броня",
+            power = 85,
+            slotLabel = "Грудь",
+            slot = Slot.ARMOR,
+            tier = ItemRank.III,
+            quality = ItemQuality.EPIC,
+            gemSockets = GemSockets.NONE,
+            confidence = 1f,
+        )
+        val enriched = ParsedItemEnricher.enrich(ocr, note)
+        assertEquals(GemSockets.NONE, enriched.gemSockets)
+        assertEquals(0, enriched.gemSockets.total)
+        assertEquals(0, enriched.gemSockets.empty)
     }
 
     private fun readFixture(path: String): String {

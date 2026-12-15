@@ -38,7 +38,9 @@ object ParsedItemEnricher {
         val name = chooseName(item.name, note.name)
         val power = item.power ?: variant?.power ?: note.power
         val stats = if (item.stats.isNotEmpty()) item.stats else note.stats
-        val sockets = if (item.gemSockets.total > 0) item.gemSockets else note.gemSockets
+        // Ячейки — свойство конкретного ролла на карточке. Без строк OCR → NONE,
+        // не подтягиваем шаблон из md (иначе ложные «7 пустых / 7»).
+        val sockets = item.gemSockets
         val requirements = mergeRequirements(item.requirements, note.requirements)
         val kind = item.kind?.takeIf { it.isNotBlank() } ?: note.kind
 

@@ -275,7 +275,7 @@ object ItemNoteParser {
         val emptyCount = Regex("""пустая ячейка""", RegexOption.IGNORE_CASE)
             .findAll(markdown)
             .count()
-        if (emptyCount > 0) return GemSockets(total = emptyCount, empty = emptyCount)
+        if (emptyCount > 0) return GemSockets.of(total = emptyCount, empty = emptyCount)
         return GemSockets.NONE
     }
 

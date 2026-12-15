@@ -2,7 +2,7 @@
   "id": "легкая-броня/эпический-iii",
   "phase": "2b",
   "singleFrame": true,
-  "note": "Дубли full_a (диалог) / full_b (полный экран). Inbox10: armor_c/armor_d отброшены как дубли (c — другой кроп того же диалога; d ≈ b по пикселям). Без заточки.",
+  "note": "Дубли full_a/full_b (inbox) + full_c (надето, без строк «Пустая ячейка»). Регрессия ложных 7 ячеек из Aquilum note. Max сокетов = 4; без строк ячеек → GemSockets.NONE.",
   "frames": [
     {
       "file": "full_a.jpg",
@@ -12,6 +12,12 @@
     },
     {
       "file": "full_b.jpg",
+      "role": "full",
+      "duplicate": true,
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    },
+    {
+      "file": "full_c.jpg",
       "role": "full",
       "duplicate": true,
       "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
@@ -42,6 +48,7 @@
       "resistanceAffix": { "value": 32, "range": [22, 80] },
       "stealth": { "value": 1, "range": [1, 2] }
     },
+    "gemSockets": [],
     "requirements": {
       "world": "I",
       "level": 13,

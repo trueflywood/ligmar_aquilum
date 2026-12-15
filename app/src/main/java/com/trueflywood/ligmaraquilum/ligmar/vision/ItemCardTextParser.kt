@@ -412,8 +412,9 @@ class ItemCardTextParser {
             tier = recoverTierFromLines(lines)
         }
 
+        // Без строк «Пустая ячейка»/◆ — всегда NONE; иначе кап ≤ MAX_TOTAL.
         val sockets = if (emptySockets > 0) {
-            GemSockets(total = emptySockets, empty = emptySockets)
+            GemSockets.of(total = emptySockets, empty = emptySockets)
         } else {
             GemSockets.NONE
         }

@@ -28,5 +28,9 @@ class EnumsTest {
         assertEquals(Slot.AMULET, Slot.parse("Шея"))
         assertEquals(2, GemSockets.parse("◆◆").empty)
         assertEquals(1, GemSockets.parse("1/3").filled)
+        assertEquals(GemSockets.MAX_TOTAL, GemSockets.parse("7 пустых").total)
+        assertEquals(GemSockets.MAX_TOTAL, GemSockets.parse("7 пустых").empty)
+        assertEquals(GemSockets.MAX_TOTAL, GemSockets.of(total = 7, empty = 7).total)
+        assertEquals(0, GemSockets.of(total = 0, empty = 0).total)
     }
 }

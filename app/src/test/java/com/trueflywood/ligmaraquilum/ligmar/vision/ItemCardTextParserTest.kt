@@ -1,5 +1,6 @@
 package com.trueflywood.ligmaraquilum.ligmar.vision
 
+import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
@@ -94,6 +95,51 @@ class ItemCardTextParserTest {
         assertEquals(2, item.enchant)
         assertTrue(item.stats.any { it.key == "mana" && it.value == 22.0 })
         assertEquals(7, item.requirements.level)
+    }
+
+    @Test
+    fun light_armor_epic_iii_no_socket_lines_is_none() {
+        // Live: Epic III «Легкая броня» надето — OCR без «Пустая ячейка», не 7 ячеек.
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/легкая-броня/эпический-iii/ocr.txt",
+        )
+        assertFalse(ocr.contains("Пустая ячейка", ignoreCase = true))
+        assertFalse(ocr.contains("◆"))
+
+        val item = ItemCardTextParser().parse(ocr)
+        assertEquals("Легкая броня", item.name)
+        assertEquals(85, item.power)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        assertEquals(GemSockets.NONE, item.gemSockets)
+        assertEquals(0, item.gemSockets.total)
+        assertEquals(0, item.gemSockets.empty)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = summary.substringBefore("--- OCR ---")
+        assertFalse("false sockets: $parsedBlock", parsedBlock.contains("Ячейки:"))
+    }
+
+    @Test
+    fun caps_empty_socket_lines_at_max_total() {
+        val ocr = """
+            Легкая броня
+            85 Мощь предмета
+            Грудь
+            III уровень — Эпический
+            Пустая ячейка
+            Пустая ячейка
+            Пустая ячейка
+            Пустая ячейка
+            Пустая ячейка
+            Пустая ячейка
+            Пустая ячейка
+            Требования
+            Уровень: 13
+        """.trimIndent()
+        val item = ItemCardTextParser().parse(ocr)
+        assertEquals(GemSockets.MAX_TOTAL, item.gemSockets.total)
+        assertEquals(GemSockets.MAX_TOTAL, item.gemSockets.empty)
     }
 
     @Test
