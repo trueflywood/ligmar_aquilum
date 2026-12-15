@@ -39,6 +39,8 @@ class ItemCardTextParser {
         var inRequirements = false
         var world: ItemRank? = null
         var level: Int? = null
+        /** Качество строки уровня: выше = надёжнее (`Уровень: 17` > обрывок). */
+        var levelQuality = -1
         var strength: Int? = null
         var agility: Int? = null
         var intellect: Int? = null
@@ -108,7 +110,9 @@ class ItemCardTextParser {
             }
             if (REQ_LEVEL.find(line) != null) {
                 inRequirements = true
-                level = INT.find(line)?.value?.toIntOrNull()
+                val chosen = preferRequirementLevel(level, levelQuality, line)
+                level = chosen.first
+                levelQuality = chosen.second
                 continue
             }
 
@@ -164,8 +168,11 @@ class ItemCardTextParser {
                 when {
                     line.startsWith("Мир", ignoreCase = true) ->
                         world = ItemRank.parse(line.substringAfter(':', line.substringAfter(' ')).trim())
-                    line.startsWith("Уровень", ignoreCase = true) ->
-                        level = INT.find(line)?.value?.toIntOrNull()
+                    line.startsWith("Уровень", ignoreCase = true) -> {
+                        val chosen = preferRequirementLevel(level, levelQuality, line)
+                        level = chosen.first
+                        levelQuality = chosen.second
+                    }
                     line.startsWith("Сила", ignoreCase = true) ->
                         strength = INT.find(line)?.value?.toIntOrNull()
                     line.startsWith("Ловкость", ignoreCase = true) ->
@@ -466,6 +473,31 @@ class ItemCardTextParser {
     }
 
     /**
+     * Требование уровня: предпочитать «Уровень: 17» над обрывком OCR «уровень: 1/».
+     * Мусор не задаёт значение; более чистая строка может заменить более слабую.
+     */
+    private fun preferRequirementLevel(
+        current: Int?,
+        currentQuality: Int,
+        line: String,
+    ): Pair<Int?, Int> {
+        if (OcrTextNormalizer.isJunkRequirementLevelLine(line)) {
+            return current to currentQuality
+        }
+        val candidate = INT.find(line)?.value?.toIntOrNull()
+            ?: return current to currentQuality
+        val quality = when {
+            REQ_LEVEL_CLEAN.matches(line.trim()) -> 2
+            REQ_LEVEL.containsMatchIn(line) -> 1
+            else -> 0
+        }
+        if (current == null || quality > currentQuality) {
+            return candidate to quality
+        }
+        return current to currentQuality
+    }
+
+    /**
      * Второй проход: «IV уровень — Редкий», «П уровень», голый «III», «Редкий III».
      * Строки требований «Уровень: 19» пропускаем.
      */
@@ -640,7 +672,8 @@ class ItemCardTextParser {
             l.startsWith("мана") && !l.contains("восст") -> "mana"
             l.contains("восстановление маны") || l.contains("регенерация маны") -> "manaRegen"
             l.startsWith("здоров") && !l.contains("восст") -> "health"
-            l.contains("восстановление здоровья") || l.contains("регенерация здоровья") -> "healthRegen"
+            l.contains("восстановление здоровья") || l.contains("регенерация здоровья") ||
+                (l.contains("восст") && l.contains("здоров")) -> "healthRegen"
             l.startsWith("защит") -> "defense"
             l.startsWith("уклон") -> "evasion"
             l.startsWith("сопрот") -> "resistance"
@@ -652,7 +685,9 @@ class ItemCardTextParser {
             l.startsWith("живуч") || l.startsWith("vital") -> "vitality"
             l.startsWith("заметн") || l.startsWith("видимост") -> "visibility"
             l.contains("получаемый") && l.contains("физ") -> "physicalDamageTaken"
-            l.contains("снижение требований") -> "requirementsReduction"
+            // UI: «-13% Требования [10-20]» / полное «Снижение требований».
+            l.contains("снижение требований") || l == "требования" ||
+                (l.contains("требован") && !l.startsWith("для ")) -> "requirementsReduction"
             else -> null
         }
     }
@@ -689,6 +724,8 @@ class ItemCardTextParser {
         )
         private val REQ_WORLD = cyr("""^мир\s*:""")
         private val REQ_LEVEL = cyr("""^уровень\s*:""")
+        /** Чистое требование: `Уровень: 17` без хвоста `/` или мусора. */
+        private val REQ_LEVEL_CLEAN = cyr("""^уровень\s*:\s*\d+\s*$""")
         private val AFFIX_PREFIX = Regex("""^[+\-]\d""")
         private val PLUS_AFFIX = Regex(
             // `+5 Меткость [4-8]` / `-1% Получаемый физ. урон [1-1]`

@@ -97,6 +97,36 @@ class ItemCardTextParserTest {
     }
 
     @Test
+    fun magic_boots_common_iii_prefers_level_17_over_slash_junk() {
+        // Live dump: «Уровень: 17» + хвост «уровень: 1/» → сводка была «Ур. 1».
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/волшебные-башмаки/обыкновенный-iii/ocr.txt",
+        )
+        assertTrue(ocr.contains("Уровень: 17"))
+        assertTrue(ocr.contains("уровень: 1/"))
+
+        val item = ItemCardTextParser().parse(ocr)
+        assertEquals("Волшебные башмаки", item.name)
+        assertEquals(27, item.power)
+        assertEquals(Slot.BOOTS, item.slot)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemQuality.COMMON, item.quality)
+        assertEquals(17, item.requirements.level)
+        assertEquals(12, item.requirements.strength)
+        assertEquals(27, item.requirements.intellect)
+        assertEquals(ItemRank.I, item.requirements.world)
+
+        val normalized = OcrTextNormalizer.normalize(ocr)
+        assertFalse("slash junk kept: $normalized", normalized.contains("уровень: 1/"))
+        assertEquals(17, ItemCardTextParser().parse(normalized).requirements.level)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = summary.substringBefore("--- OCR ---")
+        assertTrue("summary level: $parsedBlock", parsedBlock.contains("Ур. 17"))
+        assertFalse("junk level: $parsedBlock", parsedBlock.contains("Ур. 1 ·") || parsedBlock.contains("Ур. 1\n"))
+    }
+
+    @Test
     fun heavy_gauntlets_common_iv_strips_name_slot_and_stat_junk() {
         // Live dump: «[65 Тяжелые рукавицы», «Руки * 8», «140 Защита ы».
         val ocr = FixtureImages.loadText(

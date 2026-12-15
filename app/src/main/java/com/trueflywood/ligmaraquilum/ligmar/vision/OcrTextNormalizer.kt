@@ -322,6 +322,8 @@ object OcrTextNormalizer {
         if (canonicalGarbledRoman(t) != null) return false
         // Обрывки диапазонов/шума без подписи стата.
         if (ORPHAN_BRACKET_NOISE.matches(t)) return true
+        // «уровень: 1/» — хвост ROI/склейки, не требование персонажа.
+        if (isJunkRequirementLevelLine(t)) return true
         // Графический мусор UI/фона: «№Мплпини‹ ©».
         if (OCR_DECOR_GARBAGE.containsMatchIn(t)) return true
         // `|| ] TEPCAMCT` → `ТЕРСАМСТ`: CAPS без native-кириллицы / словаря.
@@ -335,6 +337,16 @@ object OcrTextNormalizer {
         if (t.length > 4) return false
         // 1–3 буквы без словарного смысла: «еек», «вв», …
         return folded.length in 1..3 && folded.all { it.isLetter() }
+    }
+
+    /**
+     * Живой OCR после требований иногда даёт обрывок `уровень: 1/`
+     * (рядом с уже верным `Уровень: 17`). Не путать с требованием уровня.
+     */
+    fun isJunkRequirementLevelLine(line: String): Boolean {
+        val t = line.trim()
+        if (t.isEmpty()) return false
+        return JUNK_REQ_LEVEL_SLASH.matches(t)
     }
 
     /**
@@ -359,6 +371,9 @@ object OcrTextNormalizer {
     }
 
     private val ORPHAN_BRACKET_NOISE = Regex("""^\[\d[\d\s\-–—]*\]$""")
+
+    /** `уровень: 1/` / `Уровень: 17/` — цифра + хвост `/` без смысла требования. */
+    private val JUNK_REQ_LEVEL_SLASH = rx("""^уровень\s*:\s*\d+\s*/+\s*$""")
 
     /** «№…‹», «‹ ©», смесь №/©/‹ без игрового смысла. */
     private val OCR_DECOR_GARBAGE = Regex(

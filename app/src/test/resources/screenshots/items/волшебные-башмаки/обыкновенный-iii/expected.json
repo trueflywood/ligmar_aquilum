@@ -1,0 +1,54 @@
+{
+  "id": "волшебные-башмаки/обыкновенный-iii",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Регрессия v0.1.51: OCR дамп содержит и «Уровень: 17», и мусор «уровень: 1/»; живой разбор брал Ур. 1. Предпочитать чистое «Уровень: 17». UI quality «Обычный»; мощь 27; две пустые ячейки; compare-дельты на защите/сопротивлении в UI не нужны для совета.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": [
+        "header",
+        "power",
+        "slot",
+        "tier",
+        "stats",
+        "gem_sockets",
+        "requirements"
+      ]
+    }
+  ],
+  "icon": {
+    "file": "волшебные-башмаки-обыкновенный-iii.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 168,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа по серой рамке обычного; бейдж III; две точки-ячейки; без заточки."
+  },
+  "expected": {
+    "name": "Волшебные башмаки",
+    "power": 27,
+    "slot": "Ступни",
+    "tier": "III",
+    "quality": "Обычный",
+    "stats": {
+      "defense": { "value": 15 },
+      "resistance": { "value": 139 }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 17,
+      "strength": 12,
+      "intellect": 27
+    }
+  }
+}
