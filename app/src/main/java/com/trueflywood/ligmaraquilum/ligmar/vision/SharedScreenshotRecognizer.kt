@@ -7,8 +7,11 @@ import com.trueflywood.ligmaraquilum.SharedImageStore
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 import java.io.File
+import kotlin.math.abs
 
 /**
  * Запуск Phase 2b на списке Share-скринов: группировка → crop + OCR → карточки для UI.
@@ -98,21 +101,7 @@ class SharedScreenshotRecognizer(
                 }
                 appendLine(
                     ordered.take(8).joinToString("\n") { stat ->
-                        when {
-                            stat.min != null && stat.max != null ->
-                                "${stat.label}: ${fmt(stat.min)}–${fmt(stat.max)}"
-                            stat.key == "attackSpeed" ->
-                                "${fmt(stat.value)}${stat.unit ?: " удар/с"}"
-                            else -> {
-                                val range = if (stat.rangeMin != null && stat.rangeMax != null) {
-                                    " (${fmt(stat.rangeMin)}–${fmt(stat.rangeMax)})"
-                                } else {
-                                    ""
-                                }
-                                val bonus = stat.bonus?.let { " +${fmt(it)}" }.orEmpty()
-                                "${stat.label}: ${fmt(stat.value)}${stat.unit.orEmpty()}$bonus$range"
-                            }
-                        }
+                        formatStatLine(stat)
                     },
                 )
             }
@@ -144,6 +133,39 @@ class SharedScreenshotRecognizer(
                 if (raw.lines().size > 24) append("\n…")
             }
         }.trimEnd()
+
+        /**
+         * База: `Защита: 81`; аффикс: `Сопротивление: +32 (22–80)`;
+         * заточка: `Защита: 18 +6` (bonus / kind=ENCHANT).
+         */
+        internal fun formatStatLine(stat: ParsedStat): String {
+            when {
+                stat.min != null && stat.max != null ->
+                    return "${stat.label}: ${fmt(stat.min)}–${fmt(stat.max)}"
+                stat.key == "attackSpeed" ->
+                    return "${fmt(stat.value)}${stat.unit ?: " удар/с"}"
+            }
+            val range = if (stat.rangeMin != null && stat.rangeMax != null) {
+                " (${fmt(stat.rangeMin)}–${fmt(stat.rangeMax)})"
+            } else {
+                ""
+            }
+            val bonus = stat.bonus?.let { " +${fmt(it)}" }.orEmpty()
+            val valueText = when (stat.kind) {
+                StatKind.AFFIX -> signedAffixValue(stat.value) + stat.unit.orEmpty()
+                else -> fmt(stat.value) + stat.unit.orEmpty()
+            }
+            return "${stat.label}: $valueText$bonus$range"
+        }
+
+        private fun signedAffixValue(value: Double?): String {
+            if (value == null) return "?"
+            return when {
+                value > 0 -> "+${fmt(value)}"
+                value < 0 -> "-${fmt(abs(value))}"
+                else -> fmt(value)
+            }
+        }
 
         private fun fmt(value: Double?): String {
             if (value == null) return "?"

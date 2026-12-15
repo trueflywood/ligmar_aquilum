@@ -39,6 +39,19 @@ data class IntRect(
     val bottom: Int get() = y + height
 }
 
+/**
+ * Происхождение строки стата на карточке предмета.
+ * Не путать с [ParsedItem.kind] (тип/вид предмета).
+ */
+enum class StatKind {
+    /** База: `81 Защита`, `Защита 18`, диапазон атаки. */
+    BASE,
+    /** Ролл-аффикс: `+32 Сопротивление [22 - 80]`. */
+    AFFIX,
+    /** База с бонусом заточки (зелёный `+N`); см. [ParsedStat.fromEnchant]/bonus]. */
+    ENCHANT,
+}
+
 data class ParsedStat(
     /** Стабильный ключ: mana, defense, physicalAttack, … */
     val key: String,
@@ -52,6 +65,8 @@ data class ParsedStat(
     val unit: String? = null,
     val fromEnchant: Boolean = false,
     val bonus: Double? = null,
+    /** База / аффикс / заточка — из ветки парсера, не эвристика по ключу. */
+    val kind: StatKind = StatKind.BASE,
 )
 
 data class ParsedRequirements(

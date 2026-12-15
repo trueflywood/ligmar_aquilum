@@ -5,6 +5,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +64,8 @@ class ItemCardTextParserTest {
         assertEquals("Сопротивление", resist.label)
         assertEquals(null, defense.bonus)
         assertEquals(null, resist.bonus)
+        assertEquals(StatKind.BASE, defense.kind)
+        assertEquals(StatKind.BASE, resist.kind)
 
         val delta = Regex("""\([+\-]\d+(?:[.,]\d+)?\)""")
         for (stat in item.stats) {
@@ -118,6 +121,62 @@ class ItemCardTextParserTest {
         val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         val parsedBlock = summary.substringBefore("--- OCR ---")
         assertFalse("false sockets: $parsedBlock", parsedBlock.contains("Ячейки:"))
+    }
+
+    @Test
+    fun light_armor_epic_iii_marks_base_vs_affix_kind() {
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/легкая-броня/эпический-iii/ocr.txt",
+        )
+        val item = ItemCardTextParser().parse(ocr)
+
+        val defense = item.stats.single { it.key == "defense" }
+        val baseResist = item.stats.first { it.key == "resistance" && it.kind == StatKind.BASE }
+        val mana = item.stats.single { it.key == "mana" }
+        val resistAffix = item.stats.single { it.key == "resistance" && it.kind == StatKind.AFFIX }
+        val stealth = item.stats.single { it.key == "stealth" }
+
+        assertEquals(StatKind.BASE, defense.kind)
+        assertEquals(81.0, defense.value)
+        assertEquals(124.0, baseResist.value)
+        assertEquals(StatKind.AFFIX, mana.kind)
+        assertEquals(37.0, mana.value)
+        assertEquals(32.0, resistAffix.value)
+        assertEquals(StatKind.AFFIX, stealth.kind)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = summary.substringBefore("--- OCR ---")
+        assertTrue("base in summary: $parsedBlock", parsedBlock.contains("Защита: 81"))
+        assertTrue("base resist: $parsedBlock", parsedBlock.contains("Сопротивление: 124"))
+        assertTrue("affix mana: $parsedBlock", parsedBlock.contains("Мана: +37"))
+        assertTrue("affix resist: $parsedBlock", parsedBlock.contains("Сопротивление: +32"))
+        assertFalse("base must stay unsigned: $parsedBlock", parsedBlock.contains("Защита: +81"))
+    }
+
+    @Test
+    fun magic_gloves_plus2_marks_enchant_kind_on_base_with_bonus() {
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/волшебные-перчатки/эпический-iv-plus2/ocr.txt",
+        )
+        val item = ItemCardTextParser().parse(ocr)
+        assertEquals(2, item.enchant)
+
+        val defense = item.stats.first { it.key == "defense" }
+        assertEquals(18.0, defense.value)
+        assertEquals(6.0, defense.bonus)
+        assertTrue(defense.fromEnchant)
+        assertEquals(StatKind.ENCHANT, defense.kind)
+
+        val resistance = item.stats.first { it.key == "resistance" }
+        assertEquals(166.0, resistance.value)
+        assertEquals(54.0, resistance.bonus)
+        assertTrue(resistance.fromEnchant)
+        assertEquals(StatKind.ENCHANT, resistance.kind)
+
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = summary.substringBefore("--- OCR ---")
+        assertTrue("enchant bonus in summary: $parsedBlock", parsedBlock.contains("Защита: 18 +6"))
+        assertTrue(parsedBlock.contains("Сопротивление: 166 +54"))
     }
 
     @Test
@@ -270,10 +329,20 @@ class ItemCardTextParserTest {
                 while (keys.hasNext()) {
                     val key = keys.next()
                     val exp = stats.getJSONObject(key)
-                    val got = parsed.stats.filter { it.key == canonicalStatKey(key) }
+                    // *Affix / fromEnchant в expected — конвенция документации; предпочитаем
+                    // совпадение по kind, но не валим, если OCR без «+»/без attach → BASE.
+                    val preferKind = preferredStatKind(key, exp)
+                    var got = parsed.stats.filter { it.key == canonicalStatKey(key) }
+                    if (preferKind != null) {
+                        val byKind = got.filter { it.kind == preferKind }
+                        if (byKind.isNotEmpty()) got = byKind
+                    }
                     if (got.isEmpty()) {
-                        // affix/bonus keys may map to same base key; allow any matching value
-                        val soft = parsed.stats.filter { softStatMatch(key, it.key) }
+                        var soft = parsed.stats.filter { softStatMatch(key, it.key) }
+                        if (preferKind != null) {
+                            val byKind = soft.filter { it.kind == preferKind }
+                            if (byKind.isNotEmpty()) soft = byKind
+                        }
                         if (soft.isEmpty()) {
                             problems += "missing stat $key"
                             continue
@@ -283,6 +352,14 @@ class ItemCardTextParserTest {
                         }
                     } else if (!statValuesMatch(got, exp)) {
                         problems += "stat $key mismatch got=${got.map { "${it.value}/${it.min}-${it.max}" }}"
+                    } else {
+                        // Согласованность парсера: если fromEnchant выставлен — kind=ENCHANT.
+                        val matched = got.filter { candidateMatchesExpected(it, exp) }
+                        if (matched.any { it.fromEnchant } &&
+                            matched.none { it.kind == StatKind.ENCHANT }
+                        ) {
+                            problems += "stat $key fromEnchant without kind=ENCHANT got=${matched.map { it.kind }}"
+                        }
                     }
                 }
             }
@@ -332,8 +409,20 @@ class ItemCardTextParserTest {
             else -> key
         }
 
+        /** Предпочтительный [StatKind] из ключа/флагов expected (мягкий фильтр). */
+        private fun preferredStatKind(key: String, exp: JSONObject): StatKind? = when {
+            exp.optBoolean("fromEnchant", false) -> StatKind.ENCHANT
+            key.endsWith("Affix") -> StatKind.AFFIX
+            else -> null
+        }
+
         private fun softStatMatch(expectedKey: String, parsedKey: String): Boolean =
             canonicalStatKey(expectedKey) == parsedKey
+
+        private fun candidateMatchesExpected(
+            stat: com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat,
+            exp: JSONObject,
+        ): Boolean = statValuesMatch(listOf(stat), exp)
 
         private fun statValuesMatch(got: List<com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat>, exp: JSONObject): Boolean {
             if (exp.has("min") && exp.has("max")) {

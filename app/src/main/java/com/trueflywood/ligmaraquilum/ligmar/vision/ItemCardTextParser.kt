@@ -9,6 +9,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 
 /**
  * Детерминированный разбор текста tooltip предмета (выход OCR / фикстурный ocr.txt).
@@ -79,7 +80,11 @@ class ItemCardTextParser {
                 } else if (stats.isNotEmpty()) {
                     val idx = stats.lastIndex
                     val prev = stats[idx]
-                    stats[idx] = prev.copy(bonus = n.toDouble(), fromEnchant = true)
+                    stats[idx] = prev.copy(
+                        bonus = n.toDouble(),
+                        fromEnchant = true,
+                        kind = StatKind.ENCHANT,
+                    )
                 } else {
                     enchant = n
                 }
@@ -218,6 +223,7 @@ class ItemCardTextParser {
                 stats[idx] = prev.copy(
                     bonus = bonusOnly.groupValues[1].toDouble(),
                     fromEnchant = true,
+                    kind = StatKind.ENCHANT,
                 )
                 continue
             }
@@ -277,6 +283,7 @@ class ItemCardTextParser {
                             rangeMin = rMin,
                             rangeMax = rMax,
                             unit = unit,
+                            kind = StatKind.AFFIX,
                         ),
                     )
                     if (rMin == null) pendingRangeFor.add(stats.lastIndex)
@@ -295,6 +302,7 @@ class ItemCardTextParser {
                             label = "Скорость атаки",
                             value = value,
                             unit = " удар/с",
+                            kind = StatKind.BASE,
                         ),
                     )
                     continue
@@ -325,6 +333,7 @@ class ItemCardTextParser {
                             label = displayLabel,
                             value = value,
                             unit = unit,
+                            kind = StatKind.BASE,
                         ),
                     )
                     continue
@@ -343,6 +352,7 @@ class ItemCardTextParser {
                             label = label,
                             min = attackRangePrefix.groupValues[1].toDouble(),
                             max = attackRangePrefix.groupValues[2].toDouble(),
+                            kind = StatKind.BASE,
                         ),
                     )
                     continue
@@ -358,6 +368,7 @@ class ItemCardTextParser {
                         label = label,
                         min = attackRange.groupValues[2].toDouble(),
                         max = attackRange.groupValues[3].toDouble(),
+                        kind = StatKind.BASE,
                     ),
                 )
                 continue
@@ -383,6 +394,7 @@ class ItemCardTextParser {
                             label = canonicalStatLabel(key, label),
                             value = num,
                             unit = unit,
+                            kind = StatKind.BASE,
                         ),
                     )
                     pendingRangeFor.add(stats.lastIndex)
