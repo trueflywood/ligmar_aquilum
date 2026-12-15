@@ -24,6 +24,9 @@
     <string name="advice_running">Считаю совет по базе…</string>
     <string name="advice_none">Советов нет (нет контекста Aquilum или предмет не распознан)</string>
     <string name="advice_failed">Не удалось получить совет: %1$s</string>
+    <string name="advice_places_section">Почему по местам</string>
+    <string name="advice_places_item_header">Сравнение для «%1$s»</string>
+    <string name="advice_place_expand_cd">Развернуть или свернуть сравнение по месту</string>
     <string name="recognized_icon_cd">Иконка предмета</string>
     <string name="share_received">Скриншоты добавлены</string>
     <string name="share_failed">Не удалось открыть изображение из «Поделиться»</string>

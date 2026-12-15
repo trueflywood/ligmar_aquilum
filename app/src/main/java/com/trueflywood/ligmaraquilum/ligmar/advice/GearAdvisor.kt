@@ -15,18 +15,25 @@ import com.trueflywood.ligmaraquilum.ligmar.model.Slot
  */
 class GearAdvisor {
     fun evaluate(trigger: AdviceTrigger, context: AdviceContext): List<Advice> =
+        evaluateOutcome(trigger, context).advice
+
+    fun evaluateOutcome(trigger: AdviceTrigger, context: AdviceContext): AdviceOutcome =
         when (trigger) {
-            is AdviceTrigger.NewItem -> evaluateNewItem(trigger.item, context)
-            is AdviceTrigger.ForCharacter -> evaluateForCharacter(trigger.characterName, context)
+            is AdviceTrigger.NewItem -> evaluateNewItemOutcome(trigger.item, context)
+            is AdviceTrigger.ForCharacter ->
+                AdviceOutcome(evaluateForCharacter(trigger.characterName, context))
         }
 
-    private fun evaluateNewItem(rawItem: ParsedItem, context: AdviceContext): List<Advice> {
+    private fun evaluateNewItem(rawItem: ParsedItem, context: AdviceContext): List<Advice> =
+        evaluateNewItemOutcome(rawItem, context).advice
+
+    private fun evaluateNewItemOutcome(rawItem: ParsedItem, context: AdviceContext): AdviceOutcome {
         // Тир = уровень вещи I–VIII; добираем из OCR/raw до сравнения и скоринга.
         val item = withResolvedRank(withResolvedRequirements(rawItem))
         val name = item.name?.trim().orEmpty().ifBlank { "предмет" }
         if (FlaskAdvisor.isFlask(item)) {
             // Маршрутизация флаконов — в AdviceService; здесь не дублируем.
-            return emptyList()
+            return AdviceOutcome(emptyList())
         }
 
         val slot = resolveSlot(item)
@@ -137,7 +144,11 @@ class GearAdvisor {
             }
         }
 
-        return advice.sortedByDescending { it.priority }
+        val places = buildPlaceDecisions(item, contextResolved, slot, candidates)
+        return AdviceOutcome(
+            advice = advice.sortedByDescending { it.priority },
+            placeDecisions = places,
+        )
     }
 
     private fun evaluateForCharacter(characterName: String, context: AdviceContext): List<Advice> {
@@ -527,6 +538,224 @@ class GearAdvisor {
             if (r.isNotEmpty() && r != "?") parts += r
         }
         return parts.joinToString(" ")
+    }
+
+    /**
+     * Аудит 13 мест, свёрнутый в N+1 блоков: по персонажу (надетое + рюкзак) и тайник.
+     * Не меняет вердикт — только объясняет, с чем сравнивали.
+     */
+    private fun buildPlaceDecisions(
+        item: ParsedItem,
+        context: AdviceContext,
+        slot: Slot,
+        candidates: List<CharacterFit>,
+    ): List<PlaceDecision> {
+        val byName = candidates.associateBy { it.character.name }
+        val out = ArrayList<PlaceDecision>(context.characters.size + 1)
+        for (card in context.characters) {
+            val fit = byName[card.name] ?: scoreForCharacter(item, card, slot)
+            out += buildCharacterPlace(item, card, slot, fit)
+        }
+        out += buildStashPlace(item, context, slot)
+        return out
+    }
+
+    private fun buildCharacterPlace(
+        item: ParsedItem,
+        card: CharacterCard,
+        slot: Slot,
+        fit: CharacterFit?,
+    ): PlaceDecision {
+        val equipLine = buildEquipAuditLine(item, slot, fit)
+        val packLine = buildBackpackAuditLine(item, card, slot)
+        val summary = buildCharacterSummary(fit, packLine.dominates)
+        val detail = buildString {
+            append("Надетое")
+            if (slot != Slot.UNKNOWN && slot != Slot.OTHER && slot != Slot.POTION) {
+                append(" («${slot.displayName}»)")
+            }
+            append(": ")
+            append(equipLine)
+            append("\n\nРюкзак: ")
+            append(packLine.text)
+            val used = card.backpackUsed ?: card.backpack.size
+            val capacity = card.backpackCapacity
+            if (capacity != null) {
+                append("\nЗаполненность: $used/$capacity")
+                if (card.isBackpackFull() == true) append(" (полон)")
+            }
+        }
+        return PlaceDecision(
+            title = card.name,
+            kind = PlaceKind.CHARACTER,
+            summary = summary,
+            detail = detail,
+        )
+    }
+
+    private fun buildCharacterSummary(fit: CharacterFit?, packDominates: Boolean): String {
+        if (fit == null) return "нет оценки"
+        val delta = fit.itemScore - fit.equippedScore
+        val deltaLabel = when {
+            !fit.meetsRequirements -> "не подходит по требованиям"
+            fit.equipped == null && fit.meetsRequirements -> "слот пуст, Δ+$delta"
+            ItemScore.isMeaningfulUpgrade(fit.itemScore, fit.equippedScore) ->
+                "значимое Δ+$delta"
+            ItemScore.isMildUpgrade(fit.itemScore, fit.equippedScore) ->
+                "мягкое Δ+$delta"
+            delta > 0 -> "Δ+$delta"
+            delta < 0 -> "Δ$delta"
+            else -> "Δ0"
+        }
+        return if (packDominates) {
+            "$deltaLabel; в рюкзаке уже не хуже"
+        } else {
+            deltaLabel
+        }
+    }
+
+    private fun buildEquipAuditLine(item: ParsedItem, slot: Slot, fit: CharacterFit?): String {
+        if (fit == null) return "нет данных"
+        if (!fit.meetsRequirements) {
+            return "кандидат не проходит требования (класс/уровень/статы) — " +
+                "не участвует в GIVE/EQUIP/KEEP. " + describeItem(item)
+        }
+        val equipped = fit.equipped
+        val delta = fit.itemScore - fit.equippedScore
+        return when {
+            equipped == null ->
+                "слот пуст; кандидат ${describeItem(item)} (оценка ${fit.itemScore})."
+            else -> buildString {
+                append("сейчас «${equipped.name}» (")
+                append(describeEquipped(equipped))
+                append("), оценка ${fit.equippedScore}; кандидат ")
+                append(describeItem(item))
+                append(" (оценка ${fit.itemScore}, Δ")
+                if (delta > 0) append("+")
+                append("$delta")
+                append(
+                    when {
+                        ItemScore.isMeaningfulUpgrade(fit.itemScore, fit.equippedScore) ->
+                            " — значимое улучшение"
+                        ItemScore.isMildUpgrade(fit.itemScore, fit.equippedScore) ->
+                            " — мягкое / на вырост"
+                        delta <= 0 -> " — не лучше надетого"
+                        else -> ""
+                    },
+                )
+                append(").")
+            }
+        }
+    }
+
+    private data class PackAudit(val text: String, val dominates: Boolean)
+
+    private fun buildBackpackAuditLine(
+        item: ParsedItem,
+        card: CharacterCard,
+        slot: Slot,
+    ): PackAudit {
+        if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) {
+            return PackAudit("слот кандидата неизвестен — пиры рюкзака не сравнивались.", false)
+        }
+        val peers = card.backpack.filter { bp ->
+            val bpSlot = bp.slotHint ?: Slot.parse(bp.name)
+            sameSlot(bpSlot, slot)
+        }
+        if (peers.isEmpty()) {
+            return PackAudit(
+                "нет вещей того же слота «${slot.displayName}» среди ${card.backpack.size} позиций.",
+                false,
+            )
+        }
+        val candidateScore = ItemScore.of(item)
+        val best = peers.maxBy { ItemScore.of(it) }
+        val bestScore = ItemScore.of(best)
+        val delta = candidateScore - bestScore
+        val dominates = bestScore >= candidateScore
+        val text = buildString {
+            append("лучший пир слота «${best.name}» ")
+            val qr = formatQualityRank(best.quality, best.rank)
+            if (qr.isNotEmpty()) append("($qr) ")
+            append("оценка $bestScore; кандидат Δ")
+            if (delta > 0) append("+")
+            append("$delta")
+            if (dominates) {
+                append(" — запас уже не хуже кандидата")
+            } else if (ItemScore.isMeaningfulUpgrade(candidateScore, bestScore)) {
+                append(" — кандидат заметно сильнее запаса")
+            } else {
+                append(" — кандидат чуть лучше запаса")
+            }
+            if (peers.size > 1) append(" (пиров слота: ${peers.size})")
+            append(".")
+        }
+        return PackAudit(text, dominates)
+    }
+
+    private fun buildStashPlace(
+        item: ParsedItem,
+        context: AdviceContext,
+        slot: Slot,
+    ): PlaceDecision {
+        val items = context.stash.items
+        if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) {
+            return PlaceDecision(
+                title = "Тайник",
+                kind = PlaceKind.STASH,
+                summary = "слот неизвестен",
+                detail = "Слот кандидата неизвестен — пиры тайника не сравнивались. " +
+                    "Всего позиций в тайнике: ${items.size}.",
+            )
+        }
+        val peers = items.filter { st ->
+            val stSlot = st.slotHint ?: Slot.parse(st.name)
+            sameSlot(stSlot, slot)
+        }
+        if (peers.isEmpty()) {
+            return PlaceDecision(
+                title = "Тайник",
+                kind = PlaceKind.STASH,
+                summary = "нет пиров слота",
+                detail = "В тайнике нет вещей слота «${slot.displayName}» " +
+                    "(всего позиций: ${items.size}).",
+            )
+        }
+        val candidateScore = ItemScore.of(item)
+        val best = peers.maxBy { ItemScore.of(it) }
+        val bestScore = ItemScore.of(best)
+        val delta = candidateScore - bestScore
+        val dominates = bestScore >= candidateScore
+        val summary = when {
+            dominates -> "пир ≥ кандидата (Δ$delta)"
+            ItemScore.isMeaningfulUpgrade(candidateScore, bestScore) ->
+                "кандидат сильнее (Δ+$delta)"
+            else -> "кандидат чуть лучше (Δ+$delta)"
+        }
+        val detail = buildString {
+            append("Лучший пир слота «${slot.displayName}»: «${best.name}» ")
+            val qr = formatQualityRank(best.quality, best.rank)
+            if (qr.isNotEmpty()) append("$qr ")
+            append("(оценка $bestScore). Кандидат ")
+            append(describeItem(item))
+            append(" (оценка $candidateScore, Δ")
+            if (delta > 0) append("+")
+            append("$delta")
+            if (dominates) {
+                append(" — в тайнике уже не хуже")
+            } else {
+                append(" — кандидат лучше запаса в тайнике")
+            }
+            append(").")
+            if (peers.size > 1) append(" Пиров слота: ${peers.size}.")
+            append(" Всего в тайнике: ${items.size}.")
+        }
+        return PlaceDecision(
+            title = "Тайник",
+            kind = PlaceKind.STASH,
+            summary = summary,
+            detail = detail,
+        )
     }
 
     private fun buildComparisonPool(

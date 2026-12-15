@@ -517,6 +517,74 @@ class GearAdvisorTest {
         assertEquals(Verdict.SELL, advice.first().verdict)
     }
 
+    @Test
+    fun place_decisions_cover_characters_and_stash() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.LEGENDARY,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 120,
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 40),
+        )
+        val mage = CharacterCard(
+            name = "Маг",
+            notePath = "Ligmar Online/Персонажи/Маг.md",
+            role = "Маг",
+            level = 40,
+            equipped = emptyList(),
+            backpack = emptyList(),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(
+            item,
+            baseContext(characters = listOf(warrior, mage)),
+        )
+        assertTrue(outcome.advice.isNotEmpty())
+        assertEquals(3, outcome.placeDecisions.size)
+        assertEquals(
+            listOf("Воин", "Маг", "Тайник"),
+            outcome.placeDecisions.map { it.title },
+        )
+        assertEquals(PlaceKind.CHARACTER, outcome.placeDecisions[0].kind)
+        assertEquals(PlaceKind.CHARACTER, outcome.placeDecisions[1].kind)
+        assertEquals(PlaceKind.STASH, outcome.placeDecisions[2].kind)
+
+        val warriorPlace = outcome.placeDecisions.first { it.title == "Воин" }
+        assertTrue(
+            "equip audit should mention helmet peer, got: ${warriorPlace.detail}",
+            warriorPlace.detail.contains("Надетое") &&
+                (warriorPlace.detail.contains("берсерка") || warriorPlace.detail.contains("Шлем")),
+        )
+        assertTrue(
+            "backpack audit expected, got: ${warriorPlace.detail}",
+            warriorPlace.detail.contains("Рюкзак"),
+        )
+        assertTrue(warriorPlace.summary.isNotBlank())
+
+        val stashPlace = outcome.placeDecisions.first { it.title == "Тайник" }
+        assertTrue(stashPlace.detail.contains("слота") || stashPlace.summary.contains("пир"))
+    }
+
+    @Test
+    fun place_decisions_mention_backpack_same_slot_peer() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.LEGENDARY,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 40),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(item, baseContext())
+        val warriorPlace = outcome.placeDecisions.first { it.title == "Воин" }
+        assertTrue(
+            "expected backpack helmet peer «Старый шлем», got: ${warriorPlace.detail}",
+            warriorPlace.detail.contains("Старый шлем") ||
+                warriorPlace.detail.contains("пир"),
+        )
+    }
+
     private fun readFixture(path: String): String {
         val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(path)) {
             "fixture missing: $path"

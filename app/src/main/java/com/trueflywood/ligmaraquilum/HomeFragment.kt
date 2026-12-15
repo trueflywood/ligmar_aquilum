@@ -27,8 +27,10 @@ import androidx.lifecycle.lifecycleScope
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
 import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceService
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceTrigger
+import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
 import java.io.File
@@ -55,6 +57,8 @@ class HomeFragment : Fragment() {
     private lateinit var recognitionResults: LinearLayout
     private lateinit var adviceHeader: TextView
     private lateinit var adviceResults: LinearLayout
+    private lateinit var advicePlacesHeader: TextView
+    private lateinit var advicePlaces: LinearLayout
 
     private val inboxViewModel: ScreenshotInboxViewModel by viewModels()
 
@@ -121,6 +125,8 @@ class HomeFragment : Fragment() {
         recognitionResults = view.findViewById(R.id.recognitionResults)
         adviceHeader = view.findViewById(R.id.adviceHeader)
         adviceResults = view.findViewById(R.id.adviceResults)
+        advicePlacesHeader = view.findViewById(R.id.advicePlacesHeader)
+        advicePlaces = view.findViewById(R.id.advicePlaces)
 
         bindCharacterSpinner()
 
@@ -383,7 +389,7 @@ class HomeFragment : Fragment() {
                         )
                     }
                     val context = ctxResult.value ?: AdviceContext()
-                    val rows = ArrayList<Pair<ParsedItem, List<Advice>>>()
+                    val rows = ArrayList<Pair<ParsedItem, AdviceOutcome>>()
                     for (card in cards) {
                         val item = card.item
                         if (item.name.isNullOrBlank() &&
@@ -391,16 +397,20 @@ class HomeFragment : Fragment() {
                         ) {
                             continue
                         }
-                        val advice = adviceService.evaluate(AdviceTrigger.NewItem(item), context)
-                        rows += item to advice
+                        val outcomeRow = adviceService.evaluateOutcome(
+                            AdviceTrigger.NewItem(item),
+                            context,
+                        )
+                        rows += item to outcomeRow
                     }
                     Triple(rows, context.characters.size, ctxResult.error)
                 }
             }
             if (!isAdded) return@launch
             outcome.onSuccess { (rows, characterCount, ctxError) ->
-                val flat = rows.flatMap { it.second }
+                val flat = rows.flatMap { it.second.advice }
                 renderAdviceResults(flat)
+                renderPlaceDecisions(rows)
                 output.text = buildString {
                     append(getString(R.string.recognize_done, cards.size))
                     val matched = cards.count { it.item.aquilumNotePath != null }
@@ -409,6 +419,10 @@ class HomeFragment : Fragment() {
                     }
                     append("\nСовет: ${flat.size} вердикт(ов)")
                     append(" (персонажей в контексте: $characterCount)")
+                    val placeCount = rows.sumOf { it.second.placeDecisions.size }
+                    if (placeCount > 0) {
+                        append("\nАудит мест: $placeCount блок(ов)")
+                    }
                     if (!ctxError.isNullOrBlank() && characterCount == 0) {
                         append("\nКонтекст: $ctxError")
                     }
@@ -483,7 +497,8 @@ class HomeFragment : Fragment() {
     }
 
     private fun renderAdviceResults(advice: List<Advice>) {
-        clearAdviceResults()
+        if (!::adviceResults.isInitialized) return
+        adviceResults.removeAllViews()
         if (advice.isEmpty()) {
             adviceHeader.visibility = View.VISIBLE
             adviceResults.visibility = View.VISIBLE
@@ -512,11 +527,71 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun renderPlaceDecisions(rows: List<Pair<ParsedItem, AdviceOutcome>>) {
+        if (!::advicePlaces.isInitialized) return
+        advicePlaces.removeAllViews()
+        val placesWithItem = rows.mapNotNull { (item, outcome) ->
+            if (outcome.placeDecisions.isEmpty()) null else item to outcome.placeDecisions
+        }
+        if (placesWithItem.isEmpty()) {
+            advicePlacesHeader.visibility = View.GONE
+            advicePlaces.visibility = View.GONE
+            return
+        }
+        advicePlacesHeader.visibility = View.VISIBLE
+        advicePlaces.visibility = View.VISIBLE
+        val inflater = LayoutInflater.from(requireContext())
+        val multi = placesWithItem.size > 1
+        for ((item, places) in placesWithItem) {
+            if (multi) {
+                val label = TextView(requireContext()).apply {
+                    text = getString(
+                        R.string.advice_places_item_header,
+                        item.name?.trim().orEmpty().ifBlank { "предмет" },
+                    )
+                    setPadding(0, 10, 0, 4)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }
+                advicePlaces.addView(label)
+            }
+            for (place in places) {
+                advicePlaces.addView(inflatePlaceDecision(inflater, place))
+            }
+        }
+    }
+
+    private fun inflatePlaceDecision(
+        inflater: LayoutInflater,
+        place: PlaceDecision,
+    ): View {
+        val view = inflater.inflate(R.layout.item_place_decision, advicePlaces, false)
+        view.findViewById<TextView>(R.id.placeTitle).text = place.title
+        view.findViewById<TextView>(R.id.placeSummary).text = place.summary
+        val detail = view.findViewById<TextView>(R.id.placeDetail)
+        detail.text = place.detail
+        detail.visibility = View.GONE
+        val chevron = view.findViewById<TextView>(R.id.placeChevron)
+        chevron.text = "▸"
+        val header = view.findViewById<View>(R.id.placeHeader)
+        header.contentDescription = getString(R.string.advice_place_expand_cd)
+        header.setOnClickListener {
+            val open = detail.visibility != View.VISIBLE
+            detail.visibility = if (open) View.VISIBLE else View.GONE
+            chevron.text = if (open) "▾" else "▸"
+        }
+        return view
+    }
+
     private fun clearAdviceResults() {
         if (!::adviceResults.isInitialized) return
         adviceResults.removeAllViews()
         adviceHeader.visibility = View.GONE
         adviceResults.visibility = View.GONE
+        if (::advicePlaces.isInitialized) {
+            advicePlaces.removeAllViews()
+            advicePlacesHeader.visibility = View.GONE
+            advicePlaces.visibility = View.GONE
+        }
     }
 
     override fun onDestroyView() {
