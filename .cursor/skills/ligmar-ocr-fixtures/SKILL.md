@@ -109,11 +109,18 @@ items/{имя}/{редкость}-{tier}[-plusN][-aN]/
 
 ## Как считать фикстуры
 
-Считай **папки вариантов** (каталоги под `items/{имя}/`, в которых есть `expected.json`), а не папки имён предметов и не число unit-тестов Gradle.
+Сообщай **оба** числа (не путай с папками имён предметов, иконками `.png` и числом unit-тестов Gradle):
+
+1. **Папки вариантов** — каталоги под `items/{имя}/` с `expected.json` (то же, что `FixtureImages.listVariantDirs()`).
+2. **Кадры распознавания** — screenshot-изображения карточки под `items/`: `full.jpg`, `full_a.jpg` / `full_b.jpg` / …, `top.jpg`, `bottom.jpg`. **Не** считай кропы иконок (`*.png`).
 
 ```bash
-find app/src/test/resources/screenshots/items -mindepth 2 -maxdepth 2 -type d | wc -l
-# or: folders with expected.json — same as FixtureImages.listVariantDirs()
+BASE=app/src/test/resources/screenshots/items
+# (1) папки вариантов
+find "$BASE" -mindepth 2 -maxdepth 2 -type d | wc -l
+# или каталоги с expected.json — same as FixtureImages.listVariantDirs()
+# (2) кадры для тестов распознавания (не иконки)
+find "$BASE" -type f \( -name 'full.jpg' -o -name 'full_*.jpg' -o -name 'top.jpg' -o -name 'bottom.jpg' \) | wc -l
 ```
 
 ## После добавления
@@ -122,7 +129,7 @@ find app/src/test/resources/screenshots/items -mindepth 2 -maxdepth 2 -type d | 
 
 ### Из чата Ligmar Advisor / путь OCR-багфикса
 
-После добавления папки прогони unit-тесты распознавания (`./gradlew :app:testDebugUnitTest`) **до** того, как считать работу завершённой, и **до** APK. Держи зелёный статус, пока поверх фикстуры не ляжет фикс распознавания. Release APK — по скиллу `ligmar-ocr-release` (не из этого скилла).
+После добавления папки прогони unit-тесты распознавания (`./gradlew :app:testDebugUnitTest`) **до** того, как считать работу завершённой, и **до** APK. Держи зелёный статус, пока поверх фикстуры не ляжет фикс распознавания. В ответе укажи **оба** счётчика: число папок вариантов и число кадров распознавания (см. выше). Release APK — по скиллу `ligmar-ocr-release` (не из этого скилла).
 
 ### Из другого источника (массовый дамп с ПК, другой агент, офлайн)
 

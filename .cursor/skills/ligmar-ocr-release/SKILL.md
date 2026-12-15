@@ -17,7 +17,7 @@ description: Ритуал фикса OCR-багов Ligmar Advisor и handoff re
 
 - Прямой URL APK, не только страница Release:  
   `https://github.com/trueflywood/ligmar_aquilum/releases/download/vX.Y.Z/LigmarAdvisor_X.Y.Z.apk`
-- Укажи **сколько screenshot-фикстур** прогоняло распознавание (число папок вариантов `items/` — см. `ligmar-ocr-fixtures`). Итоги unit-тестов тоже можно сообщить, если полезно.
+- Укажи **оба** счётчика из `ligmar-ocr-fixtures`: (1) число **папок вариантов** `items/` и (2) число **кадров распознавания** (`full` / `full_a` / … / `top` / `bottom`, без иконок). Итоги unit-тестов тоже можно сообщить, если полезно.
 
 ## Связанное (не пропускать)
 
