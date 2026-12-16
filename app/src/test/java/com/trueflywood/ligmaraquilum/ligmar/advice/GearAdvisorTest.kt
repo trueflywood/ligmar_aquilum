@@ -8,14 +8,18 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedEffect
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
+import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 import com.trueflywood.ligmaraquilum.ligmar.model.StatLine
 import com.trueflywood.ligmaraquilum.ligmar.model.Stats
 import com.trueflywood.ligmaraquilum.ligmar.parse.CharacterCardParser
 import com.trueflywood.ligmaraquilum.ligmar.parse.StashParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -583,6 +587,175 @@ class GearAdvisorTest {
             warriorPlace.detail.contains("Старый шлем") ||
                 warriorPlace.detail.contains("пир"),
         )
+    }
+
+    @Test
+    fun place_decision_lists_failed_requirements_by_name() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.LEGENDARY,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 120,
+            requirements = ParsedRequirements(
+                classes = listOf("Воин"),
+                level = 99,
+                strength = 500,
+            ),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(item, baseContext())
+        val warriorPlace = outcome.placeDecisions.first { it.title == "Воин" }
+        assertTrue(
+            "summary should name failed reqs, got: ${warriorPlace.summary}",
+            warriorPlace.summary.contains("уровень") || warriorPlace.summary.contains("Сила"),
+        )
+        assertTrue(
+            "detail should name failed reqs, got: ${warriorPlace.detail}",
+            warriorPlace.detail.contains("не проходит:") &&
+                (warriorPlace.detail.contains("уровень") || warriorPlace.detail.contains("Сила")),
+        )
+        assertTrue(
+            "must not use vague class/level/stats blob, got: ${warriorPlace.detail}",
+            !warriorPlace.detail.contains("класс/уровень/статы"),
+        )
+    }
+
+    @Test
+    fun place_decision_shows_score_breakdown_components() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.LEGENDARY,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 120,
+            enchant = 2,
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 40),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(item, baseContext())
+        val warriorPlace = outcome.placeDecisions.first { it.title == "Воин" }
+        assertTrue(
+            "equip detail should break down оценка, got: ${warriorPlace.detail}",
+            warriorPlace.detail.contains("оценка") &&
+                warriorPlace.detail.contains("качество") &&
+                warriorPlace.detail.contains("ранг") &&
+                warriorPlace.detail.contains("◆") &&
+                warriorPlace.detail.contains("заточка") &&
+                warriorPlace.detail.contains("мощь"),
+        )
+    }
+
+    @Test
+    fun dismantle_why_missing_blueprint_block() {
+        val item = ParsedItem(
+            name = "Кольцо пустоты",
+            slot = Slot.RING,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            power = 10,
+            requirements = ParsedRequirements(classes = listOf("Жрец"), level = 60),
+            stats = listOf(
+                ParsedStat(
+                    key = "resistance",
+                    label = "Сопротивление",
+                    value = 32.0,
+                    kind = StatKind.AFFIX,
+                ),
+            ),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(item, baseContext(blueprints = emptyList()))
+        assertEquals(Verdict.DISASSEMBLE, outcome.advice.first().verdict)
+        val why = outcome.dismantleWhy
+        assertNotNull(why)
+        assertEquals(PlaceKind.DISMANTLE, why!!.kind)
+        assertTrue(why.summary.contains("нет чертежа") || why.detail.contains("не найден"))
+        assertTrue(
+            "missing blueprint should list item affixes as not in blueprint, got: ${why.detail}",
+            why.detail.contains("Сопротивление") &&
+                (why.detail.contains("Не зачтены") || why.detail.contains("не в чертеже") ||
+                    outcome.advice.first().why.contains("не в чертеже")),
+        )
+    }
+
+    @Test
+    fun dismantle_why_lists_affixes_not_in_open_blueprint() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            power = 40,
+            requirements = ParsedRequirements(classes = listOf("Маг"), level = 50),
+            stats = listOf(
+                ParsedStat(
+                    key = "resistance",
+                    label = "Сопротивление",
+                    value = 32.0,
+                    kind = StatKind.AFFIX,
+                ),
+                ParsedStat(
+                    key = "mana",
+                    label = "Мана",
+                    value = 37.0,
+                    kind = StatKind.AFFIX,
+                ),
+                ParsedStat(
+                    key = "defense",
+                    label = "Защита",
+                    value = 81.0,
+                    kind = StatKind.BASE,
+                ),
+            ),
+        )
+        val ctx = baseContext(
+            blueprints = listOf(
+                BlueprintRef(
+                    name = "Чертёж: Шлем бури",
+                    notePath = "Ligmar Online/Библиотека/Шлем бури.md",
+                    closed = false,
+                    relatedItemHint = "Шлем бури",
+                    recordedAffixes = listOf("Мана"),
+                ),
+            ),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(item, ctx)
+        assertEquals(Verdict.DISASSEMBLE, outcome.advice.first().verdict)
+        assertTrue(
+            "advice why should list missing affix, got: ${outcome.advice.first().why}",
+            outcome.advice.first().why.contains("Сопротивление") &&
+                outcome.advice.first().why.contains("не в чертеже"),
+        )
+        val why = outcome.dismantleWhy
+        assertNotNull(why)
+        assertTrue(why!!.detail.contains("Сопротивление"))
+        assertTrue(
+            "BASE Защита must not be treated as missing affix, got: ${why.detail}",
+            !why.detail.contains("Не зачтены в чертеже: Защита") &&
+                !Regex("""Не зачтены в чертеже:[^\n]*Защита""").containsMatchIn(why.detail),
+        )
+        assertTrue(why.detail.contains("Мана") || why.detail.contains("Уже в чертеже"))
+    }
+
+    @Test
+    fun give_verdict_has_no_dismantle_why_block() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.LEGENDARY,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 120,
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 40),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(item, baseContext())
+        assertTrue(
+            outcome.advice.first().verdict == Verdict.GIVE ||
+                outcome.advice.first().verdict == Verdict.EQUIP,
+        )
+        assertNull(outcome.dismantleWhy)
     }
 
     private fun readFixture(path: String): String {

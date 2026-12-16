@@ -7,7 +7,9 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 
 /**
  * Детерминированный советник экипировки (порт идей recommend-gear).
@@ -128,13 +130,13 @@ class GearAdvisor {
                 }
                 // Если IV и разбор не сработал, но есть открытый чертёж — всё равно намекнуть разобрать.
                 if (disassemble == null && isTierIv(item) && hasOpenBlueprint(item, contextResolved)) {
+                    val open = findOpenBlueprint(item, contextResolved)
                     advice.add(
                         0,
                         Advice(
                             verdict = Verdict.DISASSEMBLE,
                             title = Verdict.DISASSEMBLE.displayName,
-                            why = "Ранг IV и в Библиотеке есть незакрытый чертёж — " +
-                                "разбор полезнее продажи.",
+                            why = formatDismantleAdviceWhy(item, open, missing = false),
                             whomOrWhere = "Библиотека",
                             itemName = name,
                             priority = 95,
@@ -145,9 +147,16 @@ class GearAdvisor {
         }
 
         val places = buildPlaceDecisions(item, contextResolved, slot, candidates)
+        val sorted = advice.sortedByDescending { it.priority }
+        val dismantleWhy = if (sorted.firstOrNull()?.verdict == Verdict.DISASSEMBLE) {
+            buildDismantleWhy(item, contextResolved, sorted.first().why)
+        } else {
+            null
+        }
         return AdviceOutcome(
-            advice = advice.sortedByDescending { it.priority },
+            advice = sorted,
             placeDecisions = places,
+            dismantleWhy = dismantleWhy,
         )
     }
 
@@ -217,8 +226,7 @@ class GearAdvisor {
         card: CharacterCard,
         slot: Slot,
     ): CharacterFit? {
-        val reqOk = meetsRequirements(item.requirements, card)
-        val classOk = matchesClass(item.requirements, card)
+        val failed = listFailedRequirements(item.requirements, card)
         val equipped = when (slot) {
             Slot.UNKNOWN, Slot.OTHER, Slot.POTION -> null
             else -> card.equipped.firstOrNull { sameSlot(it.slot, slot) }
@@ -226,7 +234,8 @@ class GearAdvisor {
         val itemScore = ItemScore.of(item)
         val equippedScore = equipped?.let { ItemScore.of(it) } ?: 0
         val roleBonus = roleFitBonus(item, card, slot)
-        val reqPenalty = if (reqOk && classOk) 0 else -500
+        val reqOk = failed.isEmpty()
+        val reqPenalty = if (reqOk) 0 else -500
         return CharacterFit(
             character = card,
             slot = slot,
@@ -234,32 +243,48 @@ class GearAdvisor {
             itemScore = itemScore,
             equippedScore = equippedScore,
             roleBonus = roleBonus,
-            meetsRequirements = reqOk && classOk,
+            meetsRequirements = reqOk,
+            failedRequirements = failed,
             totalScore = itemScore - equippedScore + roleBonus + reqPenalty,
         )
     }
 
-    private fun meetsRequirements(req: ParsedRequirements, card: CharacterCard): Boolean {
+    /**
+     * Какие требования не проходит персонаж (класс / уровень / мир / статы).
+     * Пустой список = проходит все известные гейты.
+     */
+    private fun listFailedRequirements(
+        req: ParsedRequirements,
+        card: CharacterCard,
+    ): List<String> {
+        val failed = ArrayList<String>()
+        if (!LigmarClassMatcher.characterMatches(req.classes, card) && req.classes.isNotEmpty()) {
+            val who = LigmarClassMatcher.characterClass(card) ?: card.role ?: card.name
+            failed += "класс (нужен ${req.classes.joinToString("/")}, у персонажа $who)"
+        }
         val level = card.level
-        if (req.level != null && level != null && level < req.level) return false
+        if (req.level != null && level != null && level < req.level) {
+            failed += "уровень (нужен ${req.level}, у персонажа $level)"
+        }
         if (req.world != null && req.world != ItemRank.UNKNOWN && level != null) {
             // Мир I–VIII грубо ≈ уровень/10; без точной таблицы — только мягкая проверка.
             val approxWorld = ((level - 1) / 10 + 1).coerceIn(1, 8)
-            if (approxWorld < req.world.level) return false
+            if (approxWorld < req.world.level) {
+                failed += "мир (нужен ${req.world.label}, ≈$approxWorld у персонажа)"
+            }
         }
-        fun checkStat(label: String, need: Int?): Boolean {
-            if (need == null) return true
-            val have = card.stats.totalOrBase(label) ?: return true
-            return have >= need
+        fun checkStat(label: String, need: Int?) {
+            if (need == null) return
+            val have = card.stats.totalOrBase(label) ?: return
+            if (have < need) {
+                failed += "$label (нужно $need, у персонажа $have)"
+            }
         }
-        if (!checkStat("Сила", req.strength)) return false
-        if (!checkStat("Ловкость", req.agility)) return false
-        if (!checkStat("Интеллект", req.intellect)) return false
-        return true
+        checkStat("Сила", req.strength)
+        checkStat("Ловкость", req.agility)
+        checkStat("Интеллект", req.intellect)
+        return failed
     }
-
-    private fun matchesClass(req: ParsedRequirements, card: CharacterCard): Boolean =
-        LigmarClassMatcher.characterMatches(req.classes, card)
 
     private fun withResolvedRequirements(item: ParsedItem): ParsedItem {
         val req = LigmarClassMatcher.resolveRequirements(item.requirements, item.rawOcrText)
@@ -292,18 +317,142 @@ class GearAdvisor {
             open != null || none -> Advice(
                 verdict = Verdict.DISASSEMBLE,
                 title = Verdict.DISASSEMBLE.displayName,
-                why = when {
-                    open != null ->
-                        "Ранг IV; чертёж «${open.name}» в Библиотеке ещё не закрыт — разберите на фрагменты."
-                    else ->
-                        "Ранг IV; в Библиотеке нет закрытого чертежа под этот предмет — " +
-                            "скорее разобрать, чем продавать."
-                },
+                why = formatDismantleAdviceWhy(item, open, missing = none && open == null),
                 whomOrWhere = "Библиотека",
                 priority = 95,
             )
             else -> null
         }
+    }
+
+    private fun formatDismantleAdviceWhy(
+        item: ParsedItem,
+        open: BlueprintRef?,
+        missing: Boolean,
+    ): String = buildString {
+        append("Ранг IV. ")
+        when {
+            missing ->
+                append("В Библиотеке нет чертежа под «${item.name ?: "предмет"}».")
+            open != null ->
+                append("Чертёж «${open.name}» в Библиотеке ещё не закрыт — разберите на фрагменты.")
+        }
+        val missingAffixes = affixesMissingFromBlueprint(item, open)
+        if (missingAffixes.isNotEmpty()) {
+            append(" Аффиксы не в чертеже: ")
+            append(missingAffixes.joinToString(", "))
+            append(".")
+        }
+    }
+
+    /** AFFIX-статы предмета, которых ещё нет среди [BlueprintRef.recordedAffixes]. */
+    private fun affixesMissingFromBlueprint(
+        item: ParsedItem,
+        blueprint: BlueprintRef?,
+    ): List<String> {
+        val itemAffixes = item.stats.filter { it.kind == StatKind.AFFIX }
+        if (itemAffixes.isEmpty()) return emptyList()
+        if (blueprint == null) {
+            // Чертежа нет — все аффиксы предмета «не в чертеже».
+            return itemAffixes.map { formatAffixLabel(it) }.distinct()
+        }
+        val recorded = blueprint.recordedAffixes.map { it.lowercase() }.toSet()
+        if (recorded.isEmpty()) {
+            return itemAffixes.map { formatAffixLabel(it) }.distinct()
+        }
+        return itemAffixes
+            .filter { affix ->
+                val label = affix.label.trim()
+                val key = affix.key.trim()
+                recorded.none { rec ->
+                    rec.equals(label, ignoreCase = true) ||
+                        rec.equals(key, ignoreCase = true) ||
+                        label.lowercase().contains(rec) ||
+                        rec.contains(label.lowercase())
+                }
+            }
+            .map { formatAffixLabel(it) }
+            .distinct()
+    }
+
+    private fun formatAffixLabel(stat: ParsedStat): String {
+        val value = stat.value?.let { v ->
+            val asInt = v.toInt().toDouble()
+            if (v == asInt) {
+                if (v >= 0) "+${v.toInt()}" else "${v.toInt()}"
+            } else {
+                if (v >= 0) "+$v" else "$v"
+            }
+        }.orEmpty()
+        val unit = stat.unit.orEmpty()
+        return buildString {
+            if (value.isNotEmpty()) {
+                append(value)
+                append(unit)
+                append(' ')
+            }
+            append(stat.label)
+        }.trim()
+    }
+
+    private fun buildDismantleWhy(
+        item: ParsedItem,
+        context: AdviceContext,
+        adviceWhy: String,
+    ): PlaceDecision {
+        val open = findOpenBlueprint(item, context)
+        val matched = context.blueprints.firstOrNull { blueprintMatches(item, it) }
+        val missing = matched == null
+        val missingAffixes = affixesMissingFromBlueprint(item, open ?: matched?.takeIf { !it.closed })
+        val summary = when {
+            missing -> "нет чертежа в Библиотеке"
+            open != null && missingAffixes.isNotEmpty() ->
+                "открытый чертёж; аффиксы не в чертеже (${missingAffixes.size})"
+            open != null -> "открытый чертёж «${open.name}»"
+            else -> "разбор по политике IV"
+        }
+        val detail = buildString {
+            append(adviceWhy)
+            append("\n\n")
+            when {
+                missing ->
+                    append("Сопоставление с Библиотекой: чертеж под «${item.name ?: "предмет"}» не найден.")
+                open != null -> {
+                    append("Чертёж: «${open.name}»")
+                    if (open.notePath.isNotBlank()) append(" (${open.notePath})")
+                    append(", статус: открыт.")
+                    if (open.recordedAffixes.isNotEmpty()) {
+                        append("\nУже в чертеже: ")
+                        append(open.recordedAffixes.joinToString(", "))
+                        append(".")
+                    } else {
+                        append("\nВ заметке чертежа аффиксы ещё не отмечены.")
+                    }
+                }
+                else -> {
+                    // missing=false ⇒ matched != null; open=null ⇒ закрыт.
+                    append("Чертёж «${matched!!.name}» закрыт — разбор обычно не нужен; ")
+                    append("вердикт опирается на другую причину.")
+                }
+            }
+            val affixes = item.stats.filter { it.kind == StatKind.AFFIX }
+            if (affixes.isNotEmpty()) {
+                append("\nАффиксы предмета (ParsedStat.kind=AFFIX): ")
+                append(affixes.joinToString(", ") { formatAffixLabel(it) })
+                append(".")
+            }
+            if (missingAffixes.isNotEmpty()) {
+                append("\nНе зачтены в чертеже: ")
+                append(missingAffixes.joinToString(", "))
+                append(".")
+            }
+        }
+        return PlaceDecision(
+            title = "Разобрать",
+            kind = PlaceKind.DISMANTLE,
+            summary = summary,
+            detail = detail,
+        )
     }
 
     private fun isTierIv(item: ParsedItem): Boolean =
@@ -378,7 +527,13 @@ class GearAdvisor {
             }
             append(". ")
             if (blocked.isNotEmpty()) {
-                append("Часть ролей не проходит требования. ")
+                append("Не проходят требования: ")
+                append(
+                    blocked.joinToString("; ") { fit ->
+                        "${fit.character.name} — ${fit.failedRequirements.joinToString(", ")}"
+                    },
+                )
+                append(". ")
             }
             append(describeItem(item))
             append(" — можно продать.")
@@ -597,7 +752,8 @@ class GearAdvisor {
         if (fit == null) return "нет оценки"
         val delta = fit.itemScore - fit.equippedScore
         val deltaLabel = when {
-            !fit.meetsRequirements -> "не подходит по требованиям"
+            !fit.meetsRequirements ->
+                "не подходит: ${fit.failedRequirements.joinToString("; ")}"
             fit.equipped == null && fit.meetsRequirements -> "слот пуст, Δ+$delta"
             ItemScore.isMeaningfulUpgrade(fit.itemScore, fit.equippedScore) ->
                 "значимое Δ+$delta"
@@ -617,20 +773,23 @@ class GearAdvisor {
     private fun buildEquipAuditLine(item: ParsedItem, slot: Slot, fit: CharacterFit?): String {
         if (fit == null) return "нет данных"
         if (!fit.meetsRequirements) {
-            return "кандидат не проходит требования (класс/уровень/статы) — " +
+            return "кандидат не проходит: ${fit.failedRequirements.joinToString("; ")} — " +
                 "не участвует в GIVE/EQUIP/KEEP. " + describeItem(item)
         }
         val equipped = fit.equipped
         val delta = fit.itemScore - fit.equippedScore
+        val candidateBreak = ItemScore.breakdown(item).format()
         return when {
             equipped == null ->
-                "слот пуст; кандидат ${describeItem(item)} (оценка ${fit.itemScore})."
+                "слот пуст; кандидат ${describeItem(item)} ($candidateBreak)."
             else -> buildString {
                 append("сейчас «${equipped.name}» (")
                 append(describeEquipped(equipped))
-                append("), оценка ${fit.equippedScore}; кандидат ")
+                append("), ")
+                append(ItemScore.breakdown(equipped).format())
+                append("; кандидат ")
                 append(describeItem(item))
-                append(" (оценка ${fit.itemScore}, Δ")
+                append(" ($candidateBreak, Δ")
                 if (delta > 0) append("+")
                 append("$delta")
                 append(
@@ -677,7 +836,10 @@ class GearAdvisor {
             append("лучший пир слота «${best.name}» ")
             val qr = formatQualityRank(best.quality, best.rank)
             if (qr.isNotEmpty()) append("($qr) ")
-            append("оценка $bestScore; кандидат Δ")
+            append(ItemScore.breakdown(best).format())
+            append("; кандидат ")
+            append(ItemScore.breakdown(item).format())
+            append(", Δ")
             if (delta > 0) append("+")
             append("$delta")
             if (dominates) {
@@ -736,9 +898,13 @@ class GearAdvisor {
             append("Лучший пир слота «${slot.displayName}»: «${best.name}» ")
             val qr = formatQualityRank(best.quality, best.rank)
             if (qr.isNotEmpty()) append("$qr ")
-            append("(оценка $bestScore). Кандидат ")
+            append("(")
+            append(ItemScore.breakdown(best).format())
+            append("). Кандидат ")
             append(describeItem(item))
-            append(" (оценка $candidateScore, Δ")
+            append(" (")
+            append(ItemScore.breakdown(item).format())
+            append(", Δ")
             if (delta > 0) append("+")
             append("$delta")
             if (dominates) {
@@ -815,6 +981,7 @@ class GearAdvisor {
         val equippedScore: Int,
         val roleBonus: Int,
         val meetsRequirements: Boolean,
+        val failedRequirements: List<String> = emptyList(),
         val totalScore: Int,
     )
 

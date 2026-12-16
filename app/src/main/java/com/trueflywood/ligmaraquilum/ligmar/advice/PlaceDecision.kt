@@ -17,4 +17,6 @@ data class PlaceDecision(
 enum class PlaceKind {
     CHARACTER,
     STASH,
+    /** Блок «Почему разобрать» (не место сравнения). */
+    DISMANTLE,
 }

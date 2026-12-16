@@ -16,10 +16,12 @@ data class AdviceContext(
 /**
  * Чертёж из `Ligmar Online/Библиотека/`.
  * [closed] = чертёж уже закрыт / собран (не нужен разбор IV).
+ * [recordedAffixes] = подписи аффиксов, уже отмеченные в заметке чертежа.
  */
 data class BlueprintRef(
     val name: String,
     val notePath: String,
     val closed: Boolean = false,
     val relatedItemHint: String? = null,
+    val recordedAffixes: List<String> = emptyList(),
 )

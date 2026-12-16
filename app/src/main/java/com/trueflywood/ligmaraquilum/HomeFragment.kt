@@ -59,6 +59,8 @@ class HomeFragment : Fragment() {
     private lateinit var adviceResults: LinearLayout
     private lateinit var advicePlacesHeader: TextView
     private lateinit var advicePlaces: LinearLayout
+    private lateinit var adviceDismantleHeader: TextView
+    private lateinit var adviceDismantle: LinearLayout
 
     private val inboxViewModel: ScreenshotInboxViewModel by viewModels()
 
@@ -127,6 +129,8 @@ class HomeFragment : Fragment() {
         adviceResults = view.findViewById(R.id.adviceResults)
         advicePlacesHeader = view.findViewById(R.id.advicePlacesHeader)
         advicePlaces = view.findViewById(R.id.advicePlaces)
+        adviceDismantleHeader = view.findViewById(R.id.adviceDismantleHeader)
+        adviceDismantle = view.findViewById(R.id.adviceDismantle)
 
         bindCharacterSpinner()
 
@@ -411,6 +415,7 @@ class HomeFragment : Fragment() {
                 val flat = rows.flatMap { it.second.advice }
                 renderAdviceResults(flat)
                 renderPlaceDecisions(rows)
+                renderDismantleWhy(rows)
                 output.text = buildString {
                     append(getString(R.string.recognize_done, cards.size))
                     val matched = cards.count { it.item.aquilumNotePath != null }
@@ -422,6 +427,10 @@ class HomeFragment : Fragment() {
                     val placeCount = rows.sumOf { it.second.placeDecisions.size }
                     if (placeCount > 0) {
                         append("\nАудит мест: $placeCount блок(ов)")
+                    }
+                    val dismantleCount = rows.count { it.second.dismantleWhy != null }
+                    if (dismantleCount > 0) {
+                        append("\nПочему разобрать: $dismantleCount")
                     }
                     if (!ctxError.isNullOrBlank() && characterCount == 0) {
                         append("\nКонтекст: $ctxError")
@@ -563,8 +572,10 @@ class HomeFragment : Fragment() {
     private fun inflatePlaceDecision(
         inflater: LayoutInflater,
         place: PlaceDecision,
+        parent: ViewGroup = advicePlaces,
+        expandCd: Int = R.string.advice_place_expand_cd,
     ): View {
-        val view = inflater.inflate(R.layout.item_place_decision, advicePlaces, false)
+        val view = inflater.inflate(R.layout.item_place_decision, parent, false)
         view.findViewById<TextView>(R.id.placeTitle).text = place.title
         view.findViewById<TextView>(R.id.placeSummary).text = place.summary
         val detail = view.findViewById<TextView>(R.id.placeDetail)
@@ -573,13 +584,52 @@ class HomeFragment : Fragment() {
         val chevron = view.findViewById<TextView>(R.id.placeChevron)
         chevron.text = "▸"
         val header = view.findViewById<View>(R.id.placeHeader)
-        header.contentDescription = getString(R.string.advice_place_expand_cd)
+        header.contentDescription = getString(expandCd)
         header.setOnClickListener {
             val open = detail.visibility != View.VISIBLE
             detail.visibility = if (open) View.VISIBLE else View.GONE
             chevron.text = if (open) "▾" else "▸"
         }
         return view
+    }
+
+    private fun renderDismantleWhy(rows: List<Pair<ParsedItem, AdviceOutcome>>) {
+        if (!::adviceDismantle.isInitialized) return
+        adviceDismantle.removeAllViews()
+        val blocks = rows.mapNotNull { (item, outcome) ->
+            val why = outcome.dismantleWhy ?: return@mapNotNull null
+            item to why
+        }
+        if (blocks.isEmpty()) {
+            adviceDismantleHeader.visibility = View.GONE
+            adviceDismantle.visibility = View.GONE
+            return
+        }
+        adviceDismantleHeader.visibility = View.VISIBLE
+        adviceDismantle.visibility = View.VISIBLE
+        val inflater = LayoutInflater.from(requireContext())
+        val multi = blocks.size > 1
+        for ((item, place) in blocks) {
+            if (multi) {
+                val label = TextView(requireContext()).apply {
+                    text = getString(
+                        R.string.advice_dismantle_item_header,
+                        item.name?.trim().orEmpty().ifBlank { "предмет" },
+                    )
+                    setPadding(0, 10, 0, 4)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }
+                adviceDismantle.addView(label)
+            }
+            adviceDismantle.addView(
+                inflatePlaceDecision(
+                    inflater,
+                    place,
+                    parent = adviceDismantle,
+                    expandCd = R.string.advice_dismantle_expand_cd,
+                ),
+            )
+        }
     }
 
     private fun clearAdviceResults() {
@@ -591,6 +641,11 @@ class HomeFragment : Fragment() {
             advicePlaces.removeAllViews()
             advicePlacesHeader.visibility = View.GONE
             advicePlaces.visibility = View.GONE
+        }
+        if (::adviceDismantle.isInitialized) {
+            adviceDismantle.removeAllViews()
+            adviceDismantleHeader.visibility = View.GONE
+            adviceDismantle.visibility = View.GONE
         }
     }
 

@@ -3,8 +3,10 @@ package com.trueflywood.ligmaraquilum.ligmar.advice
 /**
  * Вердикты плюс аудит по местам (персонажи + тайник).
  * [placeDecisions] обычно: по одному блоку на каждого персонажа контекста и один «Тайник».
+ * [dismantleWhy] — блок «Почему разобрать», если основной вердикт DISASSEMBLE.
  */
 data class AdviceOutcome(
     val advice: List<Advice>,
     val placeDecisions: List<PlaceDecision> = emptyList(),
+    val dismantleWhy: PlaceDecision? = null,
 )
