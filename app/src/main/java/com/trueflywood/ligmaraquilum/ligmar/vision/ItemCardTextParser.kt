@@ -701,6 +701,11 @@ class ItemCardTextParser {
             // UI: «-13% Требования [10-20]» / полное «Снижение требований».
             l.contains("снижение требований") || l == "требования" ||
                 (l.contains("требован") && !l.startsWith("для ")) -> "requirementsReduction"
+            l.contains("пауз") && l.contains("атак") -> "attackPause"
+            l.contains("снижен") && l.contains("активац") -> "castTimeReduction"
+            l.contains("время активац") -> "castTimeReduction"
+            l.contains("крит") -> "critChance"
+            l.contains("маг") && l.contains("урон") -> "magicDamage"
             else -> null
         }
     }

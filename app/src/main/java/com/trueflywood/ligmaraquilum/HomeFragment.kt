@@ -392,7 +392,10 @@ class HomeFragment : Fragment() {
                             error = "Нет ACCESS_API",
                         )
                     }
-                    val context = ctxResult.value ?: AdviceContext()
+                    val baseCtx = ctxResult.value ?: AdviceContext()
+                    val context = baseCtx.copy(
+                        profileByClass = AdvisorSettings.adviceProfileByClass(appContext),
+                    )
                     val rows = ArrayList<Pair<ParsedItem, AdviceOutcome>>()
                     for (card in cards) {
                         val item = card.item

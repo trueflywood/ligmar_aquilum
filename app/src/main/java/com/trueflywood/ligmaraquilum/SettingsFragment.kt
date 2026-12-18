@@ -22,6 +22,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceProfiles
+import com.trueflywood.ligmaraquilum.ligmar.advice.ProfileSelection
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -32,6 +34,7 @@ class SettingsFragment : Fragment() {
     private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var characterNotes: LinearLayout
+    private lateinit var adviceProfiles: LinearLayout
 
     private data class CharacterRow(
         val role: CharacterRole,
@@ -40,7 +43,20 @@ class SettingsFragment : Fragment() {
         var suppress: Boolean = false,
     )
 
+    private data class ProfileOption(
+        val label: String,
+        val selection: ProfileSelection,
+    )
+
+    private data class ProfileRow(
+        val role: CharacterRole,
+        val spinner: Spinner,
+        val options: List<ProfileOption>,
+        var suppress: Boolean = false,
+    )
+
     private val characterRows = mutableListOf<CharacterRow>()
+    private val profileRows = mutableListOf<ProfileRow>()
     private var stashOptions: List<String> = emptyList()
     private var suppressStashCallback = false
     private var workspaces: List<AquilumApi.Workspace> = emptyList()
@@ -77,6 +93,7 @@ class SettingsFragment : Fragment() {
         status = view.findViewById(R.id.settingsStatus)
         output = view.findViewById(R.id.settingsOutput)
         characterNotes = view.findViewById(R.id.characterNotes)
+        adviceProfiles = view.findViewById(R.id.adviceProfiles)
 
         val syncBefore = view.findViewById<CheckBox>(R.id.syncBefore)
         syncBefore.isChecked = AdvisorSettings.syncBeforeAdvice(requireContext())
@@ -101,6 +118,7 @@ class SettingsFragment : Fragment() {
             setSuppress = { suppressStashCallback = it },
         )
 
+        buildAdviceProfileRows()
         buildCharacterRows()
 
         workspaceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -133,6 +151,91 @@ class SettingsFragment : Fragment() {
             loadNoteOptions()
         }
     }
+    private fun buildAdviceProfileRows() {
+        profileRows.clear()
+        adviceProfiles.removeAllViews()
+        val density = resources.displayMetrics
+        val labelPadTop = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12f, density).toInt()
+        for (role in CharacterRole.entries) {
+            val options = profileOptionsFor(role)
+            val label = TextView(requireContext()).apply {
+                text = role.displayName
+                setPadding(0, labelPadTop, 0, 0)
+            }
+            val spinner = Spinner(requireContext())
+            val row = ProfileRow(role = role, spinner = spinner, options = options)
+            spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                    if (row.suppress) return
+                    val opt = row.options.getOrNull(position) ?: return
+                    AdvisorSettings.setAdviceProfileSelection(requireContext(), role, opt.selection)
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+            val labels = options.map { it.label }
+            row.suppress = true
+            spinner.adapter = ArrayAdapter(
+                requireContext(),
+                android.R.layout.simple_spinner_dropdown_item,
+                labels,
+            )
+            val saved = AdvisorSettings.adviceProfileSelection(requireContext(), role)
+            val index = options.indexOfFirst { optionMatches(it.selection, saved) }
+                .coerceAtLeast(0)
+            spinner.setSelection(index.coerceIn(0, labels.lastIndex))
+            row.suppress = false
+            adviceProfiles.addView(label)
+            adviceProfiles.addView(spinner)
+            profileRows += row
+        }
+    }
+
+    private fun profileOptionsFor(role: CharacterRole): List<ProfileOption> {
+        val klass = role.displayName
+        val profiles = AdviceProfiles.forClass(klass)
+        return when (role) {
+            CharacterRole.WARRIOR, CharacterRole.ASSASSIN -> {
+                val auto = ProfileOption(
+                    label = getString(R.string.advice_profile_auto_weapon),
+                    selection = ProfileSelection(autoFromWeapon = true, profileId = null),
+                )
+                val fixed = profiles.map { p ->
+                    ProfileOption(
+                        label = p.id.displayName,
+                        selection = ProfileSelection(autoFromWeapon = false, profileId = p.id),
+                    )
+                }
+                listOf(auto) + fixed
+            }
+            CharacterRole.MAGE, CharacterRole.PRIEST -> profiles.map { p ->
+                ProfileOption(
+                    label = "${role.displayName} · ${p.shortLabel}",
+                    selection = ProfileSelection(autoFromWeapon = false, profileId = p.id),
+                )
+            }
+            CharacterRole.ARCHER, CharacterRole.GUARDIAN -> {
+                val only = profiles.firstOrNull()
+                listOf(
+                    ProfileOption(
+                        label = only?.id?.displayName
+                            ?: getString(R.string.advice_profile_fixed_single),
+                        selection = ProfileSelection(
+                            autoFromWeapon = false,
+                            profileId = only?.id,
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun optionMatches(option: ProfileSelection, saved: ProfileSelection): Boolean {
+        if (option.autoFromWeapon != saved.autoFromWeapon) return false
+        if (option.autoFromWeapon) return true
+        return option.profileId == saved.profileId
+    }
+
     private fun buildCharacterRows() {
         characterRows.clear()
         characterNotes.removeAllViews()

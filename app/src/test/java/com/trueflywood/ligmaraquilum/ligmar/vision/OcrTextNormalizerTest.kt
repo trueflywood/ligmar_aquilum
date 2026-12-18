@@ -995,7 +995,7 @@ class OcrTextNormalizerTest {
         assertFalse(summary, summary.contains("максимальный-урон", ignoreCase = true))
         assertTrue(
             "summary must show maxDamage range 4–38: $summary",
-            summary.contains("Максимальный урон: 9 (4–38)"),
+            summary.contains("Максимальный урон: +9 (4–38)"),
         )
     }
 

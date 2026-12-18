@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.52/LigmarAdvisor_0.1.52.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.55/LigmarAdvisor_0.1.55.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -49,9 +49,10 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 - Триггеры: `NewItem(ParsedItem)` (основной), `ForCharacter(name)` (улучшения из тайника/рюкзаков).
 - Вердикты: Надеть / Оставить / Отдать X / Обменять / В тайник / Разобрать / Продать.
 - Правила: роль/сборка, требования, пустые ◆, IV ↔ `Библиотека/` (незакрытый чертёж → Разобрать до Продать).
+- Профили Deathwhisper (`AdviceProfiles`): веса статов + предпочтения шеи/пояса/оружия; Воин/Убийца — авто по оружию или ручная ветка; Маг/Жрец — PvE/PvP (дефолт PvE); выбор в Настройках, учитывается в скоринге.
 - Флаконы: `FlaskAdvisor` stub («Оставить»), не смешивается с экипировкой.
 - Контекст: `LigmarRepository.loadAdviceContext()` (персонажи + тайник + чертежи); только чтение.
-- Тесты: `GearAdvisorTest` (10 кейсов на фикстурном `ParsedItem`, без OCR).
+- Тесты: `GearAdvisorTest` + `AdviceProfileTest` (фикстурный `ParsedItem`, без OCR).
 
 ## Дорожная карта
 

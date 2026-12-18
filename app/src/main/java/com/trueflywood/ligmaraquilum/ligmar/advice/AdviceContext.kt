@@ -6,11 +6,15 @@ import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 /**
  * Снимок базы для советника (персонажи + тайник + чертежи Библиотеки).
  * Собирается из [com.trueflywood.ligmaraquilum.ligmar.LigmarRepository] или фикстур в тестах.
+ *
+ * [profileByClass] — выбор профиля Deathwhisper по каноническому классу («Воин», «Маг», …).
+ * Пустая карта = дефолты ([AdviceProfiles.defaultSelection]): авто-оружие для Воина/Убийцы, PvE для Мага/Жреца.
  */
 data class AdviceContext(
     val characters: List<CharacterCard> = emptyList(),
     val stash: Stash = Stash(notePath = ""),
     val blueprints: List<BlueprintRef> = emptyList(),
+    val profileByClass: Map<String, ProfileSelection> = emptyMap(),
 )
 
 /**

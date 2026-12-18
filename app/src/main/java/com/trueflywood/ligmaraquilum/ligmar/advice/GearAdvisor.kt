@@ -41,7 +41,7 @@ class GearAdvisor {
         val slot = resolveSlot(item)
         val contextResolved = withResolvedEquippedRanks(context)
         val candidates = contextResolved.characters.mapNotNull { card ->
-            scoreForCharacter(item, card, slot)
+            scoreForCharacter(item, card, slot, contextResolved)
         }.sortedByDescending { it.totalScore }
 
         val best = candidates.firstOrNull()
@@ -225,6 +225,7 @@ class GearAdvisor {
         item: ParsedItem,
         card: CharacterCard,
         slot: Slot,
+        context: AdviceContext,
     ): CharacterFit? {
         val failed = listFailedRequirements(item.requirements, card)
         val equipped = when (slot) {
@@ -233,7 +234,9 @@ class GearAdvisor {
         }
         val itemScore = ItemScore.of(item)
         val equippedScore = equipped?.let { ItemScore.of(it) } ?: 0
-        val roleBonus = roleFitBonus(item, card, slot)
+        val profile = AdviceProfiles.resolve(card, context.profileByClass)
+        val roleBonus = roleFitBonus(item, card, slot) +
+            AdviceProfiles.fitBonus(item, slot, profile)
         val reqOk = failed.isEmpty()
         val reqPenalty = if (reqOk) 0 else -500
         return CharacterFit(
@@ -246,6 +249,7 @@ class GearAdvisor {
             meetsRequirements = reqOk,
             failedRequirements = failed,
             totalScore = itemScore - equippedScore + roleBonus + reqPenalty,
+            adviceProfile = profile,
         )
     }
 
@@ -541,12 +545,18 @@ class GearAdvisor {
     }
 
     private fun roleFitNote(fit: CharacterFit): String {
-        val build = fit.character.recommendedBuild
-        return if (!build.isNullOrBlank()) {
-            "Сборка ${fit.character.name}: $build."
+        val profile = fit.adviceProfile
+        val profilePart = if (profile != null) {
+            "Профиль ${profile.characterClass} · ${profile.shortLabel}."
         } else {
-            "Роль: ${fit.character.role ?: fit.character.name}."
+            null
         }
+        val build = fit.character.recommendedBuild
+        val buildPart = when {
+            !build.isNullOrBlank() -> "Сборка ${fit.character.name}: $build."
+            else -> "Роль: ${fit.character.role ?: fit.character.name}."
+        }
+        return listOfNotNull(profilePart, buildPart).joinToString(" ")
     }
 
     private fun maybeStashForFullBackpack(itemName: String, card: CharacterCard): Advice? {
@@ -708,7 +718,7 @@ class GearAdvisor {
         val byName = candidates.associateBy { it.character.name }
         val out = ArrayList<PlaceDecision>(context.characters.size + 1)
         for (card in context.characters) {
-            val fit = byName[card.name] ?: scoreForCharacter(item, card, slot)
+            val fit = byName[card.name] ?: scoreForCharacter(item, card, slot, context)
             out += buildCharacterPlace(item, card, slot, fit)
         }
         out += buildStashPlace(item, context, slot)
@@ -983,6 +993,7 @@ class GearAdvisor {
         val meetsRequirements: Boolean,
         val failedRequirements: List<String> = emptyList(),
         val totalScore: Int,
+        val adviceProfile: AdviceProfile? = null,
     )
 
     private enum class PoolSource { STASH, BACKPACK, OTHER_CHAR }

@@ -1,6 +1,9 @@
 package com.trueflywood.ligmaraquilum
 
 import android.content.Context
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceProfileId
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceProfiles
+import com.trueflywood.ligmaraquilum.ligmar.advice.ProfileSelection
 
 object AdvisorSettings {
     private const val PREFS = "advisor_settings"
@@ -10,6 +13,8 @@ object AdvisorSettings {
     private const val KEY_SELECTED_CHARACTER = "selected_character_id"
     private const val KEY_CHARACTER_NOTE_PREFIX = "character_note_"
     private const val KEY_STASH_NOTE = "stash_note_path"
+    private const val KEY_PROFILE_AUTO_PREFIX = "advice_profile_auto_"
+    private const val KEY_PROFILE_ID_PREFIX = "advice_profile_id_"
 
     const val STASH_SEARCH_QUERY = "тайник"
 
@@ -68,4 +73,48 @@ object AdvisorSettings {
 
     private fun characterNoteKey(role: CharacterRole): String =
         KEY_CHARACTER_NOTE_PREFIX + role.id
+
+    /**
+     * Выбор профиля советов Deathwhisper для роли.
+     * Дефолт: Воин/Убийца — авто по оружию; Маг/Жрец — PvE; Лучник/Страж — единственная сборка.
+     */
+    fun adviceProfileSelection(context: Context, role: CharacterRole): ProfileSelection {
+        val klass = role.displayName
+        val defaults = AdviceProfiles.defaultSelection(klass)
+        val p = prefs(context)
+        val autoKey = KEY_PROFILE_AUTO_PREFIX + role.id
+        val idKey = KEY_PROFILE_ID_PREFIX + role.id
+        if (!p.contains(autoKey) && !p.contains(idKey)) {
+            return defaults
+        }
+        val auto = p.getBoolean(autoKey, defaults.autoFromWeapon)
+        val savedId = AdviceProfileId.fromId(p.getString(idKey, null))
+        return ProfileSelection(
+            autoFromWeapon = auto,
+            profileId = savedId ?: defaults.profileId,
+        )
+    }
+
+    fun setAdviceProfileSelection(
+        context: Context,
+        role: CharacterRole,
+        selection: ProfileSelection,
+    ) {
+        prefs(context).edit()
+            .putBoolean(KEY_PROFILE_AUTO_PREFIX + role.id, selection.autoFromWeapon)
+            .putString(
+                KEY_PROFILE_ID_PREFIX + role.id,
+                selection.profileId?.id,
+            )
+            .apply()
+    }
+
+    /** Карта «Воин» → выбор для [com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext]. */
+    fun adviceProfileByClass(context: Context): Map<String, ProfileSelection> {
+        val out = LinkedHashMap<String, ProfileSelection>()
+        for (role in CharacterRole.entries) {
+            out[role.displayName] = adviceProfileSelection(context, role)
+        }
+        return out
+    }
 }
