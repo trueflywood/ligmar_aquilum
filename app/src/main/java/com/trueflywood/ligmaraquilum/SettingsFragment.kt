@@ -25,13 +25,11 @@ import kotlinx.coroutines.launch
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceProfiles
 import com.trueflywood.ligmaraquilum.ligmar.advice.ProfileSelection
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 class SettingsFragment : Fragment() {
     private lateinit var api: AquilumApi
     private lateinit var workspaceSpinner: Spinner
     private lateinit var stashSpinner: Spinner
-    private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var characterNotes: LinearLayout
     private lateinit var adviceProfiles: LinearLayout
@@ -67,13 +65,11 @@ class SettingsFragment : Fragment() {
     ) { granted ->
         if (!isAdded) return@registerForActivityResult
         if (granted) {
-            output.text = getString(R.string.permission_why) + "\n\nРазрешение выдано. Загружаю базы…"
-            refreshStatus()
-            loadWorkspaces(showOutput = true)
+            setOutput(null)
+            loadWorkspaces()
             loadNoteOptions()
         } else {
-            output.text = "Разрешение ACCESS_API отклонено.\n\n${getString(R.string.permission_why)}"
-            refreshStatus()
+            setOutput("Нужен доступ к базе Aquilum.\n\n${getString(R.string.permission_why)}")
         }
     }
 
@@ -90,7 +86,6 @@ class SettingsFragment : Fragment() {
         api = AquilumApi(requireContext())
         workspaceSpinner = view.findViewById(R.id.workspaceSpinner)
         stashSpinner = view.findViewById(R.id.stashSpinner)
-        status = view.findViewById(R.id.settingsStatus)
         output = view.findViewById(R.id.settingsOutput)
         characterNotes = view.findViewById(R.id.characterNotes)
         adviceProfiles = view.findViewById(R.id.adviceProfiles)
@@ -126,7 +121,6 @@ class SettingsFragment : Fragment() {
                 if (suppressWorkspaceCallback) return
                 val address = if (position <= 0) null else workspaces.getOrNull(position - 1)?.address
                 AdvisorSettings.setWorkspace(requireContext(), address)
-                refreshStatus()
                 loadNoteOptions()
             }
 
@@ -135,22 +129,22 @@ class SettingsFragment : Fragment() {
 
         view.findViewById<Button>(R.id.refreshWorkspaces).setOnClickListener {
             ensureReadyThen {
-                loadWorkspaces(showOutput = true)
+                loadWorkspaces()
                 loadNoteOptions()
             }
         }
         view.findViewById<Button>(R.id.refreshCharacterNotes).setOnClickListener {
-            ensureReadyThen { loadNoteOptions(showOutput = true) }
+            ensureReadyThen { loadNoteOptions() }
         }
 
         bindWorkspaceSpinner(emptyList())
-        output.text = getString(R.string.settings_load_hint)
+        setOutput(null)
         ensureReadyThen {
-            refreshStatus()
-            loadWorkspaces(showOutput = false)
+            loadWorkspaces()
             loadNoteOptions()
         }
     }
+
     private fun buildAdviceProfileRows() {
         profileRows.clear()
         adviceProfiles.removeAllViews()
@@ -264,10 +258,7 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun loadNoteOptions(showOutput: Boolean = false) {
-        if (showOutput) {
-            output.text = "Поиск заметок (тайник и персонажи)…"
-        }
+    private fun loadNoteOptions() {
         viewLifecycleOwner.lifecycleScope.launch {
             data class RoleSearch(
                 val role: CharacterRole,
@@ -326,17 +317,7 @@ class SettingsFragment : Fragment() {
                 }
             }
             if (!isAdded) return@launch
-            val summary = StringBuilder()
             var anyError = !batch.stashOk || !batch.personazhOk
-            if (!batch.stashOk) {
-                summary.appendLine(
-                    "«${AdvisorSettings.STASH_SEARCH_QUERY}»: ошибка — ${batch.stashError ?: "search_notes"}",
-                )
-            } else {
-                summary.appendLine(
-                    "«${AdvisorSettings.STASH_SEARCH_QUERY}»: ${batch.stashPaths.size} замет(ок)",
-                )
-            }
             bindPathSpinner(
                 spinner = stashSpinner,
                 savedPath = AdvisorSettings.stashNotePath(requireContext()),
@@ -344,34 +325,18 @@ class SettingsFragment : Fragment() {
                 onBound = { options -> stashOptions = options },
                 setSuppress = { suppressStashCallback = it },
             )
-            if (!batch.personazhOk) {
-                summary.appendLine(
-                    "«${CharacterRole.PERSONAZH_SEARCH_QUERY}»: ошибка — ${batch.personazhError ?: "search_notes"}",
-                )
-            } else {
-                summary.appendLine(
-                    "«${CharacterRole.PERSONAZH_SEARCH_QUERY}»: ${batch.personazhPaths.size} замет(ок)",
-                )
-            }
             for (item in batch.roles) {
                 val row = characterRows.firstOrNull { it.role == item.role } ?: continue
                 if (!item.roleOk) {
                     anyError = true
-                    summary.appendLine(
-                        "${item.role.displayName}: ошибка роли («${item.role.roleSearchQuery}») — " +
-                            (item.roleError ?: "search_notes"),
-                    )
-                } else {
-                    summary.appendLine(
-                        "${item.role.displayName}: ${item.paths.size} уникальн. " +
-                            "(«${item.role.roleSearchQuery}» → «${CharacterRole.PERSONAZH_SEARCH_QUERY}»)",
-                    )
                 }
                 // Даже при ошибке одного из поисков показываем то, что удалось собрать.
                 bindCharacterSpinner(row, item.paths)
             }
-            if (showOutput || anyError) {
-                output.text = summary.toString().trimEnd()
+            if (anyError) {
+                setOutput("Не удалось загрузить заметки тайника и персонажей. Проверьте доступ к Aquilum.")
+            } else {
+                setOutput(null)
             }
         }
     }
@@ -417,34 +382,17 @@ class SettingsFragment : Fragment() {
         setSuppress(false)
     }
 
-    private fun loadWorkspaces(showOutput: Boolean) {
-        if (showOutput) {
-            output.text = "Загрузка list_workspaces…"
-        }
+    private fun loadWorkspaces() {
         viewLifecycleOwner.lifecycleScope.launch {
             val response = withContext(Dispatchers.IO) { api.listWorkspaces() }
             if (!isAdded) return@launch
             if (!response.ok) {
-                output.text = format("list_workspaces", response)
+                setOutput("Не удалось загрузить базы из Aquilum.")
                 return@launch
             }
             workspaces = api.parseWorkspaces(response)
             bindWorkspaceSpinner(workspaces)
-            output.text = buildString {
-                appendLine("Баз знаний: ${workspaces.size}")
-                workspaces.forEachIndexed { index, ws ->
-                    append("${index + 1}. ${ws.address}")
-                    if (ws.active) append(" (активная)")
-                    append("\n   ${ws.path}")
-                    if (index < workspaces.lastIndex) append('\n')
-                }
-                if (workspaces.size <= 1) {
-                    append("\n\nОдна база — выбор не обязателен, используем активную.")
-                } else {
-                    append("\n\nВыберите нужную базу в списке выше.")
-                }
-            }
-            refreshStatus()
+            setOutput(null)
         }
     }
 
@@ -474,47 +422,31 @@ class SettingsFragment : Fragment() {
 
     private fun ensureReadyThen(block: () -> Unit) {
         val discovery = api.discover()
-        refreshStatus()
         if (!discovery.found) {
-            output.text = "Aquilum не найден.\n" +
-                "Установите сборку с External API и откройте её хотя бы раз.\n" +
-                getString(R.string.permission_why)
+            setOutput(
+                "Aquilum не найден.\n" +
+                    "Установите Aquilum и откройте его хотя бы раз.\n" +
+                    getString(R.string.permission_why),
+            )
             return
         }
         if (!api.hasAccessPermission()) {
-            output.text = "${getString(R.string.permission_why)}\n\nЗапрашиваю диалог Android…"
+            setOutput("${getString(R.string.permission_why)}\n\nЗапрашиваю разрешение…")
             requestAccess.launch(AquilumApi.PERMISSION)
             return
         }
         block()
     }
 
-    private fun refreshStatus() {
-        val discovery = api.discover()
-        val ws = AdvisorSettings.workspace(requireContext())
-        status.text = buildString {
-            append(discovery.detail)
-            append(if (api.hasAccessPermission()) " · ACCESS_API=ok" else " · ACCESS_API=нет")
-            append(
-                if (!ws.isNullOrBlank()) " · выбранная база: $ws"
-                else " · база: активная Aquilum",
-            )
+    private fun setOutput(text: String?) {
+        if (!::output.isInitialized) return
+        if (text.isNullOrBlank()) {
+            output.visibility = View.GONE
+            output.text = ""
+        } else {
+            output.visibility = View.VISIBLE
+            output.text = text
         }
-    }
-
-    private fun format(title: String, response: AquilumApi.Response): String {
-        val body = when {
-            !response.error.isNullOrBlank() && !response.ok -> response.error
-            response.json.isNotBlank() -> pretty(response.json)
-            else -> "(пустой ответ)"
-        }
-        return "$title → ok=${response.ok}\n\n$body"
-    }
-
-    private fun pretty(raw: String): String = try {
-        JSONObject(raw).toString(2)
-    } catch (_: Exception) {
-        raw
     }
 
     private fun applyBottomInset(root: View) {

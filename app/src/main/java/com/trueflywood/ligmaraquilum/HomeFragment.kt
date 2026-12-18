@@ -9,13 +9,9 @@ import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,15 +33,10 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 class HomeFragment : Fragment() {
     private lateinit var api: AquilumApi
     private lateinit var output: TextView
-    private lateinit var query: EditText
-    private lateinit var notePath: EditText
-    private lateinit var heading: EditText
-    private lateinit var characterSpinner: Spinner
     private lateinit var screenshotCount: TextView
     private lateinit var screenshotScroll: View
     private lateinit var screenshotStrip: LinearLayout
@@ -66,7 +57,6 @@ class HomeFragment : Fragment() {
 
     private var screenshots: List<SharedImageStore.Item> = emptyList()
     private var pendingShareIntent: Intent? = null
-    private var suppressCharacterCallback = false
     private var recognizing = false
     private val iconBitmaps = ArrayList<Bitmap>()
     private val thumbBitmaps = ArrayList<Bitmap>()
@@ -77,10 +67,9 @@ class HomeFragment : Fragment() {
     ) { granted ->
         if (!isAdded) return@registerForActivityResult
         if (granted) {
-            output.text = getString(R.string.permission_why) + "\n\nРазрешение выдано."
-            refreshStatus(explain = true)
+            setStatus(null)
         } else {
-            output.text = "Разрешение ACCESS_API отклонено.\n\n${getString(R.string.permission_why)}"
+            setStatus("Нужен доступ к базе Aquilum.\n\n${getString(R.string.permission_why)}")
         }
     }
 
@@ -89,7 +78,7 @@ class HomeFragment : Fragment() {
     ) { uris ->
         if (!isAdded) return@registerForActivityResult
         if (uris.isEmpty()) {
-            output.text = getString(R.string.pick_cancelled)
+            setStatus(getString(R.string.pick_cancelled))
             return@registerForActivityResult
         }
         val toImport = inboxViewModel.takePickerUris(uris)
@@ -112,10 +101,6 @@ class HomeFragment : Fragment() {
 
         api = AquilumApi(requireContext())
         output = view.findViewById(R.id.output)
-        query = view.findViewById(R.id.query)
-        notePath = view.findViewById(R.id.notePath)
-        heading = view.findViewById(R.id.heading)
-        characterSpinner = view.findViewById(R.id.characterSpinner)
         screenshotCount = view.findViewById(R.id.screenshotCount)
         screenshotScroll = view.findViewById(R.id.screenshotScroll)
         screenshotStrip = view.findViewById(R.id.screenshotStrip)
@@ -132,41 +117,13 @@ class HomeFragment : Fragment() {
         adviceDismantleHeader = view.findViewById(R.id.adviceDismantleHeader)
         adviceDismantle = view.findViewById(R.id.adviceDismantle)
 
-        bindCharacterSpinner()
-
-        view.findViewById<Button>(R.id.check).setOnClickListener {
-            ensureReadyThen { refreshStatus(explain = true) }
-        }
-        view.findViewById<Button>(R.id.listLigmar).setOnClickListener {
-            ensureReadyThen { listLigmarNotes() }
-        }
-        view.findViewById<Button>(R.id.readNote).setOnClickListener {
-            ensureReadyThen { readSelectedNote() }
-        }
-        view.findViewById<Button>(R.id.syncNow).setOnClickListener {
-            ensureReadyThen { runCall("sync_now") { api.syncNow(wait = true) } }
-        }
-        view.findViewById<Button>(R.id.listTools).setOnClickListener {
-            ensureReadyThen { runCall("list_tools") { api.listTools() } }
-        }
-        view.findViewById<Button>(R.id.syncStatus).setOnClickListener {
-            ensureReadyThen { runCall("sync_status") { api.syncStatus() } }
-        }
-        view.findViewById<Button>(R.id.search).setOnClickListener {
-            val text = query.text?.toString()?.trim().orEmpty()
-            if (text.isEmpty()) {
-                output.text = "Введите запрос для search_notes"
-                return@setOnClickListener
-            }
-            ensureReadyThen { runCall("search_notes") { api.searchNotes(text) } }
-        }
         clearShare.setOnClickListener {
             SharedImageStore.clear(requireContext())
             inboxViewModel.onSelectionCleared()
             clearRecognitionResults()
             clearAdviceResults()
             renderScreenshots(emptyList())
-            output.text = getString(R.string.screenshots_cleared)
+            setStatus(getString(R.string.screenshots_cleared))
         }
         recognizeShare.setOnClickListener { recognizeScreenshots() }
         pickFromGallery.setOnClickListener {
@@ -183,18 +140,8 @@ class HomeFragment : Fragment() {
         if (share != null && isShareIntent(share)) {
             handleShareIntent(share)
         } else {
-            ensureReadyThen { refreshStatus(explain = true) }
+            ensureReadyThen { setStatus(null) }
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (!::characterSpinner.isInitialized) return
-        val selected = AdvisorSettings.selectedCharacter(requireContext())
-        suppressCharacterCallback = true
-        characterSpinner.setSelection(CharacterRole.entries.indexOf(selected))
-        suppressCharacterCallback = false
-        applyCharacterNote(selected)
     }
 
     fun receiveShareIntent(intent: Intent) {
@@ -213,7 +160,7 @@ class HomeFragment : Fragment() {
     private fun handleShareIntent(intent: Intent?) {
         val uris = SharedImageStore.extractStreamUris(intent)
         if (uris.isEmpty()) {
-            output.text = getString(R.string.share_failed)
+            setStatus(getString(R.string.share_failed))
             return
         }
         val toImport = inboxViewModel.takeShareUris(uris)
@@ -225,11 +172,13 @@ class HomeFragment : Fragment() {
     }
 
     private fun importImageUris(uris: List<Uri>, fromGallery: Boolean) {
-        output.text = if (fromGallery) {
-            getString(R.string.pick_importing, uris.size)
-        } else {
-            "Сохраняю скриншоты (${uris.size})…"
-        }
+        setStatus(
+            if (fromGallery) {
+                getString(R.string.pick_importing, uris.size)
+            } else {
+                "Сохраняю скриншоты (${uris.size})…"
+            },
+        )
         viewLifecycleOwner.lifecycleScope.launch {
             val imported = withContext(Dispatchers.IO) {
                 runCatching { SharedImageStore.importAll(requireContext(), uris) }
@@ -237,15 +186,14 @@ class HomeFragment : Fragment() {
             if (!isAdded) return@launch
             imported.onSuccess { items ->
                 renderScreenshots(items)
-                output.text = "${getString(R.string.share_received)}: +${uris.size}\n" +
-                    "Всего в приложении: ${items.size}"
+                setStatus(null)
             }.onFailure { error ->
                 val failLabel = if (fromGallery) {
                     getString(R.string.pick_from_gallery)
                 } else {
                     getString(R.string.share_failed)
                 }
-                output.text = "$failLabel\n${error.message ?: error}"
+                setStatus("$failLabel\n${error.message ?: error}")
                 renderScreenshots(SharedImageStore.list(requireContext()))
             }
         }
@@ -290,7 +238,7 @@ class HomeFragment : Fragment() {
             remove.setOnClickListener {
                 val remaining = SharedImageStore.remove(requireContext(), item.id)
                 renderScreenshots(remaining)
-                output.text = getString(R.string.screenshot_removed)
+                setStatus(getString(R.string.screenshot_removed))
             }
             screenshotStrip.addView(thumbRoot)
         }
@@ -327,13 +275,13 @@ class HomeFragment : Fragment() {
         if (recognizing) return
         val items = screenshots.ifEmpty { SharedImageStore.list(requireContext()) }
         if (items.isEmpty()) {
-            output.text = getString(R.string.recognize_empty)
+            setStatus(getString(R.string.recognize_empty))
             return
         }
         recognizing = true
         recognizeShare.isEnabled = false
         clearAdviceResults()
-        output.text = getString(R.string.recognize_running)
+        setStatus(getString(R.string.recognize_running))
         viewLifecycleOwner.lifecycleScope.launch {
             val result = withContext(Dispatchers.Default) {
                 val recognizer = SharedScreenshotRecognizer.createDefault(requireContext())
@@ -351,22 +299,16 @@ class HomeFragment : Fragment() {
             recognizeShare.isEnabled = screenshots.isNotEmpty()
             result.onSuccess { cards ->
                 renderRecognitionResults(cards)
-                val matched = cards.count { it.item.aquilumNotePath != null }
-                output.text = buildString {
-                    append(getString(R.string.recognize_done, cards.size))
-                    if (matched > 0) {
-                        append("\nAquilum: сопоставлено $matched из ${cards.size}")
-                    }
-                    append('\n')
-                    append(getString(R.string.advice_running))
-                }
+                setStatus(getString(R.string.advice_running))
                 evaluateAdviceForCards(cards)
             }.onFailure { error ->
                 clearRecognitionResults()
                 clearAdviceResults()
-                output.text = getString(
-                    R.string.recognize_failed,
-                    error.message ?: error.toString(),
+                setStatus(
+                    getString(
+                        R.string.recognize_failed,
+                        error.message ?: error.toString(),
+                    ),
                 )
             }
         }
@@ -389,7 +331,7 @@ class HomeFragment : Fragment() {
                     } else {
                         LigmarRepository.Result(
                             value = AdviceContext(),
-                            error = "Нет ACCESS_API",
+                            error = "Нет доступа к базе Aquilum",
                         )
                     }
                     val baseCtx = ctxResult.value ?: AdviceContext()
@@ -419,29 +361,14 @@ class HomeFragment : Fragment() {
                 renderAdviceResults(flat)
                 renderPlaceDecisions(rows)
                 renderDismantleWhy(rows)
-                output.text = buildString {
-                    append(getString(R.string.recognize_done, cards.size))
-                    val matched = cards.count { it.item.aquilumNotePath != null }
-                    if (matched > 0) {
-                        append("\nAquilum: сопоставлено $matched из ${cards.size}")
-                    }
-                    append("\nСовет: ${flat.size} вердикт(ов)")
-                    append(" (персонажей в контексте: $characterCount)")
-                    val placeCount = rows.sumOf { it.second.placeDecisions.size }
-                    if (placeCount > 0) {
-                        append("\nАудит мест: $placeCount блок(ов)")
-                    }
-                    val dismantleCount = rows.count { it.second.dismantleWhy != null }
-                    if (dismantleCount > 0) {
-                        append("\nПочему разобрать: $dismantleCount")
-                    }
-                    if (!ctxError.isNullOrBlank() && characterCount == 0) {
-                        append("\nКонтекст: $ctxError")
-                    }
+                if (!ctxError.isNullOrBlank() && characterCount == 0) {
+                    setStatus("Не удалось прочитать персонажей из базы. Проверьте Настройки и доступ к Aquilum.")
+                } else {
+                    setStatus(null)
                 }
             }.onFailure { error ->
                 clearAdviceResults()
-                output.text = getString(R.string.advice_failed, error.message ?: error.toString())
+                setStatus(getString(R.string.advice_failed, error.message ?: error.toString()))
             }
         }
     }
@@ -659,140 +586,38 @@ class HomeFragment : Fragment() {
         super.onDestroyView()
     }
 
-    private fun listLigmarNotes() {
-        output.text = "list_notes «${AquilumApi.LIGMAR_FOLDER}»…"
-        viewLifecycleOwner.lifecycleScope.launch {
-            maybeSyncBefore()
-            val response = withContext(Dispatchers.IO) {
-                api.listNotes(folder = AquilumApi.LIGMAR_FOLDER, limit = 200)
-            }
-            if (!isAdded) return@launch
-            if (!response.ok) {
-                output.text = format("list_notes", response)
-                return@launch
-            }
-            val paths = api.parseNotePaths(response)
-            val total = (response.result as? JSONObject)?.optInt("total", paths.size) ?: paths.size
-            output.text = NoteDisplay.formatNoteList(paths, "Папка «${AquilumApi.LIGMAR_FOLDER}»: $total")
-            paths.firstOrNull { it.contains("Персонажи") && it.endsWith(".md") }?.let { sample ->
-                notePath.setText(sample)
-                AdvisorSettings.setNotePath(requireContext(), sample)
-            }
-        }
-    }
-
-    private fun readSelectedNote() {
-        val path = notePath.text?.toString()?.trim().orEmpty()
-        if (path.isEmpty()) {
-            output.text = "Укажите путь заметки или выберите персонажа в Настройках"
-            return
-        }
-        AdvisorSettings.setNotePath(requireContext(), path)
-        val section = heading.text?.toString()?.trim().orEmpty().ifBlank { null }
-        output.text = "Читаю $path…"
-        viewLifecycleOwner.lifecycleScope.launch {
-            maybeSyncBefore()
-            val response = withContext(Dispatchers.IO) {
-                api.readNote(note = path, heading = section)
-            }
-            if (!isAdded) return@launch
-            output.text = if (response.ok) {
-                NoteDisplay.formatRead(response)
-            } else {
-                format("read_note", response)
-            }
-        }
-    }
-
     private suspend fun maybeSyncBefore() {
         if (!AdvisorSettings.syncBeforeAdvice(requireContext())) return
         withContext(Dispatchers.IO) { api.syncNow(wait = true) }
     }
 
-    private fun bindCharacterSpinner() {
-        val labels = CharacterRole.entries.map { it.displayName }
-        characterSpinner.adapter = ArrayAdapter(
-            requireContext(),
-            android.R.layout.simple_spinner_dropdown_item,
-            labels,
-        )
-        characterSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, v: View?, position: Int, id: Long) {
-                if (suppressCharacterCallback) return
-                val role = CharacterRole.fromIndex(position)
-                AdvisorSettings.setSelectedCharacter(requireContext(), role)
-                applyCharacterNote(role)
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-        val selected = AdvisorSettings.selectedCharacter(requireContext())
-        suppressCharacterCallback = true
-        characterSpinner.setSelection(CharacterRole.entries.indexOf(selected))
-        suppressCharacterCallback = false
-        applyCharacterNote(selected)
-    }
-
-    private fun applyCharacterNote(role: CharacterRole) {
-        val path = AdvisorSettings.characterNotePath(requireContext(), role)
-        notePath.setText(path)
-        AdvisorSettings.setNotePath(requireContext(), path)
-    }
-
     private fun ensureReadyThen(block: () -> Unit) {
         val discovery = api.discover()
         if (!discovery.found) {
-            output.text = "Aquilum не найден.\n" +
-                "Установите сборку с External API и откройте её хотя бы раз.\n" +
-                getString(R.string.permission_why)
+            setStatus(
+                "Aquilum не найден.\n" +
+                    "Установите Aquilum и откройте его хотя бы раз.\n" +
+                    getString(R.string.permission_why),
+            )
             return
         }
         if (!api.hasAccessPermission()) {
-            output.text = "${getString(R.string.permission_why)}\n\nЗапрашиваю диалог Android…"
+            setStatus("${getString(R.string.permission_why)}\n\nЗапрашиваю разрешение…")
             requestAccess.launch(AquilumApi.PERMISSION)
             return
         }
         block()
     }
 
-    private fun refreshStatus(explain: Boolean = false) {
-        if (!explain) return
-        val discovery = api.discover()
-        output.text = if (discovery.found) {
-            "Aquilum найден.\n" +
-                "package=${discovery.packageName}\n" +
-                "api_version=${discovery.apiVersion ?: "?"}\n\n" +
-                "${getString(R.string.permission_why)}\n\n" +
-                "База, синхронизация и заметки ролей — в Настройках.\n" +
-                "На Главной выберите Маг/Воин/… — подставится выбранная заметка.\n" +
-                "Дальше: «Список Ligmar» → «Читать заметку»."
+    private fun setStatus(text: String?) {
+        if (!::output.isInitialized) return
+        if (text.isNullOrBlank()) {
+            output.visibility = View.GONE
+            output.text = ""
         } else {
-            "Aquilum не найден.\nУстановите сборку с External API."
+            output.visibility = View.VISIBLE
+            output.text = text
         }
-    }
-
-    private fun runCall(title: String, block: () -> AquilumApi.Response) {
-        output.text = "Вызов $title…"
-        viewLifecycleOwner.lifecycleScope.launch {
-            val response = withContext(Dispatchers.IO) { block() }
-            if (!isAdded) return@launch
-            output.text = format(title, response)
-        }
-    }
-
-    private fun format(title: String, response: AquilumApi.Response): String {
-        val body = when {
-            !response.error.isNullOrBlank() && !response.ok -> response.error
-            response.json.isNotBlank() -> pretty(response.json)
-            else -> "(пустой ответ)"
-        }
-        return "$title → ok=${response.ok}\n\n$body"
-    }
-
-    private fun pretty(raw: String): String = try {
-        JSONObject(raw).toString(2)
-    } catch (_: Exception) {
-        raw
     }
 
     private fun applyBottomInset(root: View) {

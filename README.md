@@ -28,11 +28,11 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.58/LigmarAdvisor_0.1.58.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.59/LigmarAdvisor_0.1.59.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
-Скриншоты: **Поделиться / Отправить** или **Из галереи** → **Ligmar Advisor** → тап по превью (полный экран) → **Распознать** (crop + OCR + match Aquilum) → блок **Совет** (вердикт, почему, кому/куда). **Очистить** сбрасывает список. Выбор базы и ролей — в **Настройках**.
+Скриншоты: **Поделиться / Отправить** или **Из галереи** → **Ligmar Advisor** → тап по превью (полный экран) → **Распознать** (crop + OCR + match Aquilum) → блок **Совет** (вердикт, почему, кому/куда). **Очистить** сбрасывает список. Выбор базы, тайника, персонажей и профилей советов — в **Настройках**.
 
 ### OCR / vision (фаза 2b)
 

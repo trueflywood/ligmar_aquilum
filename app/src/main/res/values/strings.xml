@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ligmar Advisor</string>
-    <string name="check">Проверить Aquilum</string>
-    <string name="list_tools">list_tools</string>
-    <string name="search">Поиск в базе</string>
-    <string name="sync_status">sync_status</string>
-    <string name="query_hint">Поиск (search_notes)</string>
     <string name="share_hint">Скриншоты: «Поделиться» → Ligmar Advisor или кнопка «Из галереи» (можно несколько)</string>
     <string name="pick_from_gallery">Из галереи</string>
     <string name="pick_cancelled">Выбор изображений отменён</string>
@@ -16,7 +11,6 @@
     <string name="recognize_share">Распознать</string>
     <string name="recognize_running">Распознаю скриншоты…</string>
     <string name="recognize_empty">Нет скриншотов для распознавания</string>
-    <string name="recognize_done">Распознано предметов: %d</string>
     <string name="recognize_failed">Ошибка распознавания: %1$s</string>
     <string name="recognition_section">Результат распознавания</string>
     <string name="advice_section">Совет</string>
@@ -37,15 +31,9 @@
     <string name="screenshots_count">Скриншотов: %d (хранятся в приложении)</string>
     <string name="screenshot_removed">Скриншот удалён</string>
     <string name="screenshots_cleared">Все скриншоты удалены</string>
-    <string name="section_aquilum">База Aquilum</string>
     <string name="workspace_label">База знаний (workspace)</string>
     <string name="sync_before">Синхронизировать перед чтением</string>
-    <string name="note_path_hint">Путь заметки, напр. Ligmar Online/Персонажи/Воин.md</string>
-    <string name="heading_hint">Раздел (heading), необязательно</string>
     <string name="refresh_workspaces">Базы</string>
-    <string name="list_ligmar">Список Ligmar</string>
-    <string name="read_note">Читать заметку</string>
-    <string name="sync_now">sync_now</string>
     <string name="workspace_default">Активная база Aquilum</string>
     <string name="permission_why">Ligmar Advisor читает вашу базу Ligmar Online в Aquilum. Нужно разрешение ACCESS_API и тумблер «Доступ для приложений» в Aquilum.</string>
     <string name="nav_home">Главная</string>
@@ -54,18 +42,16 @@
     <string name="nav_header_subtitle">Советы по Ligmar Online</string>
     <string name="settings_placeholder">Раздел пока пуст. Настройки появятся позже.</string>
     <string name="settings_workspace_hint">Выберите базу Aquilum, из которой читать Ligmar Online. Выбор сохраняется и используется на главной.</string>
-    <string name="settings_load_hint">Нажмите «Базы», чтобы обновить список из Aquilum.</string>
     <string name="settings_stash_label">Тайник</string>
-    <string name="settings_stash_hint">Заметка тайника из поиска Aquilum по слову «тайник». Можно оставить без выбора.</string>
+    <string name="settings_stash_hint">Заметка тайника из базы. Можно оставить без выбора.</string>
     <string name="settings_advice_profiles_label">Профили советов</string>
     <string name="settings_advice_profiles_hint">Веса статов и предпочтения шеи/пояса/оружия (гайды Deathwhisper). Воин и Убийца — авто по надетому оружию или ручная ветка; Маг и Жрец — PvE по умолчанию, можно PvP; Лучник и Страж — одна сборка.</string>
     <string name="advice_profile_auto_weapon">Авто (по надетому оружию)</string>
     <string name="advice_profile_fixed_single">Единственная сборка</string>
     <string name="settings_characters_label">Персонажи</string>
-    <string name="settings_characters_hint">Для каждой роли сначала заметки из поиска по роли («воин», «маг», …), затем из «персонаж» без повторов. Можно оставить без выбора.</string>
+    <string name="settings_characters_hint">Заметки персонажей из базы. Можно оставить без выбора.</string>
     <string name="refresh_character_notes">Обновить заметки персонажей</string>
     <string name="character_note_none">Не выбрано</string>
-    <string name="character_picker_label">Персонаж</string>
     <string name="about_version_line">Версия %1$s (%2$d)</string>
     <string name="about_purpose">Android-помощник по Ligmar Online: скриншот → распознавание → детерминированный совет по экипировке на основе базы Aquilum. Нейросеть для формулировок — в следующих версиях.</string>
     <string name="about_package">Пакет: %1$s</string>
@@ -75,4 +61,3 @@
     <string name="about_license_note">Тестовые сборки подписаны debug-ключом.</string>
     <string name="nav_open_drawer">Открыть меню</string>
 </resources>
-

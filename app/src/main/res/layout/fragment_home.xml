@@ -141,118 +141,12 @@
             android:visibility="gone" />
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/section_aquilum"
-            android:textAppearance="?attr/textAppearanceSubtitle1" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/character_picker_label"
-            android:textAppearance="?attr/textAppearanceBody2" />
-
-        <Spinner
-            android:id="@+id/characterSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" />
-
-        <EditText
-            android:id="@+id/notePath"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/note_path_hint"
-            android:inputType="text"
-            android:maxLines="2" />
-
-        <EditText
-            android:id="@+id/heading"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/heading_hint"
-            android:inputType="text"
-            android:maxLines="1" />
-
-        <Button
-            android:id="@+id/listLigmar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/list_ligmar" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/readNote"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/read_note" />
-
-            <Button
-                android:id="@+id/syncNow"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/sync_now" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/check"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/check" />
-
-        <EditText
-            android:id="@+id/query"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/query_hint"
-            android:inputType="text"
-            android:maxLines="1" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/listTools"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/list_tools" />
-
-            <Button
-                android:id="@+id/search"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/search" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/syncStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/sync_status" />
-
-        <TextView
             android:id="@+id/output"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:layout_marginBottom="24dp"
-            android:fontFamily="monospace"
-            android:text="Нажмите «Проверить Aquilum»."
-            android:textIsSelectable="true"
-            android:textSize="12sp" />
+            android:textAppearance="?attr/textAppearanceBody2"
+            android:visibility="gone" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>
