@@ -1,0 +1,76 @@
+{
+  "id": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa",
+  "screenshot": "screenshot.jpg",
+  "sourceNote": "Owner comparison, 2026-12-18. Both cards: Подвеска защиты, Epic V, +3, power 1551.",
+  "common": {
+    "name": "Подвеска защиты",
+    "slot": "Шея",
+    "quality": "Эпический",
+    "tier": "V",
+    "enchant": 3,
+    "power": 1551,
+    "baseDefense": 88,
+    "enchantDefense": 54
+  },
+  "items": {
+    "upper": {
+      "role": "candidate",
+      "ui": "Надеть",
+      "name": "Подвеска защиты",
+      "slot": "Шея",
+      "quality": "Эпический",
+      "tier": "V",
+      "enchant": 3,
+      "power": 1551,
+      "stats": {
+        "defense": { "kind": "BASE", "value": 88 },
+        "defenseEnchant": { "kind": "ENCHANT", "value": 54, "label": "Защита" },
+        "health": { "kind": "AFFIX", "value": 49, "range": [30, 60] },
+        "resistance": { "kind": "AFFIX", "value": 30, "range": [22, 61] },
+        "vitality": { "kind": "AFFIX", "value": 1, "range": [1, 3] }
+      },
+      "requirements": {
+        "world": "II",
+        "level": null,
+        "levelNote": "На скрине строка уровня обрезана; видно только «Мир: II»."
+      },
+      "focus": ["health", "vitality"]
+    },
+    "lower": {
+      "role": "equipped",
+      "ui": "НАДЕТО",
+      "name": "Подвеска защиты",
+      "slot": "Шея",
+      "quality": "Эпический",
+      "tier": "V",
+      "enchant": 3,
+      "power": 1551,
+      "stats": {
+        "defense": { "kind": "BASE", "value": 88 },
+        "defenseEnchant": { "kind": "ENCHANT", "value": 54, "label": "Защита" },
+        "agility": { "kind": "AFFIX", "value": 1, "range": [1, 3] },
+        "attackPause": { "kind": "AFFIX", "value": -0.017, "range": [0.01, 0.05] },
+        "resistance": { "kind": "AFFIX", "value": 37, "range": [22, 61] }
+      },
+      "requirements": {
+        "world": "II",
+        "level": 33
+      },
+      "focus": ["attackPause", "agility"]
+    }
+  },
+  "verdicts": [
+    {
+      "character": "Страж",
+      "prefers": "upper",
+      "reason": "здоровье/живучесть"
+    },
+    {
+      "character": "Убийца",
+      "prefers": "lower",
+      "reason": "пауза/ловкость"
+    }
+  ],
+  "ownerVerdict": "Стражу лучше верхняя (здоровье/живучесть), Убийце — нижняя (пауза/ловкость).",
+  "scoringUnchanged": true
+}

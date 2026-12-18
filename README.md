@@ -55,6 +55,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 - Флаконы: `FlaskAdvisor` stub («Оставить»), не смешивается с экипировкой.
 - Контекст: `LigmarRepository.loadAdviceContext()` (персонажи + тайник + чертежи); только чтение.
 - Тесты: `GearAdvisorTest` + `AdviceProfileTest` (фикстурный `ParsedItem`, без OCR).
+- Пары для будущей калибровки весов (вердикты владельца, скрин + JSON): [`advice-pairs/`](advice-pairs/). Текущий скоринг эти файлы не читает.
 
 ## Дорожная карта
 

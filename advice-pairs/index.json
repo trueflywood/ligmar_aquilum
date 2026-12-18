@@ -1,0 +1,13 @@
+{
+  "kind": "advice-pairs",
+  "purpose": "Owner pairwise verdicts for later GearAdvisor weight calibration. Not used by current scoring.",
+  "pairs": [
+    {
+      "id": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa",
+      "path": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa",
+      "screenshot": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa/screenshot.jpg",
+      "json": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa/pair.json",
+      "note": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa/note.md"
+    }
+  ]
+}
