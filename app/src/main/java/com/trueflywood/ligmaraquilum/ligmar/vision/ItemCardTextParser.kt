@@ -21,10 +21,13 @@ import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
  */
 class ItemCardTextParser {
 
-    fun parse(ocrText: String): ParsedItem {
+    fun parse(
+        ocrText: String,
+        knownTier: ItemRank = ItemRank.UNKNOWN,
+    ): ParsedItem {
         val lines = ocrText.lines()
             .map { it.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && !OcrTextNormalizer.isJunkOcrLine(it) }
         if (lines.isEmpty()) {
             return ParsedItem(rawOcrText = ocrText, confidence = 0f)
         }
@@ -423,6 +426,19 @@ class ItemCardTextParser {
         if (tier == ItemRank.UNKNOWN) {
             tier = recoverTierFromLines(lines)
         }
+        // Строка «Уровень — Редкий» без римской: бейдж/известный тир, если parse без него не справился.
+        if (tier == ItemRank.UNKNOWN && knownTier != ItemRank.UNKNOWN) {
+            tier = knownTier
+        }
+        val cleanedOcr = ocrText.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !OcrTextNormalizer.isJunkOcrLine(it) }
+            .joinToString("\n")
+        val storedOcr = if (tier != ItemRank.UNKNOWN) {
+            OcrTextNormalizer.restoreTooltipTier(cleanedOcr, tier)
+        } else {
+            cleanedOcr
+        }
 
         // Без строк «Пустая ячейка»/◆ — всегда NONE; иначе кап ≤ MAX_TOTAL.
         val sockets = if (emptySockets > 0) {
@@ -469,7 +485,7 @@ class ItemCardTextParser {
             kind = kind,
             effect = effect,
             activationNote = activationNote,
-            rawOcrText = ocrText,
+            rawOcrText = storedOcr,
             confidence = confidence,
         )
     }

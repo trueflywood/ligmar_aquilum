@@ -84,8 +84,9 @@ object OcrTextNormalizer {
         rx("""nale[uy]""") to "палец",
         // иконки справа от «Мощь предмета» → ложная цифра
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+\d+\s*$""") to "$1",
-        // хвост мусора от второго ROI («B1» и т.п.)
-        rx("""\s+B\d+\s*$""") to "",
+        // хвост мусора от второго ROI («B1» и т.п.) — в конце строки или целиком
+        rx("""\s+[BВbв]\d{1,2}\s*$""") to "",
+        rx("""^[BВbв]\d{1,2}$""") to "",
         // compare vs надетое: `(+43)` / `(-209)` и хвост оверлея `|`
         rx("""\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\|*\s*$""") to "",
         // иконка/глоб перед именем: `© Молот` → `Молот`, `|| ] TEPCAMCT` → `TEPCAMCT`
@@ -257,11 +258,50 @@ object OcrTextNormalizer {
             val lower = candidate.lowercase()
             lower.contains("уровень") && !lower.contains(':')
         } ?: return ""
+        return tooltipTierPrefixFromLine(line)
+    }
+
+    /** Префикс одной tooltip-строки перед «уровень» (не «Уровень: 19»). */
+    fun tooltipTierPrefixFromLine(line: String): String {
+        val lower = line.lowercase()
+        if (!lower.contains("уровень") || lower.contains(':')) return ""
         return line.substringBefore("уровень", missingDelimiterValue = "")
+            .ifEmpty { line.substringBefore("Уровень", missingDelimiterValue = "") }
             .trim()
             .split(Regex("""\s+"""))
             .firstOrNull()
             .orEmpty()
+    }
+
+    /**
+     * Если строка редкости потеряла римскую («Уровень — Редкий») и тир уже известен
+     * (бейдж / другой источник), вернуть «III уровень — Редкий».
+     * Не трогает «Уровень: 15» и строки с уже понятной римской / OCR-мусором римской.
+     */
+    fun restoreTooltipTier(ocrText: String, tier: com.trueflywood.ligmaraquilum.ligmar.model.ItemRank): String {
+        if (tier == com.trueflywood.ligmaraquilum.ligmar.model.ItemRank.UNKNOWN) return ocrText
+        val roman = tier.label
+        if (roman == "?" || roman.isBlank()) return ocrText
+        return ocrText.lines().joinToString("\n") { raw ->
+            restoreTooltipTierLine(raw, roman)
+        }
+    }
+
+    fun restoreTooltipTierLine(line: String, roman: String): String {
+        val t = line.trim()
+        if (t.isEmpty()) return line
+        val lower = t.lowercase()
+        if (!lower.contains("уровень") || lower.contains(':')) return line
+        val prefix = tooltipTierPrefixFromLine(t)
+        if (prefix.isNotEmpty() &&
+            (ROMAN_SHORT.matches(prefix) || looksLikeGarbledRomanToken(prefix))
+        ) {
+            return line
+        }
+        val idx = lower.indexOf("уровень")
+        if (idx < 0) return line
+        val fromUroven = t.substring(idx)
+        return "$roman $fromUroven"
     }
 
     /**
@@ -320,6 +360,8 @@ object OcrTextNormalizer {
         if (isEmptySocketLine(t)) return false
         if (looksLikeIiJunk(t) || looksLikeIiiJunk(t) || looksLikeIvJunk(t)) return false
         if (canonicalGarbledRoman(t) != null) return false
+        // Хвост второго ROI: отдельная строка «B1» / «В1».
+        if (ROI_TRAILING_JUNK.matches(t)) return true
         // Обрывки диапазонов/шума без подписи стата.
         if (ORPHAN_BRACKET_NOISE.matches(t)) return true
         // «уровень: 1/» — хвост ROI/склейки, не требование персонажа.
@@ -371,6 +413,8 @@ object OcrTextNormalizer {
     }
 
     private val ORPHAN_BRACKET_NOISE = Regex("""^\[\d[\d\s\-–—]*\]$""")
+    /** Отдельная строка ROI-шума «B1» / «В1» / «b1». */
+    private val ROI_TRAILING_JUNK = rx("""^[BВbв]\d{1,2}$""")
 
     /** `уровень: 1/` / `Уровень: 17/` — цифра + хвост `/` без смысла требования. */
     private val JUNK_REQ_LEVEL_SLASH = rx("""^уровень\s*:\s*\d+\s*/+\s*$""")

@@ -1116,4 +1116,31 @@ class OcrTextNormalizerTest {
         assertEquals("IV уровень — Эпический", OcrTextNormalizer.normalizeLine("|\\ уровень — Эпический"))
         assertEquals(2, OcrTextNormalizer.dedupeLines("Пустая ячейка\nПустая ячейка").lines().size)
     }
+
+    @Test
+    fun drops_standalone_b1_roi_junk_and_restores_missing_tier() {
+        assertTrue(OcrTextNormalizer.isJunkOcrLine("B1"))
+        assertTrue(OcrTextNormalizer.isJunkOcrLine("В1"))
+        assertFalse(OcrTextNormalizer.isJunkOcrLine("III"))
+        val raw = """
+            Подвеска защиты
+            Уровень — Редкий
+            Уровень: 15
+            B1
+        """.trimIndent()
+        val normalized = OcrTextNormalizer.normalize(raw)
+        assertFalse("B1 survived: $normalized", normalized.contains("B1") || normalized.contains("В1"))
+        assertTrue(normalized.contains("Уровень: 15"))
+        val restored = OcrTextNormalizer.restoreTooltipTier(
+            normalized,
+            com.trueflywood.ligmaraquilum.ligmar.model.ItemRank.III,
+        )
+        assertTrue(restored.contains("III"))
+        assertTrue(restored.contains("Уровень — Редкий") || restored.contains("уровень — Редкий"))
+        assertTrue(restored.contains("Уровень: 15"))
+        assertEquals(
+            "III уровень — Редкий",
+            OcrTextNormalizer.restoreTooltipTierLine("III уровень — Редкий", "IV"),
+        )
+    }
 }

@@ -154,6 +154,50 @@ class ScreenshotItemParserTest {
     }
 
     @Test
+    fun pendant_a2_badge_restores_rarity_line_and_drops_b1() = runBlocking {
+        val variant = "подвеска-защиты/редкий-iii-a2"
+        val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+        val source = expected.getJSONObject("icon").getString("source")
+        val image = FixtureImages.loadArgb("screenshots/items/$variant/$source")
+        val liveOcr = FixtureImages.loadText("screenshots/items/$variant/ocr.txt")
+        assertTrue(liveOcr.contains("Уровень — Редкий"))
+        assertTrue(liveOcr.lines().any { it.trim() == "B1" })
+
+        val parser = ScreenshotItemParser(
+            textRecognizer = RegionAwareTextRecognizer(
+                defaultText = liveOcr,
+                enchantBadgeText = "",
+                tierBadgeText = "",
+            ),
+        )
+        val item = parser.parse(image)
+        assertEquals("Подвеска защиты", item.name)
+        assertEquals(ItemQuality.RARE, item.quality)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(27.0, item.stats.single { it.key == "health" }.value)
+        assertEquals(5.0, item.stats.single { it.key == "visibility" }.value)
+        assertFalse("B1 in dump: ${item.rawOcrText}", item.rawOcrText.contains("B1"))
+        assertTrue(
+            "rarity line: ${item.rawOcrText}",
+            item.rawOcrText.lines().any { line ->
+                line.contains("III") && line.lowercase().contains("редкий")
+            },
+        )
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        assertTrue(summary.contains("III"))
+        assertFalse(summary.substringAfter("--- OCR ---").contains("B1"))
+        assertEquals("подвеска-защиты-редкий-iii.png", IconFilename.from(item))
+        val bbox = expected.getJSONObject("icon").getJSONObject("bbox")
+        val gt = com.trueflywood.ligmaraquilum.ligmar.model.IntRect(
+            bbox.getInt("x"),
+            bbox.getInt("y"),
+            bbox.getInt("width"),
+            bbox.getInt("height"),
+        )
+        assertTrue(item.iconBounds != null && IconCropper.iou(item.iconBounds!!, gt) >= 0.85f)
+    }
+
+    @Test
     fun pendant_badge_ocr_sha_fills_tier() = runBlocking {
         val variant = "подвеска-защиты/редкий-iii"
         val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")

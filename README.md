@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.59/LigmarAdvisor_0.1.59.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.60/LigmarAdvisor_0.1.60.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -38,7 +38,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 - Вырезка иконки: эвристика цветной рамки редкости (`IconCropper`), flush к внешней границе.
 - Текст: ROI слева от иконки → on-device **Tesseract `rus`** + `OcrTextNormalizer` → `ItemCardTextParser` (JVM-тесты на `ocr.txt` / `expected.json` + Latin-garbage).
-- Тир I–VIII: из строки «N уровень» (в т.ч. OCR-мусор `1И`/`Ш`/`1\`/`1\M`→III/III/IV/IV); если римская в tooltip отсутствует или искажена — с белого бейджа (`IconTierBadge`: OCR + визуальные штрихи).
+- Тир I–VIII: из строки «N уровень» (в т.ч. OCR-мусор `1И`/`Ш`/`1\`/`1\M`→III/III/IV/IV); если римская в tooltip отсутствует или искажена — с белого бейджа (`IconTierBadge`: OCR + визуальные штрихи) и строка редкости восстанавливается (`III уровень — Редкий`). Хвост ROI вроде отдельной строки `B1` срезается.
 - Заточка `+N`: в первую очередь из tooltip OCR; с угла иконки — только уверенный зелёный бейдж `+N` (не стрелка апгрейда / ромб сокета).
 - Aquilum: после OCR — `search_notes` / `list_notes` в `Ligmar Online/Предметы/`; при match — дополнение пробелов из md (`ItemNoteParser` / `ParsedItemEnricher`); в сводке строка `Aquilum: …`.
 - Фикстуры: `app/src/test/resources/screenshots/items/`, md предметов в `fixtures/ligmar/items/`.

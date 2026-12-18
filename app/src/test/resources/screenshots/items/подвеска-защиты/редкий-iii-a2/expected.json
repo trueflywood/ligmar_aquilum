@@ -1,0 +1,41 @@
+{
+  "id": "подвеска-защиты/редкий-iii-a2",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Другой ролл редкий III: здоровье +27 [20–40] и заметность +5 [2–8]. Живой OCR без III на строке редкости и хвост B1.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "подвеска-защиты-редкий-iii.png",
+    "source": "full.jpg",
+    "bbox": {
+      "x": 771,
+      "y": 129,
+      "width": 172,
+      "height": 194
+    },
+    "tierBadge": "III",
+    "note": "Иконка справа ровно по синей рамке; III; без заточки; без кнопок «Надеть» / «В тайник»."
+  },
+  "expected": {
+    "name": "Подвеска защиты",
+    "power": 56,
+    "slot": "Шея",
+    "tier": "III",
+    "quality": "Редкий",
+    "stats": {
+      "defense": { "value": 34 },
+      "health": { "value": 27, "range": [20, 40] },
+      "visibility": { "value": 5, "range": [2, 8], "note": "Заметность" }
+    },
+    "requirements": {
+      "world": "I",
+      "level": 15
+    }
+  }
+}

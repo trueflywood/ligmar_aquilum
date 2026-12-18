@@ -24,7 +24,12 @@ class ItemCardTextParserTest {
         for (variant in variants) {
             val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
             val ocr = FixtureImages.loadText("screenshots/items/$variant/ocr.txt")
-            val parsed = parser.parse(ocr)
+            // «Уровень — Редкий» без римской: тир с бейджа, как в ScreenshotItemParser.
+            val prefixMissing = OcrTextNormalizer.tooltipTierPrefix(ocr).isEmpty() &&
+                !OcrTextNormalizer.tooltipTierPrefixIsCleanRoman(ocr)
+            val badge = expected.optJSONObject("icon")?.optString("tierBadge").orEmpty()
+            val knownTier = if (prefixMissing) ItemRank.parse(badge) else ItemRank.UNKNOWN
+            val parsed = parser.parse(ocr, knownTier = knownTier)
             val score = scoreAgainstExpected(parsed, expected.getJSONObject("expected"))
             if (score.ok) {
                 pass++
@@ -268,6 +273,48 @@ class ItemCardTextParserTest {
         assertFalse("stat junk: $parsedBlock", parsedBlock.contains("Защита ы"))
         assertFalse("name junk: $parsedBlock", parsedBlock.contains("[65"))
         assertEquals("тяжелые-рукавицы-обыкновенный-iv.png", IconFilename.from(item))
+    }
+
+    @Test
+    fun pendant_rare_iii_a2_strips_b1_and_restores_tier_from_badge() {
+        // Live dump: «Уровень — Редкий» без III и хвост «B1».
+        val ocr = FixtureImages.loadText(
+            "screenshots/items/подвеска-защиты/редкий-iii-a2/ocr.txt",
+        )
+        assertTrue(ocr.contains("Уровень — Редкий"))
+        assertTrue(ocr.lines().any { it.trim() == "B1" })
+
+        val withoutBadge = ItemCardTextParser().parse(ocr)
+        assertEquals(ItemRank.UNKNOWN, withoutBadge.tier)
+        assertEquals(ItemQuality.RARE, withoutBadge.quality)
+        assertEquals("Подвеска защиты", withoutBadge.name)
+        assertFalse("B1 kept: ${withoutBadge.rawOcrText}", withoutBadge.rawOcrText.contains("B1"))
+
+        val item = ItemCardTextParser().parse(ocr, knownTier = ItemRank.III)
+        assertEquals("Подвеска защиты", item.name)
+        assertEquals(56, item.power)
+        assertEquals(Slot.AMULET, item.slot)
+        assertEquals(ItemRank.III, item.tier)
+        assertEquals(ItemQuality.RARE, item.quality)
+        assertEquals(34.0, item.stats.single { it.key == "defense" }.value)
+        assertEquals(27.0, item.stats.single { it.key == "health" }.value)
+        assertEquals(5.0, item.stats.single { it.key == "visibility" }.value)
+        assertEquals(15, item.requirements.level)
+        assertEquals(ItemRank.I, item.requirements.world)
+        assertTrue(
+            "rarity line restored: ${item.rawOcrText}",
+            item.rawOcrText.contains("III") && item.rawOcrText.lowercase().contains("редкий"),
+        )
+        assertFalse(item.rawOcrText.contains("B1"))
+        assertFalse(item.rawOcrText.lines().any { it.trim() == "Уровень — Редкий" })
+
+        val normalized = OcrTextNormalizer.normalize(ocr)
+        assertFalse(normalized.contains("B1") || normalized.contains("В1"))
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = summary.substringBefore("--- OCR ---")
+        assertTrue(parsedBlock.contains("III"))
+        assertTrue(parsedBlock.contains("Защита: 34"))
+        assertFalse(summary.substringAfter("--- OCR ---").contains("B1"))
     }
 
     companion object {

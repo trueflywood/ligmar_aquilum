@@ -65,16 +65,25 @@ class ScreenshotItemParser(
         }
 
         val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
-        var parsed = textParser.parse(ocrText)
         // Бейдж: нет римской в tooltip («Уровень — Редкий») или префикс —
         // незнакомый мусор. Известный OCR-мусор (`1И`→III, `1\`/`1\M`→IV)
         // уже канонизирован парсером — не затираем визуальным III.
-        if (iconTier != ItemRank.UNKNOWN) {
-            val prefix = OcrTextNormalizer.tooltipTierPrefix(ocrText)
-            val understood = OcrTextNormalizer.tooltipTierPrefixIsCleanRoman(ocrText) ||
-                OcrTextNormalizer.looksLikeGarbledRomanToken(prefix)
-            if (parsed.tier == ItemRank.UNKNOWN || !understood) {
-                parsed = parsed.copy(tier = iconTier)
+        val prefix = OcrTextNormalizer.tooltipTierPrefix(ocrText)
+        val understood = OcrTextNormalizer.tooltipTierPrefixIsCleanRoman(ocrText) ||
+            OcrTextNormalizer.looksLikeGarbledRomanToken(prefix)
+        val knownTier = if (iconTier != ItemRank.UNKNOWN && !understood) {
+            iconTier
+        } else {
+            ItemRank.UNKNOWN
+        }
+        var parsed = textParser.parse(ocrText, knownTier = knownTier)
+        if (iconTier != ItemRank.UNKNOWN && (parsed.tier == ItemRank.UNKNOWN || !understood)) {
+            parsed = parsed.copy(tier = iconTier)
+        }
+        if (parsed.tier != ItemRank.UNKNOWN) {
+            val restored = OcrTextNormalizer.restoreTooltipTier(parsed.rawOcrText, parsed.tier)
+            if (restored != parsed.rawOcrText) {
+                parsed = parsed.copy(rawOcrText = restored)
             }
         }
         // Если OCR+бейдж всё ещё без тира — последний шанс по сырому тексту бейджа/OCR.
@@ -93,7 +102,6 @@ class ScreenshotItemParser(
         return parsed.copy(
             iconBounds = crop?.bounds,
             confidence = blendConfidence(parsed.confidence, crop != null),
-            rawOcrText = ocrText,
         )
     }
 
