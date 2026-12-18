@@ -109,6 +109,31 @@ object ItemNoteParser {
         )
     }
 
+    /**
+     * Статы заметки для пира того же quality×tier.
+     * Если в заметке записаны другие качество/ранг — не подставляем чужой снимок.
+     */
+    fun statsForPeer(
+        note: ItemNote,
+        quality: ItemQuality,
+        tier: ItemRank,
+    ): List<ParsedStat> {
+        if (note.stats.isEmpty()) return emptyList()
+        if (quality != ItemQuality.UNKNOWN &&
+            note.quality != ItemQuality.UNKNOWN &&
+            note.quality != quality
+        ) {
+            return emptyList()
+        }
+        if (tier != ItemRank.UNKNOWN &&
+            note.tier != ItemRank.UNKNOWN &&
+            note.tier != tier
+        ) {
+            return emptyList()
+        }
+        return note.stats
+    }
+
     /** Подбирает мощь/качество/ранг под уже распознанные quality+tier. */
     fun pickVariant(
         note: ItemNote,

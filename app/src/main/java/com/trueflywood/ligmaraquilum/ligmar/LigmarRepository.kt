@@ -132,6 +132,8 @@ class LigmarRepository(
     /**
      * Рюкзак/тайник часто без req-уровня и типа: добираем из заметок `Предметы/`.
      * Надетое без колонки «Мощь» — мощь варианта quality×tier из той же заметки.
+     * Характеристики пиров (надето / рюкзак / тайник) — из таблицы статов той же заметки,
+     * если quality×tier заметки совпадает с пиром; иначе пир остаётся без статов.
      * Колонка «Уровень» таблицы — тир, не требование персонажа.
      */
     fun enrichReservePeers(context: AdviceContext): AdviceContext {
@@ -159,19 +161,31 @@ class LigmarRepository(
                 it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.UNKNOWN &&
                     it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.OTHER
             }
-            return if (req == item.reqLevel && type == item.itemType && slot == item.slotHint) {
+            val stats = item.stats.ifEmpty {
+                note?.let { ItemNoteParser.statsForPeer(it, item.quality, item.rank) }.orEmpty()
+            }
+            return if (req == item.reqLevel && type == item.itemType &&
+                slot == item.slotHint && stats == item.stats
+            ) {
                 item
             } else {
-                item.copy(reqLevel = req, itemType = type, slotHint = slot)
+                item.copy(reqLevel = req, itemType = type, slotHint = slot, stats = stats)
             }
         }
 
         fun fillEquipped(item: EquippedItem): EquippedItem {
-            if (item.power != null) return item
             val note = noteFor(item.name) ?: return item
-            val power = ItemNoteParser.pickVariant(note, item.quality, item.rank)?.power
+            val power = item.power
+                ?: ItemNoteParser.pickVariant(note, item.quality, item.rank)?.power
                 ?: note.power
-            return if (power != null) item.copy(power = power) else item
+            val stats = item.stats.ifEmpty {
+                ItemNoteParser.statsForPeer(note, item.quality, item.rank)
+            }
+            return if (power == item.power && stats == item.stats) {
+                item
+            } else {
+                item.copy(power = power ?: item.power, stats = stats)
+            }
         }
 
         fun fillStash(item: StashItem): StashItem {
@@ -184,10 +198,15 @@ class LigmarRepository(
                 it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.UNKNOWN &&
                     it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.OTHER
             }
-            return if (req == item.reqLevel && type == item.itemType && slot == item.slotHint) {
+            val stats = item.stats.ifEmpty {
+                note?.let { ItemNoteParser.statsForPeer(it, item.quality, item.rank) }.orEmpty()
+            }
+            return if (req == item.reqLevel && type == item.itemType &&
+                slot == item.slotHint && stats == item.stats
+            ) {
                 item
             } else {
-                item.copy(reqLevel = req, itemType = type, slotHint = slot)
+                item.copy(reqLevel = req, itemType = type, slotHint = slot, stats = stats)
             }
         }
 

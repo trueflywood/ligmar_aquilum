@@ -410,9 +410,16 @@ object AdviceProfiles {
     fun matchesAny(blob: String, keywords: List<String>): Boolean =
         keywords.any { kw -> kw.isNotBlank() && blob.contains(kw.lowercase()) }
 
+    /** BASE слабее аффикса; заточка — короткий тай-брейк, не постоянный ролл. */
+    fun kindFactor(kind: StatKind): Double = when (kind) {
+        StatKind.AFFIX -> 1.0
+        StatKind.BASE -> 0.55
+        StatKind.ENCHANT -> 0.25
+    }
+
     /**
-     * Бонус роли/профиля для кандидата: статы + предпочтения слота.
-     * Пиры Aquilum без строк статов не сравниваются по аффиксам — только кандидат.
+     * Бонус роли/профиля для кандидата: присутствие статов + предпочтения слота.
+     * Числовое сравнение с пиром — [StatBlend], когда у обеих сторон есть строки.
      */
     fun fitBonus(item: ParsedItem, slot: Slot, profile: AdviceProfile): Int {
         var bonus = 0
@@ -420,12 +427,8 @@ object AdviceProfiles {
             val key = resolveStatKey(stat)
             val weight = profile.statWeight(key)
             if (weight <= 0) continue
-            val kindFactor = when (stat.kind) {
-                StatKind.AFFIX -> 1.0
-                StatKind.BASE -> 0.55
-                StatKind.ENCHANT -> 0.25
-            }
-            bonus += (weight * kindFactor).toInt().coerceAtLeast(1)
+            val factor = kindFactor(stat.kind)
+            bonus += (weight * factor).toInt().coerceAtLeast(1)
         }
         val blob = itemNameBlob(item)
         when (slot) {

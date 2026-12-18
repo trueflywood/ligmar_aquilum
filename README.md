@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.62/LigmarAdvisor_0.1.62.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.63/LigmarAdvisor_0.1.63.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -52,6 +52,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 - Правила: роль/сборка, требования, пустые ◆, IV ↔ `Библиотека/` (незакрытый чертёж → Разобрать до Продать).
 - Окно роста: если не хватает только уровня и вещь лучше надетого — KEEP в рюкзак при Δ 1–2, иначе STASH. Keep-better только среди пиров с тем же req-уровнем, слотом и типом; req уровень пира обязателен (из таблицы или заметки Aquilum).
 - Профили Deathwhisper (`AdviceProfiles`): веса статов + предпочтения шеи/пояса/оружия; Воин/Убийца — авто по оружию или ручная ветка; Маг/Жрец — PvE/PvP (дефолт PvE); выбор в Настройках, учитывается в скоринге.
+- Фаза C: характеристики надетого / рюкзака / тайника добираются из заметок `Предметы/`. Оценка = лестница quality/rank плюс взвешенные дельты статов (вес профиля × значение × BASE/AFFIX/ENCHANT). Нет статов у пира — сравнение только по качеству и рангу. Дельты характеристик пишутся в «почему».
 - Флаконы: `FlaskAdvisor` stub («Оставить»), не смешивается с экипировкой.
 - Контекст: `LigmarRepository.loadAdviceContext()` (персонажи + тайник + чертежи); только чтение.
 - Тесты: `GearAdvisorTest` + `AdviceProfileTest` (фикстурный `ParsedItem`, без OCR).

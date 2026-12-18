@@ -12,6 +12,8 @@ data class StashItem(
     /** Семейство: капюшон / шлем / подвеска / амулет … */
     val itemType: String? = null,
     val raw: Map<String, String> = emptyMap(),
+    /** Характеристики из заметки `Предметы/`; пусто → сравнение только по quality/rank. */
+    val stats: List<ParsedStat> = emptyList(),
 )
 
 data class Stash(

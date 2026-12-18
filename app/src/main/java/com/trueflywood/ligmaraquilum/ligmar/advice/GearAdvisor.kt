@@ -73,8 +73,12 @@ class GearAdvisor {
                     advice += Advice(
                         verdict = Verdict.EQUIP,
                         title = "${Verdict.EQUIP.displayName} на ${top.character.name}",
-                        why = "Слот «${slot.displayName}» пуст; " +
-                            describeItem(item) + ". " + roleFitNote(top),
+                        why = buildString {
+                            append("Слот «${slot.displayName}» пуст; ")
+                            append(describeItem(item))
+                            append(". ")
+                            append(roleFitNote(top))
+                        },
                         whomOrWhere = top.character.name,
                         itemName = name,
                         priority = 100 + top.totalScore,
@@ -95,9 +99,16 @@ class GearAdvisor {
                 advice += Advice(
                     verdict = Verdict.KEEP,
                     title = Verdict.KEEP.displayName,
-                    why = "Небольшое улучшение для ${mild.character.name} " +
-                        "(${compareItemVsEquipped(item, mild.equipped)}); " +
-                        "можно оставить «на вырост».",
+                    why = buildString {
+                        append("Небольшое улучшение для ${mild.character.name} ")
+                        append("(${compareItemVsEquipped(item, mild.equipped)}); ")
+                        append("можно оставить «на вырост».")
+                        val statWhy = characteristicWhy(item, mild.equipped, mild.adviceProfile)
+                        if (statWhy.isNotEmpty()) {
+                            append(" ")
+                            append(statWhy)
+                        }
+                    },
                     whomOrWhere = mild.character.name,
                     itemName = name,
                     priority = 60,
@@ -112,7 +123,10 @@ class GearAdvisor {
                 // Никому не нужно / хуже надетого / пир запаса уже ≥ кандидата.
                 val disassemble = shouldDisassemble(item, contextResolved)
                 if (disassemble != null) {
-                    advice += disassemble.copy(itemName = name, priority = 90)
+                    val best = candidates.firstOrNull()
+                    val extra = best?.let { characteristicWhy(item, it.equipped, it.adviceProfile) }.orEmpty()
+                    val why = if (extra.isEmpty()) disassemble.why else "${disassemble.why} $extra"
+                    advice += disassemble.copy(itemName = name, priority = 90, why = why)
                 } else {
                     advice += Advice(
                         verdict = Verdict.SELL,
@@ -185,11 +199,34 @@ class GearAdvisor {
         for (slot in Slot.entries) {
             if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) continue
             val equipped = card.equipped.firstOrNull { sameSlot(it.slot, slot) }
-            val equippedScore = equipped?.let { ItemScore.of(it) } ?: 0
+            val profile = AdviceProfiles.resolve(card, contextResolved.profileByClass)
+            val equippedLadder = equipped?.let { ItemScore.of(it) } ?: 0
+            val equippedStats = equipped?.stats.orEmpty()
             val better = pool
                 .filter { sameSlot(it.slot, slot) }
-                .filter { ItemScore.isMeaningfulUpgrade(it.score, equippedScore) }
-                .maxByOrNull { it.score }
+                .map { poolItem ->
+                    val compared = if (equipped == null) {
+                        StatBlend.Scores(
+                            candidate = poolItem.ladder,
+                            peer = 0,
+                            blended = false,
+                        )
+                    } else {
+                        StatBlend.scores(
+                            candidateLadder = poolItem.ladder,
+                            candidateStats = poolItem.stats,
+                            peerLadder = equippedLadder,
+                            peerStats = equippedStats,
+                            profile = profile,
+                        )
+                    }
+                    poolItem to compared
+                }
+                .filter { (_, compared) ->
+                    ItemScore.isMeaningfulUpgrade(compared.candidate, compared.peer)
+                }
+                .maxByOrNull { it.second.delta }
+                ?.first
                 ?: continue
             val verdict = if (better.source == PoolSource.STASH) Verdict.STASH else Verdict.SWAP
             out += Advice(
@@ -209,10 +246,22 @@ class GearAdvisor {
                         append(" — слот пуст")
                     }
                     append(". Источник: ${better.sourceLabel}.")
+                    if (equipped != null) {
+                        val statWhy = StatBlend.formatCompare(
+                            candidateStats = better.stats,
+                            peerStats = equipped.stats,
+                            profile = profile,
+                            peerLabel = equipped.name,
+                        )
+                        if (statWhy.isNotEmpty()) {
+                            append(" ")
+                            append(statWhy)
+                        }
+                    }
                 },
                 whomOrWhere = better.sourceLabel,
                 itemName = better.name,
-                priority = better.score,
+                priority = better.ladder,
             )
         }
         if (out.isEmpty()) {
@@ -238,9 +287,10 @@ class GearAdvisor {
             Slot.UNKNOWN, Slot.OTHER, Slot.POTION -> null
             else -> card.equipped.firstOrNull { sameSlot(it.slot, slot) }
         }
-        val itemScore = ItemScore.of(item)
-        val equippedScore = equipped?.let { ItemScore.of(it) } ?: 0
         val profile = AdviceProfiles.resolve(card, context.profileByClass)
+        val compared = compareCandidateToEquipped(item, equipped, profile)
+        val itemScore = compared.candidate
+        val equippedScore = compared.peer
         val roleBonus = roleFitBonus(item, card, slot) +
             AdviceProfiles.fitBonus(item, slot, profile)
         val reqOk = failed.isEmpty()
@@ -561,6 +611,11 @@ class GearAdvisor {
             }
             append(". ")
             append(roleFitNote(fit))
+            val statWhy = characteristicWhy(item, current, fit.adviceProfile)
+            if (statWhy.isNotEmpty()) {
+                append(" ")
+                append(statWhy)
+            }
             if (item.gemSockets.empty > 0) {
                 append(" Пустых ячеек ◆: ${item.gemSockets.empty}.")
             }
@@ -587,6 +642,14 @@ class GearAdvisor {
             }
             append(describeItem(item))
             append(" — можно продать.")
+            val best = candidates.firstOrNull()
+            if (best != null) {
+                val statWhy = characteristicWhy(item, best.equipped, best.adviceProfile)
+                if (statWhy.isNotEmpty()) {
+                    append(" ")
+                    append(statWhy)
+                }
+            }
         }
     }
 
@@ -652,15 +715,14 @@ class GearAdvisor {
         context: AdviceContext,
     ): Boolean {
         if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) return false
-        val candidateScore = ItemScore.of(item)
-        val packBest = card.backpack
+        val profile = AdviceProfiles.resolve(card, context.profileByClass)
+        val packDominates = card.backpack
             .filter { bp -> isSameSlotGearPeer(bp.name, bp.slotHint, slot) }
-            .maxOfOrNull { ItemScore.of(it) }
-        val stashBest = context.stash.items
+            .any { bp -> peerDominatesCandidate(item, ItemScore.of(bp), bp.stats, profile) }
+        val stashDominates = context.stash.items
             .filter { st -> isSameSlotGearPeer(st.name, st.slotHint, slot) }
-            .maxOfOrNull { ItemScore.of(it) }
-        val bestPeer = listOfNotNull(packBest, stashBest).maxOrNull() ?: return false
-        return bestPeer >= candidateScore
+            .any { st -> peerDominatesCandidate(item, ItemScore.of(st), st.stats, profile) }
+        return packDominates || stashDominates
     }
 
     /**
@@ -677,8 +739,8 @@ class GearAdvisor {
         context: AdviceContext,
     ): Boolean {
         if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) return false
-        val candidateScore = ItemScore.of(item)
-        val packBest = card.backpack
+        val profile = AdviceProfiles.resolve(card, context.profileByClass)
+        val packDominates = card.backpack
             .filter { bp ->
                 isGrowthComparablePeer(
                     candidate = item,
@@ -689,8 +751,8 @@ class GearAdvisor {
                     peerItemType = bp.itemType,
                 )
             }
-            .maxOfOrNull { ItemScore.of(it) }
-        val stashBest = context.stash.items
+            .any { bp -> peerDominatesCandidate(item, ItemScore.of(bp), bp.stats, profile) }
+        val stashDominates = context.stash.items
             .filter { st ->
                 isGrowthComparablePeer(
                     candidate = item,
@@ -701,9 +763,8 @@ class GearAdvisor {
                     peerItemType = st.itemType,
                 )
             }
-            .maxOfOrNull { ItemScore.of(it) }
-        val bestPeer = listOfNotNull(packBest, stashBest).maxOrNull() ?: return false
-        return bestPeer >= candidateScore
+            .any { st -> peerDominatesCandidate(item, ItemScore.of(st), st.stats, profile) }
+        return packDominates || stashDominates
     }
 
     private fun isGrowthComparablePeer(
@@ -752,7 +813,8 @@ class GearAdvisor {
                 why = "До уровня $reqLevel не хватает $shortfall " +
                     "(у ${fit.character.name} сейчас $haveLevel); " +
                     "по классу/статам подходит — положите в рюкзак «на вырост». " +
-                    describeItem(item) + ".",
+                    describeItem(item) + "." +
+                    growthStatSuffix(item, fit),
                 whomOrWhere = fit.character.name,
                 itemName = name,
                 priority = 55,
@@ -764,7 +826,8 @@ class GearAdvisor {
                 why = "До уровня $reqLevel не хватает $shortfall " +
                     "(лучший fit: ${fit.character.name}, ур. $haveLevel); " +
                     "в рюкзак рано — положите в тайник «на вырост». " +
-                    describeItem(item) + ".",
+                    describeItem(item) + "." +
+                    growthStatSuffix(item, fit),
                 whomOrWhere = "Тайник",
                 itemName = name,
                 priority = 55,
@@ -775,6 +838,62 @@ class GearAdvisor {
     companion object {
         /** Δlevel 1–2 → рюкзак; больше → тайник (мягкий keep, не разбор). */
         const val GROWTH_BACKPACK_MAX_SHORTFALL = 2
+    }
+
+    private fun compareCandidateToEquipped(
+        item: ParsedItem,
+        equipped: EquippedItem?,
+        profile: AdviceProfile,
+    ): StatBlend.Scores {
+        if (equipped == null) {
+            return StatBlend.Scores(
+                candidate = ItemScore.of(item),
+                peer = 0,
+                blended = false,
+            )
+        }
+        return StatBlend.scores(
+            candidateLadder = ItemScore.of(item),
+            candidateStats = item.stats,
+            peerLadder = ItemScore.of(equipped),
+            peerStats = equipped.stats,
+            profile = profile,
+        )
+    }
+
+    private fun peerDominatesCandidate(
+        item: ParsedItem,
+        peerLadder: Int,
+        peerStats: List<ParsedStat>,
+        profile: AdviceProfile,
+    ): Boolean {
+        val compared = StatBlend.scores(
+            candidateLadder = ItemScore.of(item),
+            candidateStats = item.stats,
+            peerLadder = peerLadder,
+            peerStats = peerStats,
+            profile = profile,
+        )
+        return compared.peer >= compared.candidate
+    }
+
+    private fun characteristicWhy(
+        item: ParsedItem,
+        equipped: EquippedItem?,
+        profile: AdviceProfile?,
+    ): String {
+        if (equipped == null || profile == null) return ""
+        return StatBlend.formatCompare(
+            candidateStats = item.stats,
+            peerStats = equipped.stats,
+            profile = profile,
+            peerLabel = equipped.name,
+        )
+    }
+
+    private fun growthStatSuffix(item: ParsedItem, fit: CharacterFit): String {
+        val text = characteristicWhy(item, fit.equipped, fit.adviceProfile)
+        return if (text.isEmpty()) "" else " $text"
     }
 
     private fun slotPowerGrowth(item: ParsedItem, fit: CharacterFit): Int? {
@@ -949,9 +1068,9 @@ class GearAdvisor {
         val out = ArrayList<PlaceDecision>(context.characters.size + 1)
         for (card in context.characters) {
             val fit = byName[card.name] ?: scoreForCharacter(item, card, slot, context)
-            out += buildCharacterPlace(item, card, slot, fit)
+            out += buildCharacterPlace(item, card, slot, fit, context)
         }
-        out += buildStashPlace(item, context, slot)
+        out += buildStashPlace(item, context, slot, candidates)
         return out
     }
 
@@ -960,9 +1079,10 @@ class GearAdvisor {
         card: CharacterCard,
         slot: Slot,
         fit: CharacterFit?,
+        context: AdviceContext,
     ): PlaceDecision {
         val equipLine = buildEquipAuditLine(item, slot, fit)
-        val packLine = buildBackpackAuditLine(item, card, slot)
+        val packLine = buildBackpackAuditLine(item, card, slot, context)
         val summary = buildCharacterSummary(fit, packLine.dominates)
         val detail = buildString {
             append("Надетое")
@@ -1043,6 +1163,19 @@ class GearAdvisor {
                     },
                 )
                 append(").")
+                val profile = fit.adviceProfile
+                if (profile != null) {
+                    val statWhy = StatBlend.formatCompare(
+                        candidateStats = item.stats,
+                        peerStats = equipped.stats,
+                        profile = profile,
+                        peerLabel = equipped.name,
+                    )
+                    if (statWhy.isNotEmpty()) {
+                        append(" ")
+                        append(statWhy)
+                    }
+                }
             }
         }
     }
@@ -1053,6 +1186,7 @@ class GearAdvisor {
         item: ParsedItem,
         card: CharacterCard,
         slot: Slot,
+        context: AdviceContext,
     ): PackAudit {
         if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) {
             return PackAudit("слот кандидата неизвестен — пиры рюкзака не сравнивались.", false)
@@ -1067,10 +1201,22 @@ class GearAdvisor {
                 false,
             )
         }
-        val candidateScore = ItemScore.of(item)
-        val best = peers.maxBy { ItemScore.of(it) }
-        val bestScore = ItemScore.of(best)
-        val delta = candidateScore - bestScore
+        val profile = AdviceProfiles.resolve(card, context.profileByClass)
+        val ranked = peers.map { peer ->
+            peer to StatBlend.scores(
+                candidateLadder = ItemScore.of(item),
+                candidateStats = item.stats,
+                peerLadder = ItemScore.of(peer),
+                peerStats = peer.stats,
+                profile = profile,
+            )
+        }
+        val bestPair = ranked.maxBy { it.second.peer - it.second.candidate }
+        val best = bestPair.first
+        val compared = bestPair.second
+        val candidateScore = compared.candidate
+        val bestScore = compared.peer
+        val delta = compared.delta
         val dominates = bestScore >= candidateScore
         val text = buildString {
             append("лучший пир слота «${best.name}» ")
@@ -1091,6 +1237,16 @@ class GearAdvisor {
             }
             if (peers.size > 1) append(" (пиров слота: ${peers.size})")
             append(".")
+            val statWhy = StatBlend.formatCompare(
+                candidateStats = item.stats,
+                peerStats = best.stats,
+                profile = profile,
+                peerLabel = best.name,
+            )
+            if (statWhy.isNotEmpty()) {
+                append(" ")
+                append(statWhy)
+            }
         }
         return PackAudit(text, dominates)
     }
@@ -1099,6 +1255,7 @@ class GearAdvisor {
         item: ParsedItem,
         context: AdviceContext,
         slot: Slot,
+        candidates: List<CharacterFit>,
     ): PlaceDecision {
         val items = context.stash.items
         if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) {
@@ -1123,10 +1280,26 @@ class GearAdvisor {
                     "(всего позиций: ${items.size}).",
             )
         }
-        val candidateScore = ItemScore.of(item)
-        val best = peers.maxBy { ItemScore.of(it) }
-        val bestScore = ItemScore.of(best)
-        val delta = candidateScore - bestScore
+        val profile = candidates.firstOrNull()?.adviceProfile
+            ?: context.characters.firstOrNull()?.let {
+                AdviceProfiles.resolve(it, context.profileByClass)
+            }
+            ?: AdviceProfiles.WARRIOR_SWORD
+        val ranked = peers.map { peer ->
+            peer to StatBlend.scores(
+                candidateLadder = ItemScore.of(item),
+                candidateStats = item.stats,
+                peerLadder = ItemScore.of(peer),
+                peerStats = peer.stats,
+                profile = profile,
+            )
+        }
+        val bestPair = ranked.maxBy { it.second.peer - it.second.candidate }
+        val best = bestPair.first
+        val compared = bestPair.second
+        val candidateScore = compared.candidate
+        val bestScore = compared.peer
+        val delta = compared.delta
         val dominates = bestScore >= candidateScore
         val summary = when {
             dominates -> "пир ≥ кандидата (Δ$delta)"
@@ -1155,6 +1328,16 @@ class GearAdvisor {
             append(").")
             if (peers.size > 1) append(" Пиров слота: ${peers.size}.")
             append(" Всего в тайнике: ${items.size}.")
+            val statWhy = StatBlend.formatCompare(
+                candidateStats = item.stats,
+                peerStats = best.stats,
+                profile = profile,
+                peerLabel = best.name,
+            )
+            if (statWhy.isNotEmpty()) {
+                append(" ")
+                append(statWhy)
+            }
         }
         return PlaceDecision(
             title = "Тайник",
@@ -1175,7 +1358,8 @@ class GearAdvisor {
                 out += PoolItem(
                     name = eq.name,
                     slot = eq.slot,
-                    score = ItemScore.of(eq),
+                    ladder = ItemScore.of(eq),
+                    stats = eq.stats,
                     quality = eq.quality,
                     rank = eq.rank,
                     emptySockets = eq.sockets.empty,
@@ -1188,7 +1372,8 @@ class GearAdvisor {
                 out += PoolItem(
                     name = bp.name,
                     slot = slot,
-                    score = ItemScore.of(bp),
+                    ladder = ItemScore.of(bp),
+                    stats = bp.stats,
                     quality = bp.quality,
                     rank = bp.rank,
                     emptySockets = bp.sockets.empty,
@@ -1202,7 +1387,8 @@ class GearAdvisor {
             out += PoolItem(
                 name = st.name,
                 slot = slot,
-                score = ItemScore.of(st),
+                ladder = ItemScore.of(st),
+                stats = st.stats,
                 quality = st.quality,
                 rank = st.rank,
                 emptySockets = st.sockets.empty,
@@ -1233,7 +1419,8 @@ class GearAdvisor {
     private data class PoolItem(
         val name: String,
         val slot: Slot,
-        val score: Int,
+        val ladder: Int,
+        val stats: List<ParsedStat>,
         val quality: ItemQuality,
         val rank: ItemRank,
         val emptySockets: Int,

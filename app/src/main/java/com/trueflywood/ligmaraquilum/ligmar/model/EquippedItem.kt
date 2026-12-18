@@ -9,4 +9,6 @@ data class EquippedItem(
     val raw: Map<String, String> = emptyMap(),
     /** Мощь предмета; из колонки таблицы или заметки Aquilum. */
     val power: Int? = null,
+    /** Характеристики из заметки `Предметы/`; пусто → сравнение только по quality/rank. */
+    val stats: List<ParsedStat> = emptyList(),
 )
