@@ -9,4 +9,6 @@ data class AdviceOutcome(
     val advice: List<Advice>,
     val placeDecisions: List<PlaceDecision> = emptyList(),
     val dismantleWhy: PlaceDecision? = null,
+    /** Подсказка сравнить с пиром того же типа/уровня; вердикт не меняет. */
+    val comparisonHint: String? = null,
 )

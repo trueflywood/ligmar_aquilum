@@ -29,4 +29,14 @@
         android:layout_marginTop="4dp"
         android:textAppearance="?attr/textAppearanceBody2"
         android:textIsSelectable="true" />
+
+    <TextView
+        android:id="@+id/adviceCompareHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textAppearance="?attr/textAppearanceBody2"
+        android:textColor="#5D4037"
+        android:textIsSelectable="true"
+        android:visibility="gone" />
 </LinearLayout>

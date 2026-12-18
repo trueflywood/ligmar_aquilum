@@ -148,10 +148,21 @@ class GearAdvisor {
         } else {
             null
         }
+        val comparisonHint = if (sorted.isNotEmpty()) {
+            WeightComparisonHint.build(
+                item = item,
+                slot = slot,
+                context = contextResolved,
+                preferredCharacter = sorted.first().whomOrWhere,
+            )
+        } else {
+            null
+        }
         return AdviceOutcome(
             advice = sorted,
             placeDecisions = places,
             dismantleWhy = dismantleWhy,
+            comparisonHint = comparisonHint,
         )
     }
 

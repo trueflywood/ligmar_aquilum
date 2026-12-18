@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.61/LigmarAdvisor_0.1.61.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.62/LigmarAdvisor_0.1.62.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -56,6 +56,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 - Контекст: `LigmarRepository.loadAdviceContext()` (персонажи + тайник + чертежи); только чтение.
 - Тесты: `GearAdvisorTest` + `AdviceProfileTest` (фикстурный `ParsedItem`, без OCR).
 - Пары для будущей калибровки весов (вердикты владельца, скрин + JSON): [`advice-pairs/`](advice-pairs/). Текущий скоринг эти файлы не читает.
+- Если есть пир того же типа и уровня (надето / рюкзак / тайник) и нет явного разрыва качества, в блоке «Совет» — короткая просьба сравнить вещи в игре и прислать скрин; вердикт от этого не меняется.
 
 ## Дорожная карта
 

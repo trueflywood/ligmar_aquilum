@@ -21,7 +21,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
-import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceService
@@ -357,8 +356,7 @@ class HomeFragment : Fragment() {
             }
             if (!isAdded) return@launch
             outcome.onSuccess { (rows, characterCount, ctxError) ->
-                val flat = rows.flatMap { it.second.advice }
-                renderAdviceResults(flat)
+                renderAdviceResults(rows)
                 renderPlaceDecisions(rows)
                 renderDismantleWhy(rows)
                 if (!ctxError.isNullOrBlank() && characterCount == 0) {
@@ -435,9 +433,10 @@ class HomeFragment : Fragment() {
         iconBitmaps.clear()
     }
 
-    private fun renderAdviceResults(advice: List<Advice>) {
+    private fun renderAdviceResults(rows: List<Pair<ParsedItem, AdviceOutcome>>) {
         if (!::adviceResults.isInitialized) return
         adviceResults.removeAllViews()
+        val advice = rows.flatMap { it.second.advice }
         if (advice.isEmpty()) {
             adviceHeader.visibility = View.VISIBLE
             adviceResults.visibility = View.VISIBLE
@@ -451,18 +450,28 @@ class HomeFragment : Fragment() {
         adviceHeader.visibility = View.VISIBLE
         adviceResults.visibility = View.VISIBLE
         val inflater = LayoutInflater.from(requireContext())
-        for (row in advice) {
-            val view = inflater.inflate(R.layout.item_advice_row, adviceResults, false)
-            view.findViewById<TextView>(R.id.adviceTitle).text = row.displayTitle()
-            val whom = view.findViewById<TextView>(R.id.adviceWhom)
-            if (!row.whomOrWhere.isNullOrBlank()) {
-                whom.visibility = View.VISIBLE
-                whom.text = getString(R.string.advice_whom, row.whomOrWhere)
-            } else {
-                whom.visibility = View.GONE
+        for ((_, outcome) in rows) {
+            outcome.advice.forEachIndexed { index, row ->
+                val view = inflater.inflate(R.layout.item_advice_row, adviceResults, false)
+                view.findViewById<TextView>(R.id.adviceTitle).text = row.displayTitle()
+                val whom = view.findViewById<TextView>(R.id.adviceWhom)
+                if (!row.whomOrWhere.isNullOrBlank()) {
+                    whom.visibility = View.VISIBLE
+                    whom.text = getString(R.string.advice_whom, row.whomOrWhere)
+                } else {
+                    whom.visibility = View.GONE
+                }
+                view.findViewById<TextView>(R.id.adviceWhy).text = row.why
+                val hintView = view.findViewById<TextView>(R.id.adviceCompareHint)
+                val hint = outcome.comparisonHint
+                if (index == 0 && !hint.isNullOrBlank()) {
+                    hintView.visibility = View.VISIBLE
+                    hintView.text = hint
+                } else {
+                    hintView.visibility = View.GONE
+                }
+                adviceResults.addView(view)
             }
-            view.findViewById<TextView>(R.id.adviceWhy).text = row.why
-            adviceResults.addView(view)
         }
     }
 
