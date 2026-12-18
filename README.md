@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.56/LigmarAdvisor_0.1.56.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.58/LigmarAdvisor_0.1.58.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -50,6 +50,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 - Вердикты: Надеть / Оставить / Отдать X / Обменять / В тайник / Разобрать / Продать.
 - NewItem: в UI только **основной** вердикт (лучшему персонажу); вторичный SWAP / multi-fit не показывается.
 - Правила: роль/сборка, требования, пустые ◆, IV ↔ `Библиотека/` (незакрытый чертёж → Разобрать до Продать).
+- Окно роста: если не хватает только уровня и вещь лучше надетого — KEEP в рюкзак при Δ 1–2, иначе STASH. Keep-better только среди пиров с тем же req-уровнем, слотом и типом; req уровень пира обязателен (из таблицы или заметки Aquilum).
 - Профили Deathwhisper (`AdviceProfiles`): веса статов + предпочтения шеи/пояса/оружия; Воин/Убийца — авто по оружию или ручная ветка; Маг/Жрец — PvE/PvP (дефолт PvE); выбор в Настройках, учитывается в скоринге.
 - Флаконы: `FlaskAdvisor` stub («Оставить»), не смешивается с экипировкой.
 - Контекст: `LigmarRepository.loadAdviceContext()` (персонажи + тайник + чертежи); только чтение.

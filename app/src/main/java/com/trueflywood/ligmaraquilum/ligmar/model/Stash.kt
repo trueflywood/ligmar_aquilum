@@ -7,6 +7,10 @@ data class StashItem(
     val quantity: Int = 1,
     val sockets: GemSockets = GemSockets.NONE,
     val slotHint: Slot? = null,
+    /** Требование уровня персонажа (не тир I–VIII). */
+    val reqLevel: Int? = null,
+    /** Семейство: капюшон / шлем / подвеска / амулет … */
+    val itemType: String? = null,
     val raw: Map<String, String> = emptyMap(),
 )
 

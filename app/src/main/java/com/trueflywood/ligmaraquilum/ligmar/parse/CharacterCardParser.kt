@@ -189,6 +189,8 @@ object CharacterCardParser {
                 quantity = qty.coerceAtLeast(1),
                 sockets = GemSockets.parse(table.cell(row, socketIdx)),
                 slotHint = table.cell(row, slotIdx).takeIf { it.isNotBlank() }?.let { Slot.parse(it) },
+                reqLevel = ReserveItemFields.reqLevel(table, row, raw),
+                itemType = ReserveItemFields.itemType(name),
                 raw = raw,
             )
         }

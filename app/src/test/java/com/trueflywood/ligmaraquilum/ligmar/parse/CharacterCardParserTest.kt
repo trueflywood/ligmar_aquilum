@@ -89,6 +89,27 @@ class CharacterCardParserTest {
     }
 
     @Test
+    fun backpack_req_level_and_item_type_from_name() {
+        val md = """
+            # Текущее состояние
+            Уровень: 20
+            ## Рюкзак (2/20)
+            | Предмет | Качество | Уровень | Треб. уровень | Кол-во |
+            | --- | --- | --- | ---: | ---: |
+            | [[Подвеска защиты]] | Редкий | III | 15 | 1 |
+            | [[Амулет уклонения]] | Эпический | IV | 26 | 1 |
+        """.trimIndent()
+        val card = CharacterCardParser.parse(md, "x.md", "Тест")
+        val pendant = card.backpack.first { it.name.contains("Подвеска") }
+        val amulet = card.backpack.first { it.name.contains("Амулет") }
+        assertEquals(ItemRank.III, pendant.rank)
+        assertEquals(15, pendant.reqLevel)
+        assertEquals("подвеска", pendant.itemType)
+        assertEquals(26, amulet.reqLevel)
+        assertEquals("амулет", amulet.itemType)
+    }
+
+    @Test
     fun strips_html_comments_and_wiki_links() {
         val md = """
             # Текущее состояние

@@ -812,6 +812,7 @@ class GearAdvisorTest {
             rank = ItemRank.IV,
             sockets = GemSockets(total = 3, empty = 3),
             slotHint = Slot.BOOTS,
+            reqLevel = 26,
         )
         val mage = growthMage(level = 25).copy(backpack = listOf(peer))
         val item = growthBoots(reqLevel = 26) // weaker Epic IV no sockets vs Legendary peer
@@ -829,6 +830,181 @@ class GearAdvisorTest {
         val advice = advisor.evaluateNewItem(
             item,
             baseContext(characters = listOf(warrior), blueprints = emptyList()),
+        )
+        assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
+    }
+
+    @Test
+    fun growth_better_peer_same_level_slot_type_disassemble() {
+        val peer = BackpackItem(
+            name = "Волшебные башмаки+",
+            quality = ItemQuality.LEGENDARY,
+            rank = ItemRank.IV,
+            sockets = GemSockets(total = 3, empty = 3),
+            slotHint = Slot.BOOTS,
+            reqLevel = 26,
+            itemType = "башмаки",
+        )
+        val mage = growthMage(level = 25).copy(backpack = listOf(peer))
+        val item = growthBoots(reqLevel = 26)
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(mage), blueprints = emptyList()),
+        )
+        assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
+    }
+
+    @Test
+    fun growth_better_peer_different_type_still_keep() {
+        // Подвеска и амулет — один слот Шея, разные типы: оба остаются на вырост.
+        val peer = BackpackItem(
+            name = "Амулет уклонения",
+            quality = ItemQuality.LEGENDARY,
+            rank = ItemRank.IV,
+            sockets = GemSockets(total = 3, empty = 3),
+            slotHint = Slot.AMULET,
+            reqLevel = 16,
+        )
+        val mage = growthMage(level = 15).copy(
+            equipped = listOf(
+                EquippedItem(
+                    Slot.AMULET,
+                    "Простая подвеска",
+                    ItemQuality.COMMON,
+                    ItemRank.I,
+                    GemSockets.NONE,
+                ),
+            ),
+            backpack = listOf(peer),
+        )
+        val item = ParsedItem(
+            name = "Подвеска защиты",
+            slot = Slot.AMULET,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            power = 80,
+            requirements = ParsedRequirements(level = 16),
+        )
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(mage), blueprints = emptyList()),
+        )
+        val top = advice.first()
+        assertEquals(
+            "different neck type must not dominate growth, got ${top.verdict}: ${top.why}",
+            Verdict.KEEP,
+            top.verdict,
+        )
+        assertEquals("Маг", top.whomOrWhere)
+        assertTrue(advice.none { it.verdict == Verdict.DISASSEMBLE })
+    }
+
+    @Test
+    fun growth_better_peer_different_req_level_still_keep() {
+        val peer = BackpackItem(
+            name = "Волшебные башмаки+",
+            quality = ItemQuality.LEGENDARY,
+            rank = ItemRank.IV,
+            sockets = GemSockets(total = 3, empty = 3),
+            slotHint = Slot.BOOTS,
+            reqLevel = 30,
+        )
+        val mage = growthMage(level = 25).copy(backpack = listOf(peer))
+        val item = growthBoots(reqLevel = 26)
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(mage), blueprints = emptyList()),
+        )
+        val top = advice.first()
+        assertEquals(
+            "different req level must not dominate growth, got ${top.verdict}: ${top.why}",
+            Verdict.KEEP,
+            top.verdict,
+        )
+        assertTrue(advice.none { it.verdict == Verdict.DISASSEMBLE })
+    }
+
+    @Test
+    fun growth_hood_not_dominated_by_helmet_peer() {
+        val peer = BackpackItem(
+            name = "Тяжелый шлем",
+            quality = ItemQuality.LEGENDARY,
+            rank = ItemRank.IV,
+            sockets = GemSockets(total = 3, empty = 3),
+            slotHint = Slot.HELMET,
+            reqLevel = 16,
+        )
+        val mage = growthMage(level = 15).copy(
+            equipped = listOf(
+                EquippedItem(
+                    Slot.HELMET,
+                    "Простой капюшон",
+                    ItemQuality.COMMON,
+                    ItemRank.I,
+                    GemSockets.NONE,
+                ),
+            ),
+            backpack = listOf(peer),
+        )
+        val item = ParsedItem(
+            name = "Волшебный капюшон",
+            slot = Slot.HELMET,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            power = 80,
+            requirements = ParsedRequirements(level = 16),
+        )
+        val top = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(mage), blueprints = emptyList()),
+        ).first()
+        assertEquals(
+            "капюшон ≠ шлем for growth keep-better, got ${top.verdict}: ${top.why}",
+            Verdict.KEEP,
+            top.verdict,
+        )
+    }
+
+    @Test
+    fun growth_stash_same_type_level_dominates() {
+        val stashPeer = StashItem(
+            name = "Волшебные башмаки склада",
+            quality = ItemQuality.LEGENDARY,
+            rank = ItemRank.IV,
+            sockets = GemSockets(total = 3, empty = 3),
+            slotHint = Slot.BOOTS,
+            reqLevel = 26,
+        )
+        val mage = growthMage(level = 25)
+        val item = growthBoots(reqLevel = 26)
+        val advice = advisor.evaluateNewItem(
+            item,
+            AdviceContext(
+                characters = listOf(mage),
+                stash = Stash(notePath = "тайник", items = listOf(stashPeer)),
+                blueprints = emptyList(),
+            ),
+        )
+        assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
+    }
+
+    @Test
+    fun growth_missing_peer_req_level_is_not_keep_fallback() {
+        // Req уровень обязателен; пробел у пира не даёт KEEP, если тип и слот те же.
+        val peer = BackpackItem(
+            name = "Волшебные башмаки+",
+            quality = ItemQuality.LEGENDARY,
+            rank = ItemRank.IV,
+            sockets = GemSockets(total = 3, empty = 3),
+            slotHint = Slot.BOOTS,
+        )
+        val mage = growthMage(level = 25).copy(backpack = listOf(peer))
+        val item = growthBoots(reqLevel = 26)
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(mage), blueprints = emptyList()),
         )
         assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
     }

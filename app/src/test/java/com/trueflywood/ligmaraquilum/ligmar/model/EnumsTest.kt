@@ -1,6 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EnumsTest {
@@ -26,6 +27,12 @@ class EnumsTest {
         assertEquals(Slot.HELMET, Slot.parse("Голова"))
         assertEquals(Slot.POTION, Slot.parse("Зелье"))
         assertEquals(Slot.AMULET, Slot.parse("Шея"))
+        assertEquals("капюшон", ItemType.key("Волшебный капюшон"))
+        assertEquals("шлем", ItemType.key("Тяжелый шлем", "Шлем"))
+        assertEquals("подвеска", ItemType.key("Подвеска защиты"))
+        assertEquals("амулет", ItemType.key("Амулет уклонения"))
+        assertTrue(ItemType.key("Подвеска защиты") != ItemType.key("Амулет уклонения"))
+        assertTrue(ItemType.key("Волшебный капюшон") != ItemType.key("Тяжелый шлем"))
         assertEquals(2, GemSockets.parse("◆◆").empty)
         assertEquals(1, GemSockets.parse("1/3").filled)
         assertEquals(GemSockets.MAX_TOTAL, GemSockets.parse("7 пустых").total)

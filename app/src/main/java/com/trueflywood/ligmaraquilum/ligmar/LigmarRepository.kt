@@ -5,9 +5,12 @@ import com.trueflywood.ligmaraquilum.AquilumApi
 import com.trueflywood.ligmaraquilum.CharacterRole
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.BlueprintRef
+import com.trueflywood.ligmaraquilum.ligmar.model.BackpackItem
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemType
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.Stash
+import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
 import com.trueflywood.ligmaraquilum.ligmar.parse.BlueprintNoteParser
 import com.trueflywood.ligmaraquilum.ligmar.parse.CharacterCardParser
 import com.trueflywood.ligmaraquilum.ligmar.parse.ItemNoteParser
@@ -117,12 +120,72 @@ class LigmarRepository(
             ?: Stash(notePath = stashNotePath ?: DEFAULT_STASH_NOTE)
 
         val blueprints = loadLibraryBlueprints().value.orEmpty()
-        return Result(
-            value = AdviceContext(
-                characters = characters,
-                stash = stash,
-                blueprints = blueprints,
-            ),
+        val context = AdviceContext(
+            characters = characters,
+            stash = stash,
+            blueprints = blueprints,
+        )
+        return Result(value = enrichReservePeers(context))
+    }
+
+    /**
+     * Рюкзак/тайник часто без req-уровня и типа: добираем из заметок `Предметы/`.
+     * Колонка «Уровень» таблицы — тир, не требование персонажа.
+     */
+    fun enrichReservePeers(context: AdviceContext): AdviceContext {
+        val cache = HashMap<String, ItemNoteParser.ItemNote?>()
+        fun noteFor(name: String): ItemNoteParser.ItemNote? {
+            val key = ParsedItemEnricher.normalizeName(name) ?: return null
+            if (cache.containsKey(key)) return cache[key]
+            val found = findItemNoteByName(name).value
+            val note = found?.notePath?.let { loadItemNote(it).value }
+            val matched = note?.takeIf {
+                ParsedItemEnricher.namesMatch(name, it.name) ||
+                    ParsedItemEnricher.namesMatch(name, found.name)
+            }
+            cache[key] = matched
+            return matched
+        }
+
+        fun fillBackpack(item: BackpackItem): BackpackItem {
+            if (isNonGearReserveName(item.name)) return item
+            val note = noteFor(item.name)
+            val req = item.reqLevel ?: note?.requirements?.level
+            val type = item.itemType?.takeIf { it.isNotBlank() }
+                ?: ItemType.key(item.name, note?.kind)
+            val slot = item.slotHint ?: note?.slot?.takeIf {
+                it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.UNKNOWN &&
+                    it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.OTHER
+            }
+            return if (req == item.reqLevel && type == item.itemType && slot == item.slotHint) {
+                item
+            } else {
+                item.copy(reqLevel = req, itemType = type, slotHint = slot)
+            }
+        }
+
+        fun fillStash(item: StashItem): StashItem {
+            if (isNonGearReserveName(item.name)) return item
+            val note = noteFor(item.name)
+            val req = item.reqLevel ?: note?.requirements?.level
+            val type = item.itemType?.takeIf { it.isNotBlank() }
+                ?: ItemType.key(item.name, note?.kind)
+            val slot = item.slotHint ?: note?.slot?.takeIf {
+                it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.UNKNOWN &&
+                    it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.OTHER
+            }
+            return if (req == item.reqLevel && type == item.itemType && slot == item.slotHint) {
+                item
+            } else {
+                item.copy(reqLevel = req, itemType = type, slotHint = slot)
+            }
+        }
+
+        return context.copy(
+            characters = context.characters.map { card ->
+                card.copy(backpack = card.backpack.map(::fillBackpack))
+            },
+            stash = context.stash.copy(items = context.stash.items.map(::fillStash)),
         )
     }
 
@@ -253,6 +316,13 @@ class LigmarRepository(
         if (underItems) score += 25
         if (!underItems && score > 0) score = (score * 0.4).toInt()
         return ItemNoteRef(name = basename, notePath = path, score = score)
+    }
+
+    private fun isNonGearReserveName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.contains("чертёж") ||
+            lower.contains("чертеж") ||
+            lower.contains("фрагмент")
     }
 
     private fun readMarkdown(notePath: String, heading: String? = null): String? {

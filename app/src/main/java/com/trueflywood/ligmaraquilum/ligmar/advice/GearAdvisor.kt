@@ -5,11 +5,13 @@ import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemType
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
+import com.trueflywood.ligmaraquilum.ligmar.parse.ReserveItemFields
 
 /**
  * Детерминированный советник экипировки (порт идей recommend-gear).
@@ -53,10 +55,10 @@ class GearAdvisor {
                 !sameSlotReserveDominates(item, slot, fit.character, contextResolved)
         }
         // Мягкое окно роста: класс/статы ок, не хватает только уровня (или мира от уровня);
-        // есть апгрейд «на вырост»; в рюкзаке/тайнике нет доминирующего пира слота.
+        // есть апгрейд «на вырост»; keep-better только среди того же req-уровня, слота и типа.
         val growthFit = candidates
             .filter { isSoftGrowthCandidate(it) }
-            .filter { !sameSlotReserveDominates(item, slot, it.character, contextResolved) }
+            .filter { !growthReserveDominates(item, slot, it.character, contextResolved) }
             .maxByOrNull { it.itemScore - it.equippedScore + it.roleBonus }
 
         val advice = mutableListOf<Advice>()
@@ -598,7 +600,7 @@ class GearAdvisor {
 
     /**
      * Пир того же слота в рюкзаке персонажа или в тайнике уже ≥ кандидата по score
-     * → KEEP/STASH «на вырост» подавляем (второй → разбор/продажа).
+     * → мягкий KEEP подавляем (второй → разбор/продажа).
      */
     private fun sameSlotReserveDominates(
         item: ParsedItem,
@@ -616,6 +618,70 @@ class GearAdvisor {
             .maxOfOrNull { ItemScore.of(it) }
         val bestPeer = listOfNotNull(packBest, stashBest).maxOrNull() ?: return false
         return bestPeer >= candidateScore
+    }
+
+    /**
+     * Keep-better на окне роста: сравниваем пира только при том же req-уровне,
+     * том же слоте и том же типе (подвеска ≠ амулет; капюшон ≠ шлем).
+     * Другой известный тип/уровень — не доминирующий пир; оба могут остаться «на вырост».
+     * Req-уровень обязателен у каждой вещи: нет уровня у пира — не повод для KEEP;
+     * однотипный пир того же слота всё равно участвует в keep-better.
+     */
+    private fun growthReserveDominates(
+        item: ParsedItem,
+        slot: Slot,
+        card: CharacterCard,
+        context: AdviceContext,
+    ): Boolean {
+        if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) return false
+        val candidateScore = ItemScore.of(item)
+        val packBest = card.backpack
+            .filter { bp ->
+                isGrowthComparablePeer(
+                    candidate = item,
+                    slot = slot,
+                    peerName = bp.name,
+                    peerSlotHint = bp.slotHint,
+                    peerReqLevel = bp.reqLevel,
+                    peerItemType = bp.itemType,
+                )
+            }
+            .maxOfOrNull { ItemScore.of(it) }
+        val stashBest = context.stash.items
+            .filter { st ->
+                isGrowthComparablePeer(
+                    candidate = item,
+                    slot = slot,
+                    peerName = st.name,
+                    peerSlotHint = st.slotHint,
+                    peerReqLevel = st.reqLevel,
+                    peerItemType = st.itemType,
+                )
+            }
+            .maxOfOrNull { ItemScore.of(it) }
+        val bestPeer = listOfNotNull(packBest, stashBest).maxOrNull() ?: return false
+        return bestPeer >= candidateScore
+    }
+
+    private fun isGrowthComparablePeer(
+        candidate: ParsedItem,
+        slot: Slot,
+        peerName: String,
+        peerSlotHint: Slot?,
+        peerReqLevel: Int?,
+        peerItemType: String?,
+    ): Boolean {
+        if (!isSameSlotGearPeer(peerName, peerSlotHint, slot)) return false
+        val candidateType = ItemType.key(candidate.name, candidate.kind) ?: return false
+        val resolvedPeerType = peerItemType?.takeIf { it.isNotBlank() }
+            ?: ItemType.key(peerName)
+            ?: return false
+        if (!ItemType.same(candidateType, resolvedPeerType)) return false
+        val candidateLevel = candidate.requirements.level
+        // Нет req у пира — не KEEP-fallback: уровень обязателен, пробел не отменяет сравнение.
+        if (peerReqLevel == null) return true
+        if (candidateLevel == null) return true
+        return candidateLevel == peerReqLevel
     }
 
     /** Экипировка того же слота; не чертежи/фрагменты (имя «…Шлем…» у чертежа ≠ пир слота). */
@@ -748,21 +814,41 @@ class GearAdvisor {
                     if (rank != eq.rank) eq.copy(rank = rank) else eq
                 },
                 backpack = card.backpack.map { bp ->
-                    if (bp.rank != ItemRank.UNKNOWN) {
+                    val rank = if (bp.rank != ItemRank.UNKNOWN) {
+                        bp.rank
+                    } else {
+                        ItemRank.fromTableRaw(bp.raw, bp.name)
+                    }
+                    val itemType = bp.itemType?.takeIf { it.isNotBlank() } ?: ItemType.key(bp.name)
+                    val reqLevel = bp.reqLevel ?: ReserveItemFields.reqLevelFromRaw(bp.raw)
+                    if (rank == bp.rank && itemType == bp.itemType && reqLevel == bp.reqLevel) {
                         bp
                     } else {
-                        val rank = ItemRank.fromTableRaw(bp.raw, bp.name)
-                        if (rank != ItemRank.UNKNOWN) bp.copy(rank = rank) else bp
+                        bp.copy(
+                            rank = rank.takeIf { it != ItemRank.UNKNOWN } ?: bp.rank,
+                            itemType = itemType,
+                            reqLevel = reqLevel,
+                        )
                     }
                 },
             )
         }
         val stashItems = context.stash.items.map { st ->
-            if (st.rank != ItemRank.UNKNOWN) {
+            val rank = if (st.rank != ItemRank.UNKNOWN) {
+                st.rank
+            } else {
+                ItemRank.fromTableRaw(st.raw, st.name)
+            }
+            val itemType = st.itemType?.takeIf { it.isNotBlank() } ?: ItemType.key(st.name)
+            val reqLevel = st.reqLevel ?: ReserveItemFields.reqLevelFromRaw(st.raw)
+            if (rank == st.rank && itemType == st.itemType && reqLevel == st.reqLevel) {
                 st
             } else {
-                val rank = ItemRank.fromTableRaw(st.raw, st.name)
-                if (rank != ItemRank.UNKNOWN) st.copy(rank = rank) else st
+                st.copy(
+                    rank = rank.takeIf { it != ItemRank.UNKNOWN } ?: st.rank,
+                    itemType = itemType,
+                    reqLevel = reqLevel,
+                )
             }
         }
         return context.copy(
