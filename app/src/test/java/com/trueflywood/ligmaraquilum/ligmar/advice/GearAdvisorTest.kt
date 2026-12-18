@@ -311,7 +311,7 @@ class GearAdvisorTest {
     }
 
     @Test
-    fun two_characters_give_and_swap() {
+    fun two_characters_primary_give_only() {
         val warriorFit = warrior
         val guardian = CharacterCard(
             name = "Страж",
@@ -343,8 +343,9 @@ class GearAdvisorTest {
             item,
             baseContext(characters = listOf(warriorFit, guardian)),
         )
-        assertTrue(advice.any { it.verdict == Verdict.GIVE })
-        assertTrue(advice.any { it.verdict == Verdict.SWAP })
+        assertEquals(1, advice.size)
+        assertEquals(Verdict.GIVE, advice.first().verdict)
+        assertTrue(advice.none { it.verdict == Verdict.SWAP })
     }
 
     @Test

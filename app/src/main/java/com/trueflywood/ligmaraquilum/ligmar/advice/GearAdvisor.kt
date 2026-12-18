@@ -52,29 +52,8 @@ class GearAdvisor {
         val advice = mutableListOf<Advice>()
 
         when {
-            meaningful.size >= 2 -> {
-                val top = meaningful[0]
-                val second = meaningful[1]
-                advice += Advice(
-                    verdict = Verdict.GIVE,
-                    title = "${Verdict.GIVE.displayName} ${top.character.name}",
-                    why = buildUpgradeWhy(item, top),
-                    whomOrWhere = top.character.name,
-                    itemName = name,
-                    priority = 100 + top.totalScore,
-                )
-                advice += Advice(
-                    verdict = Verdict.SWAP,
-                    title = Verdict.SWAP.displayName,
-                    why = "Также сильно подходит ${second.character.name} " +
-                        "(Δ${second.itemScore - second.equippedScore}); " +
-                        "можно обменять текущее снаряжение между персонажами.",
-                    whomOrWhere = "${top.character.name} ↔ ${second.character.name}",
-                    itemName = name,
-                    priority = 80 + second.totalScore,
-                )
-            }
-            meaningful.size == 1 -> {
+            // Только основной вердикт: без вторичного SWAP / multi-fit ряда.
+            meaningful.isNotEmpty() -> {
                 val top = meaningful[0]
                 val equipped = top.equipped
                 if (equipped == null) {
