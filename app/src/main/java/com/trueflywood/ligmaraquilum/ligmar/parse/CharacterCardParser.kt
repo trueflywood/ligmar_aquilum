@@ -132,6 +132,7 @@ object CharacterCardParser {
             "ранг", "tier", "тир", "уровень предмета", "уровень", "ур.", "ур", "lvl", "lv",
         )
         val socketIdx = table.columnIndex("ячейк", "сокет", "камн", "◆")
+        val powerIdx = table.columnIndex("мощь")
         if (nameIdx < 0) return emptyList()
 
         return table.rows.mapNotNull { row ->
@@ -149,6 +150,11 @@ object CharacterCardParser {
                     ?: ItemRank.fromTableRaw(raw, name),
                 sockets = GemSockets.parse(table.cell(row, socketIdx)),
                 raw = raw,
+                power = if (powerIdx >= 0) {
+                    MarkdownTables.parseIntLoose(table.cell(row, powerIdx))
+                } else {
+                    powerFromRaw(raw)
+                },
             )
         }
     }
@@ -236,5 +242,15 @@ object CharacterCardParser {
             }
         }
         return if (fallbackUsed > 0) fallbackUsed to null else null to null
+    }
+
+    /** Мощь из колонки «Мощь» / raw, если индекс не поймал заголовок. */
+    private fun powerFromRaw(raw: Map<String, String>): Int? {
+        for ((header, value) in raw) {
+            if (header.lowercase().contains("мощь")) {
+                MarkdownTables.parseIntLoose(value)?.let { return it }
+            }
+        }
+        return null
     }
 }

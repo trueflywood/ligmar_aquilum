@@ -65,8 +65,9 @@ class GearAdvisor {
 
         when {
             // Только основной вердикт: без вторичного SWAP / multi-fit ряда.
+            // Несколько прошедших требования: кому мощь слота вырастет больше.
             meaningful.isNotEmpty() -> {
-                val top = meaningful[0]
+                val top = pickMeaningfulRecipient(item, meaningful)
                 val equipped = top.equipped
                 if (equipped == null) {
                     advice += Advice(
@@ -505,6 +506,31 @@ class GearAdvisor {
         return a in rings && b in rings
     }
 
+    /**
+     * Среди значимых апгрейдов у ≥2 персонажей — тот, у кого мощь того же слота
+     * вырастет больше. Пустой слот = мощь 0. Нет мощи кандидата или надетого —
+     * прежний порядок по totalScore. Один кандидат — без сравнения.
+     */
+    private fun pickMeaningfulRecipient(
+        item: ParsedItem,
+        meaningful: List<CharacterFit>,
+    ): CharacterFit {
+        if (meaningful.size < 2) return meaningful.first()
+        val candidatePower = item.power ?: return meaningful.first()
+        val growth = meaningful.map { fit ->
+            val equippedPower = when (val eq = fit.equipped) {
+                null -> 0
+                else -> eq.power ?: return meaningful.first()
+            }
+            fit to (candidatePower - equippedPower)
+        }
+        val bestGrowth = growth.maxOf { it.second }
+        return growth
+            .filter { it.second == bestGrowth }
+            .maxBy { it.first.totalScore }
+            .first
+    }
+
     private fun buildUpgradeWhy(item: ParsedItem, fit: CharacterFit): String {
         val current = fit.equipped
         return buildString {
@@ -515,6 +541,12 @@ class GearAdvisor {
                 append(")")
             } else {
                 append("; слот свободен")
+            }
+            val growth = slotPowerGrowth(item, fit)
+            if (growth != null) {
+                append(". Мощь слота ")
+                if (growth > 0) append("+")
+                append(growth)
             }
             append(". ")
             append(roleFitNote(fit))
@@ -732,6 +764,12 @@ class GearAdvisor {
     companion object {
         /** Δlevel 1–2 → рюкзак; больше → тайник (мягкий keep, не разбор). */
         const val GROWTH_BACKPACK_MAX_SHORTFALL = 2
+    }
+
+    private fun slotPowerGrowth(item: ParsedItem, fit: CharacterFit): Int? {
+        val candidatePower = item.power ?: return null
+        val equippedPower = fit.equipped?.power ?: if (fit.equipped == null) 0 else return null
+        return candidatePower - equippedPower
     }
 
     private fun compareItemVsEquipped(item: ParsedItem, equipped: EquippedItem?): String {

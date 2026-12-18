@@ -350,6 +350,104 @@ class GearAdvisorTest {
     }
 
     @Test
+    fun two_characters_give_to_larger_slot_power_growth() {
+        // Оба проходят требования, кандидат — значимый апгрейд обоим.
+        // У А мощь слота 20, у Б 70: прирост 70 vs 20 → отдать А, даже если Δ оценки выше у Б.
+        val weakerPower = powerFitCharacter(
+            name = "Страж",
+            role = "Страж",
+            equippedPower = 20,
+            emptySockets = 3,
+        )
+        val strongerPower = powerFitCharacter(
+            name = "Воин",
+            role = "Воин",
+            equippedPower = 70,
+            emptySockets = 0,
+        )
+        val item = ParsedItem(
+            name = "Шлем ярости",
+            slot = Slot.HELMET,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.III,
+            gemSockets = GemSockets.NONE,
+            power = 90,
+            requirements = ParsedRequirements(level = 20),
+        )
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(strongerPower, weakerPower)),
+        )
+        assertEquals(1, advice.size)
+        assertEquals(Verdict.GIVE, advice.first().verdict)
+        assertEquals("Страж", advice.first().whomOrWhere)
+        assertTrue(advice.none { it.verdict == Verdict.SWAP })
+        assertTrue(
+            "why should mention slot power growth, got: ${advice.first().why}",
+            advice.first().why.contains("Мощь слота"),
+        )
+    }
+
+    @Test
+    fun two_characters_equal_power_growth_keeps_score_order() {
+        val lowScore = powerFitCharacter(
+            name = "Страж",
+            role = "Страж",
+            equippedPower = 40,
+            emptySockets = 0,
+        )
+        val highScoreDelta = powerFitCharacter(
+            name = "Воин",
+            role = "Воин",
+            equippedPower = 40,
+            emptySockets = 0,
+            quality = ItemQuality.COMMON,
+            rank = ItemRank.I,
+        )
+        val item = ParsedItem(
+            name = "Шлем ярости",
+            slot = Slot.HELMET,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.III,
+            gemSockets = GemSockets.NONE,
+            power = 90,
+            requirements = ParsedRequirements(level = 20),
+        )
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(lowScore, highScoreDelta)),
+        )
+        assertEquals(1, advice.size)
+        assertEquals(Verdict.GIVE, advice.first().verdict)
+        assertEquals("Воин", advice.first().whomOrWhere)
+    }
+
+    private fun powerFitCharacter(
+        name: String,
+        role: String,
+        equippedPower: Int,
+        emptySockets: Int,
+        quality: ItemQuality = ItemQuality.RARE,
+        rank: ItemRank = ItemRank.III,
+    ): CharacterCard = CharacterCard(
+        name = name,
+        notePath = "Ligmar Online/Персонажи/$name.md",
+        role = role,
+        level = 40,
+        stats = Stats(listOf(StatLine("Сила", total = 80))),
+        equipped = listOf(
+            EquippedItem(
+                slot = Slot.HELMET,
+                name = "Шлем $name",
+                quality = quality,
+                rank = rank,
+                sockets = GemSockets(total = emptySockets, empty = emptySockets),
+                power = equippedPower,
+            ),
+        ),
+    )
+
+    @Test
     fun flask_routes_to_keep_stub() {
         val item = ParsedItem(
             name = "Флакон здоровья",

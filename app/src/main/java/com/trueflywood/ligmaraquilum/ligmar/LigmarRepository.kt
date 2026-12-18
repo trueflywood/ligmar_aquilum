@@ -7,6 +7,7 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.BlueprintRef
 import com.trueflywood.ligmaraquilum.ligmar.model.BackpackItem
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
+import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemType
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.Stash
@@ -130,6 +131,7 @@ class LigmarRepository(
 
     /**
      * Рюкзак/тайник часто без req-уровня и типа: добираем из заметок `Предметы/`.
+     * Надетое без колонки «Мощь» — мощь варианта quality×tier из той же заметки.
      * Колонка «Уровень» таблицы — тир, не требование персонажа.
      */
     fun enrichReservePeers(context: AdviceContext): AdviceContext {
@@ -164,6 +166,14 @@ class LigmarRepository(
             }
         }
 
+        fun fillEquipped(item: EquippedItem): EquippedItem {
+            if (item.power != null) return item
+            val note = noteFor(item.name) ?: return item
+            val power = ItemNoteParser.pickVariant(note, item.quality, item.rank)?.power
+                ?: note.power
+            return if (power != null) item.copy(power = power) else item
+        }
+
         fun fillStash(item: StashItem): StashItem {
             if (isNonGearReserveName(item.name)) return item
             val note = noteFor(item.name)
@@ -183,7 +193,10 @@ class LigmarRepository(
 
         return context.copy(
             characters = context.characters.map { card ->
-                card.copy(backpack = card.backpack.map(::fillBackpack))
+                card.copy(
+                    equipped = card.equipped.map(::fillEquipped),
+                    backpack = card.backpack.map(::fillBackpack),
+                )
             },
             stash = context.stash.copy(items = context.stash.items.map(::fillStash)),
         )

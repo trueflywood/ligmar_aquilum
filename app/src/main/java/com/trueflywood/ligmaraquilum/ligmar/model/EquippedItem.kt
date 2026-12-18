@@ -7,4 +7,6 @@ data class EquippedItem(
     val rank: ItemRank = ItemRank.UNKNOWN,
     val sockets: GemSockets = GemSockets.NONE,
     val raw: Map<String, String> = emptyMap(),
+    /** Мощь предмета; из колонки таблицы или заметки Aquilum. */
+    val power: Int? = null,
 )

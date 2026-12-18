@@ -126,6 +126,22 @@ class CharacterCardParserTest {
         assertEquals("Шлем героя", card.equipped[0].name)
     }
 
+    @Test
+    fun equipped_power_from_mosh_column() {
+        val md = """
+            # Текущее состояние
+            Уровень: 30
+            ## Надетое
+            | Слот | Предмет | Качество | Ранг | Мощь |
+            | --- | --- | --- | --- | ---: |
+            | Шлем | [[Шлем берсерка]] | Эпический | III | 120 |
+        """.trimIndent()
+        val card = CharacterCardParser.parse(md, "x.md", "Тест")
+        val helmet = card.equipped.first { it.slot == Slot.HELMET }
+        assertEquals(120, helmet.power)
+        assertEquals(ItemRank.III, helmet.rank)
+    }
+
     private fun readFixture(path: String): String {
         val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(path)) {
             "fixture missing: $path"
