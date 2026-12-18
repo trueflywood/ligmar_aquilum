@@ -1,5 +1,6 @@
 package com.trueflywood.ligmaraquilum.ligmar.advice
 
+import com.trueflywood.ligmaraquilum.ligmar.model.BackpackItem
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
@@ -758,6 +759,108 @@ class GearAdvisorTest {
         )
         assertNull(outcome.dismantleWhy)
     }
+
+    @Test
+    fun growth_delta_1_keep_to_backpack() {
+        val mage = growthMage(level = 25)
+        val item = growthBoots(reqLevel = 26)
+        val advice = advisor.evaluateNewItem(item, baseContext(characters = listOf(mage)))
+        val top = advice.first()
+        assertEquals(Verdict.KEEP, top.verdict)
+        assertEquals("Маг", top.whomOrWhere)
+        assertTrue(
+            "why should mention backpack/growth, got: ${top.why}",
+            top.why.contains("рюкзак") && top.why.contains("на вырост"),
+        )
+        assertTrue(advice.none { it.verdict == Verdict.DISASSEMBLE })
+    }
+
+    @Test
+    fun growth_delta_2_keep_to_backpack() {
+        val mage = growthMage(level = 24)
+        val item = growthBoots(reqLevel = 26)
+        val top = advisor.evaluateNewItem(item, baseContext(characters = listOf(mage))).first()
+        assertEquals(Verdict.KEEP, top.verdict)
+        assertEquals("Маг", top.whomOrWhere)
+    }
+
+    @Test
+    fun growth_delta_3_stash_not_disassemble_iv() {
+        // LAP-63 «Волшебные башмаки»: Маг 23, req 26, IV без чертежа → тайник, не разбор.
+        val mage = growthMage(level = 23)
+        val item = growthBoots(reqLevel = 26)
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(mage), blueprints = emptyList()),
+        )
+        val top = advice.first()
+        assertEquals(
+            "expected STASH for Δ3 growth, got ${top.verdict}: ${top.why}",
+            Verdict.STASH,
+            top.verdict,
+        )
+        assertEquals("Тайник", top.whomOrWhere)
+        assertTrue(advice.none { it.verdict == Verdict.DISASSEMBLE })
+        assertTrue(top.why.contains("тайник") || top.why.contains("на вырост"))
+    }
+
+    @Test
+    fun growth_better_peer_in_backpack_disassemble() {
+        val peer = BackpackItem(
+            name = "Волшебные башмаки+",
+            quality = ItemQuality.LEGENDARY,
+            rank = ItemRank.IV,
+            sockets = GemSockets(total = 3, empty = 3),
+            slotHint = Slot.BOOTS,
+        )
+        val mage = growthMage(level = 25).copy(backpack = listOf(peer))
+        val item = growthBoots(reqLevel = 26) // weaker Epic IV no sockets vs Legendary peer
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(mage), blueprints = emptyList()),
+        )
+        assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
+    }
+
+    @Test
+    fun growth_wrong_class_still_disassemble() {
+        // Воин не проходит класс Маг → окно роста не открывается.
+        val item = growthBoots(reqLevel = 49) // warrior fixture level 47 → would be Δ2 if class ok
+        val advice = advisor.evaluateNewItem(
+            item,
+            baseContext(characters = listOf(warrior), blueprints = emptyList()),
+        )
+        assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
+    }
+
+    private fun growthMage(level: Int): CharacterCard = CharacterCard(
+        name = "Маг",
+        notePath = "Ligmar Online/Персонажи/Маг.md",
+        role = "Маг",
+        level = level,
+        recommendedBuild = "магический урон",
+        stats = Stats(listOf(StatLine("Интеллект", total = 90))),
+        equipped = listOf(
+            EquippedItem(
+                Slot.BOOTS,
+                "Башмаки ученика",
+                ItemQuality.COMMON,
+                ItemRank.I,
+                GemSockets.NONE,
+            ),
+        ),
+        backpack = emptyList(),
+    )
+
+    private fun growthBoots(reqLevel: Int): ParsedItem = ParsedItem(
+        name = "Волшебные башмаки",
+        slot = Slot.BOOTS,
+        quality = ItemQuality.EPIC,
+        tier = ItemRank.IV,
+        gemSockets = GemSockets.NONE,
+        power = 80,
+        requirements = ParsedRequirements(classes = listOf("Маг"), level = reqLevel),
+    )
 
     private fun readFixture(path: String): String {
         val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(path)) {

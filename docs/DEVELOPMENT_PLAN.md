@@ -294,7 +294,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 ### Фаза 7 — Релизный контур — `in_progress` (signing slice done)
 
 - [x] Подпись release не debug-keystore: `signingConfigs.release` из env (`KEYSTORE_BASE64` / `KEYSTORE_FILE` + пароли). См. [docs/SIGNING.md](SIGNING.md). С v0.1.37 APK на GitHub — release-подпись.
-- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 57 / `0.1.56`).
+- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 58 / `0.1.57`).
 - [ ] Краткий `docs/QA.md`: матрица проверок на 1–2 устройствах.
 - [ ] Тег v0.2.0 после фаз 1–4; v0.3.0 после фазы 5.
 

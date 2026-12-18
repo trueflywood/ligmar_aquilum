@@ -44,10 +44,20 @@ class GearAdvisor {
             scoreForCharacter(item, card, slot, contextResolved)
         }.sortedByDescending { it.totalScore }
 
-        val best = candidates.firstOrNull()
         val meaningful = candidates.filter {
             it.meetsRequirements && ItemScore.isMeaningfulUpgrade(it.itemScore, it.equippedScore)
         }
+        val mildEligible = candidates.firstOrNull { fit ->
+            fit.meetsRequirements &&
+                ItemScore.isMildUpgrade(fit.itemScore, fit.equippedScore) &&
+                !sameSlotReserveDominates(item, slot, fit.character, contextResolved)
+        }
+        // Мягкое окно роста: класс/статы ок, не хватает только уровня (или мира от уровня);
+        // есть апгрейд «на вырост»; в рюкзаке/тайнике нет доминирующего пира слота.
+        val growthFit = candidates
+            .filter { isSoftGrowthCandidate(it) }
+            .filter { !sameSlotReserveDominates(item, slot, it.character, contextResolved) }
+            .maxByOrNull { it.itemScore - it.equippedScore + it.roleBonus }
 
         val advice = mutableListOf<Advice>()
 
@@ -77,23 +87,26 @@ class GearAdvisor {
                     )
                 }
             }
-            best != null && best.meetsRequirements &&
-                ItemScore.isMildUpgrade(best.itemScore, best.equippedScore) -> {
+            mildEligible != null -> {
+                val mild = mildEligible
                 advice += Advice(
                     verdict = Verdict.KEEP,
                     title = Verdict.KEEP.displayName,
-                    why = "Небольшое улучшение для ${best.character.name} " +
-                        "(${compareItemVsEquipped(item, best.equipped)}); " +
+                    why = "Небольшое улучшение для ${mild.character.name} " +
+                        "(${compareItemVsEquipped(item, mild.equipped)}); " +
                         "можно оставить «на вырост».",
-                    whomOrWhere = best.character.name,
+                    whomOrWhere = mild.character.name,
                     itemName = name,
                     priority = 60,
                 )
                 // «Рюкзак забит» — только по факту из карточки; иначе KEEP достаточно.
-                maybeStashForFullBackpack(itemName = name, card = best.character)?.let { advice += it }
+                maybeStashForFullBackpack(itemName = name, card = mild.character)?.let { advice += it }
+            }
+            growthFit != null -> {
+                advice += buildGrowthAdvice(item, name, growthFit)
             }
             else -> {
-                // Никому не нужно / хуже надетого.
+                // Никому не нужно / хуже надетого / пир запаса уже ≥ кандидата.
                 val disassemble = shouldDisassemble(item, contextResolved)
                 if (disassemble != null) {
                     advice += disassemble.copy(itemName = name, priority = 90)
@@ -218,6 +231,7 @@ class GearAdvisor {
             AdviceProfiles.fitBonus(item, slot, profile)
         val reqOk = failed.isEmpty()
         val reqPenalty = if (reqOk) 0 else -500
+        val shortfall = levelShortfall(item.requirements, card)
         return CharacterFit(
             character = card,
             slot = slot,
@@ -227,9 +241,17 @@ class GearAdvisor {
             roleBonus = roleBonus,
             meetsRequirements = reqOk,
             failedRequirements = failed,
+            levelShortfall = shortfall,
             totalScore = itemScore - equippedScore + roleBonus + reqPenalty,
             adviceProfile = profile,
         )
+    }
+
+    /** Сколько уровней не хватает до req; null если уровень неизвестен или уже ок. */
+    private fun levelShortfall(req: ParsedRequirements, card: CharacterCard): Int? {
+        val need = req.level ?: return null
+        val have = card.level ?: return null
+        return (need - have).takeIf { it > 0 }
     }
 
     /**
@@ -550,6 +572,100 @@ class GearAdvisor {
             itemName = itemName,
             priority = 40,
         )
+    }
+
+    /**
+     * Soft growth: класс/статы проходят, блокирует только уровень (и/или мир от уровня),
+     * и вещь будет апгрейдом относительно надетого.
+     */
+    private fun isSoftGrowthCandidate(fit: CharacterFit): Boolean {
+        if (fit.meetsRequirements) return false
+        if (!failsOnlyLevelOrWorld(fit.failedRequirements)) return false
+        val shortfall = fit.levelShortfall ?: return false
+        if (shortfall <= 0) return false
+        return isFutureUpgrade(fit)
+    }
+
+    private fun failsOnlyLevelOrWorld(failed: List<String>): Boolean =
+        failed.isNotEmpty() &&
+            failed.all { it.startsWith("уровень") || it.startsWith("мир") }
+
+    private fun isFutureUpgrade(fit: CharacterFit): Boolean {
+        if (fit.equipped == null) return true
+        return ItemScore.isMeaningfulUpgrade(fit.itemScore, fit.equippedScore) ||
+            ItemScore.isMildUpgrade(fit.itemScore, fit.equippedScore)
+    }
+
+    /**
+     * Пир того же слота в рюкзаке персонажа или в тайнике уже ≥ кандидата по score
+     * → KEEP/STASH «на вырост» подавляем (второй → разбор/продажа).
+     */
+    private fun sameSlotReserveDominates(
+        item: ParsedItem,
+        slot: Slot,
+        card: CharacterCard,
+        context: AdviceContext,
+    ): Boolean {
+        if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) return false
+        val candidateScore = ItemScore.of(item)
+        val packBest = card.backpack
+            .filter { bp -> isSameSlotGearPeer(bp.name, bp.slotHint, slot) }
+            .maxOfOrNull { ItemScore.of(it) }
+        val stashBest = context.stash.items
+            .filter { st -> isSameSlotGearPeer(st.name, st.slotHint, slot) }
+            .maxOfOrNull { ItemScore.of(it) }
+        val bestPeer = listOfNotNull(packBest, stashBest).maxOrNull() ?: return false
+        return bestPeer >= candidateScore
+    }
+
+    /** Экипировка того же слота; не чертежи/фрагменты (имя «…Шлем…» у чертежа ≠ пир слота). */
+    private fun isSameSlotGearPeer(name: String, slotHint: Slot?, slot: Slot): Boolean {
+        if (isNonGearReserveName(name)) return false
+        val peerSlot = slotHint ?: Slot.parse(name)
+        return sameSlot(peerSlot, slot)
+    }
+
+    private fun isNonGearReserveName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.contains("чертёж") ||
+            lower.contains("чертеж") ||
+            lower.contains("фрагмент")
+    }
+
+    private fun buildGrowthAdvice(item: ParsedItem, name: String, fit: CharacterFit): Advice {
+        val shortfall = fit.levelShortfall ?: (GROWTH_BACKPACK_MAX_SHORTFALL + 1)
+        val haveLevel = fit.character.level?.toString() ?: "?"
+        val reqLevel = fit.character.level?.let { it + shortfall }?.toString() ?: "?"
+        return if (shortfall in 1..GROWTH_BACKPACK_MAX_SHORTFALL) {
+            Advice(
+                verdict = Verdict.KEEP,
+                title = "${Verdict.KEEP.displayName} → рюкзак ${fit.character.name}",
+                why = "До уровня $reqLevel не хватает $shortfall " +
+                    "(у ${fit.character.name} сейчас $haveLevel); " +
+                    "по классу/статам подходит — положите в рюкзак «на вырост». " +
+                    describeItem(item) + ".",
+                whomOrWhere = fit.character.name,
+                itemName = name,
+                priority = 55,
+            )
+        } else {
+            Advice(
+                verdict = Verdict.STASH,
+                title = Verdict.STASH.displayName,
+                why = "До уровня $reqLevel не хватает $shortfall " +
+                    "(лучший fit: ${fit.character.name}, ур. $haveLevel); " +
+                    "в рюкзак рано — положите в тайник «на вырост». " +
+                    describeItem(item) + ".",
+                whomOrWhere = "Тайник",
+                itemName = name,
+                priority = 55,
+            )
+        }
+    }
+
+    companion object {
+        /** Δlevel 1–2 → рюкзак; больше → тайник (мягкий keep, не разбор). */
+        const val GROWTH_BACKPACK_MAX_SHORTFALL = 2
     }
 
     private fun compareItemVsEquipped(item: ParsedItem, equipped: EquippedItem?): String {
@@ -971,6 +1087,8 @@ class GearAdvisor {
         val roleBonus: Int,
         val meetsRequirements: Boolean,
         val failedRequirements: List<String> = emptyList(),
+        /** Уровней до req; null если уровень неизвестен или уже проходит. */
+        val levelShortfall: Int? = null,
         val totalScore: Int,
         val adviceProfile: AdviceProfile? = null,
     )
