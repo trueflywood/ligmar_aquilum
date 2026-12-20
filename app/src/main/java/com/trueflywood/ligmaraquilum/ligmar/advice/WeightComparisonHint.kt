@@ -7,12 +7,14 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemType
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
 
 /**
  * UI-подсказка для калибровки весов: не меняет вердикт.
  * Показываем, когда есть пир того же типа и уровня (I–VIII) и качество не даёт явного разрыва.
+ * Если у одной из двух вещей есть Заметность, а у другой нет — победитель уже ясен, подсказку не показываем.
  */
 internal object WeightComparisonHint {
     fun build(
@@ -41,6 +43,8 @@ internal object WeightComparisonHint {
                 .thenBy { kotlin.math.abs(it.score - candidateScore) }
                 .thenBy { it.name },
         )
+        // Заметность уже решает пару: веса характеристик не нужны.
+        if (VisibilityCompare.visibilityDiffers(item.stats, chosen.stats)) return null
         return "Сравните эту вещь с «${chosen.name}» (${chosen.location}) " +
             "и пришлите скрин сравнения — так можно подкрутить веса характеристик."
     }
@@ -53,6 +57,7 @@ internal object WeightComparisonHint {
         val score: Int,
         val characterName: String?,
         val place: Place,
+        val stats: List<ParsedStat>,
     )
 
     private enum class Place { EQUIPPED, BACKPACK, STASH }
@@ -99,6 +104,7 @@ internal object WeightComparisonHint {
             score = ItemScore.of(equipped),
             characterName = card.name,
             place = Place.EQUIPPED,
+            stats = equipped.stats,
         )
     }
 
@@ -123,6 +129,7 @@ internal object WeightComparisonHint {
             score = ItemScore.of(item),
             characterName = card.name,
             place = Place.BACKPACK,
+            stats = item.stats,
         )
     }
 
@@ -146,6 +153,7 @@ internal object WeightComparisonHint {
             score = ItemScore.of(item),
             characterName = null,
             place = Place.STASH,
+            stats = item.stats,
         )
     }
 
