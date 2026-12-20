@@ -8,6 +8,13 @@
       "screenshot": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa/screenshot.jpg",
       "json": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa/pair.json",
       "note": "podveska-zaschity-epic-v-plus3-strazh-vs-ubiytsa/note.md"
+    },
+    {
+      "id": "podveska-zaschity-redkiy-iii-strazh",
+      "path": "podveska-zaschity-redkiy-iii-strazh",
+      "screenshot": "podveska-zaschity-redkiy-iii-strazh/screenshot.jpg",
+      "json": "podveska-zaschity-redkiy-iii-strazh/pair.json",
+      "note": "podveska-zaschity-redkiy-iii-strazh/note.md"
     }
   ]
 }

@@ -1,0 +1,68 @@
+{
+  "id": "podveska-zaschity-redkiy-iii-strazh",
+  "screenshot": "screenshot.jpg",
+  "sourceNote": "Owner comparison, 2026-12-20. Both cards: Подвеска защиты, Rare III, no enchant, required level 15, base 34 Защита.",
+  "common": {
+    "name": "Подвеска защиты",
+    "slot": "Шея",
+    "quality": "Редкий",
+    "tier": "III",
+    "baseDefense": 34,
+    "requiredLevel": 15
+  },
+  "items": {
+    "upper": {
+      "role": "backpack",
+      "ui": "В рюкзак",
+      "name": "Подвеска защиты",
+      "slot": "Шея",
+      "quality": "Редкий",
+      "tier": "III",
+      "power": 56,
+      "stats": {
+        "defense": { "kind": "BASE", "value": 34 },
+        "health": { "kind": "AFFIX", "value": 27, "range": [20, 40] },
+        "visibility": { "kind": "AFFIX", "value": 5, "range": [2, 8], "label": "Заметность" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": 15
+      },
+      "focus": ["health", "visibility"]
+    },
+    "lower": {
+      "role": "equipped",
+      "ui": "НАДЕТО",
+      "name": "Подвеска защиты",
+      "slot": "Шея",
+      "quality": "Редкий",
+      "tier": "III",
+      "power": 57,
+      "stats": {
+        "defense": { "kind": "BASE", "value": 34 },
+        "defenseAffix": { "kind": "AFFIX", "value": 24, "range": [13, 26], "label": "Защита" },
+        "resistance": { "kind": "AFFIX", "value": 14, "range": [8, 29] }
+      },
+      "requirements": {
+        "world": "I",
+        "level": 15
+      },
+      "focus": ["defense", "resistance"]
+    }
+  },
+  "verdicts": [
+    {
+      "character": "Страж",
+      "prefers": "lower",
+      "reason": "сопротивление и защита"
+    },
+    {
+      "character": "любой",
+      "prefers": "none",
+      "rejects": "upper",
+      "reason": "верх плох для любого персонажа; Заметность — один из самых худших статов в игре"
+    }
+  ],
+  "ownerVerdict": "низ лучше для Стража; верх плох для любого персонажа; предмет используется только на стражах и воинах; Заметность — один из самых худших статов в игре; у этого предмета в приоритете сопротивление и защита как основные статы; чем их больше, тем лучше.",
+  "scoringUnchanged": true
+}
