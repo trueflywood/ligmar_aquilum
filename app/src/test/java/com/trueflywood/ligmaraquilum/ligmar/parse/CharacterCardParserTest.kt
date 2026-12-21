@@ -127,6 +127,72 @@ class CharacterCardParserTest {
     }
 
     @Test
+    fun equipped_kulon_stats_from_nadetoe_cell() {
+        val md = """
+            # Текущее состояние
+            Уровень: 40
+            ## Надетое
+            | Слот | Предмет | Качество | Характеристики |
+            | --- | --- | --- | --- |
+            | Шея | [[Кулон сопротивления]] | Редкий I | Мощь: 2, Сопротивление: 2, +2<br>Меткость [2 - 4] |
+        """.trimIndent()
+        val card = CharacterCardParser.parse(md, "Ligmar Online/Персонажи/Жрец.md", "Жрец")
+        val neck = card.equipped.first { it.name.contains("Кулон") }
+        assertEquals(ItemQuality.RARE, neck.quality)
+        assertEquals(ItemRank.I, neck.rank)
+        assertEquals(2, neck.power)
+        assertTrue(neck.stats.any { it.label.contains("Сопротивление") && it.value == 2.0 })
+        val accuracy = neck.stats.first { it.label.contains("Меткость") }
+        assertEquals(2.0, accuracy.value!!, 0.0)
+        assertEquals(2.0, accuracy.rangeMin!!, 0.0)
+        assertEquals(4.0, accuracy.rangeMax!!, 0.0)
+    }
+
+    @Test
+    fun equipped_stats_cell_without_named_header() {
+        val md = """
+            # Текущее состояние
+            Уровень: 40
+            ## Надетое
+            | Слот | Предмет |  |  |
+            | --- | --- | --- | --- |
+            | Шея | [[Кулон сопротивления]] | Редкий I | Мощь: 2, Сопротивление: 2, +2 Меткость [2 - 4] |
+        """.trimIndent()
+        val card = CharacterCardParser.parse(md, "x.md", "Жрец")
+        val neck = card.equipped.first { it.name.contains("Кулон") }
+        assertEquals(2, neck.power)
+        assertTrue(neck.stats.any { it.label.contains("Сопротивление") })
+        assertTrue(neck.stats.any { it.label.contains("Меткость") })
+    }
+
+    @Test
+    fun character_page_equipped_and_backpack_stats_from_tables() {
+        val md = """
+            # Текущее состояние
+            Уровень: 40
+            ## Надетое
+            |  | Слот | Предмет | Качество |  |
+            | --- | --- | --- | --- | --- |
+            | | [[Шея]] | [[Кулон сопротивления]] | Редкий I | Мощь: 2, Сопротивление: 2, +2<br>Меткость [2 - 4] |
+            ## Рюкзак (1/20)
+            | Предмет | Качество | Кол-во | Параметры |
+            | --- | --- | ---: | --- |
+            | [[Кулон сопротивления]] | Редкий I | 1 | Мощь: 2, Сопротивление: 2, +2 Меткость [2 - 4] |
+        """.trimIndent()
+        val card = CharacterCardParser.parse(md, "Ligmar Online/Персонажи/Жрец.md", "Жрец")
+        val neck = card.equipped.single()
+        assertEquals(2, neck.power)
+        assertTrue(neck.stats.any { it.label.contains("Сопротивление") && it.value == 2.0 })
+        assertTrue(neck.stats.any { it.label.contains("Меткость") })
+        val packed = card.backpack.single()
+        assertEquals("Кулон сопротивления", packed.name)
+        assertEquals(ItemQuality.RARE, packed.quality)
+        assertEquals(ItemRank.I, packed.rank)
+        assertTrue(packed.stats.any { it.label.contains("Сопротивление") && it.value == 2.0 })
+        assertTrue(packed.stats.any { it.label.contains("Меткость") })
+    }
+
+    @Test
     fun equipped_power_from_mosh_column() {
         val md = """
             # Текущее состояние

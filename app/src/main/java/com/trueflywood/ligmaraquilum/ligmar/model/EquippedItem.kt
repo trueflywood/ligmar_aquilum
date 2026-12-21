@@ -7,8 +7,8 @@ data class EquippedItem(
     val rank: ItemRank = ItemRank.UNKNOWN,
     val sockets: GemSockets = GemSockets.NONE,
     val raw: Map<String, String> = emptyMap(),
-    /** Мощь предмета; из колонки таблицы или заметки Aquilum. */
+    /** Мощь предмета из колонки или ячейки таблицы «Надетое» на странице персонажа. */
     val power: Int? = null,
-    /** Характеристики из заметки `Предметы/`; пусто → сравнение только по quality/rank. */
+    /** Характеристики из ячейки «Надетое» на странице персонажа; пусто → сравнение только по quality/rank. */
     val stats: List<ParsedStat> = emptyList(),
 )

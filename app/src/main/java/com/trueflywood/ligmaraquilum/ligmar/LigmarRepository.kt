@@ -111,14 +111,27 @@ class LigmarRepository(
      * Снимок для советника: все персонажи + тайник + заметки Библиотеки (чертежи).
      * Ошибки отдельных заметок пропускаются; пустой список — не фатален.
      */
-    fun loadAdviceContext(stashNotePath: String? = null): Result<AdviceContext> {
+    fun loadAdviceContext(
+        stashNotePath: String? = null,
+        characterNotePaths: List<String> = emptyList(),
+    ): Result<AdviceContext> {
         val characters = mutableListOf<CharacterCard>()
-        val charList = listCharacters()
-        if (!charList.rawOk && charList.value.isNullOrEmpty()) {
-            return Result(error = charList.error ?: "Не удалось получить список персонажей")
-        }
-        for (ref in charList.value.orEmpty()) {
-            loadCharacterCard(ref.notePath).value?.let { characters += it }
+        val configured = characterNotePaths.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (configured.isNotEmpty()) {
+            for (path in configured) {
+                loadCharacterCard(path).value?.let { characters += it }
+            }
+            if (characters.isEmpty()) {
+                return Result(error = "Не удалось прочитать заметки персонажей из Настроек")
+            }
+        } else {
+            val charList = listCharacters()
+            if (!charList.rawOk && charList.value.isNullOrEmpty()) {
+                return Result(error = charList.error ?: "Не удалось получить список персонажей")
+            }
+            for (ref in charList.value.orEmpty()) {
+                loadCharacterCard(ref.notePath).value?.let { characters += it }
+            }
         }
 
         val stash = loadStash(stashNotePath).value
@@ -135,9 +148,9 @@ class LigmarRepository(
 
     /**
      * Рюкзак/тайник часто без req-уровня и типа: добираем из заметок `Предметы/`.
-     * Надетое без колонки «Мощь» — мощь варианта quality×tier из той же заметки.
-     * Характеристики пиров (надето / рюкзак / тайник) — из таблицы или свободных строк той же заметки,
-     * если quality×tier заметки совпадает с пиром или в заметке quality×tier неизвестны.
+     * Мощь и характеристики надетого и рюкзака — только со страницы персонажа
+     * («Надетое» / «Рюкзак»). Каталог вариантов `Предметы/` не подменяет этот ролл.
+     * Статы тайника — из таблицы заметки, выбранной в поле «Тайник». Каталог их не подменяет.
      * Колонка «Уровень» таблицы — тир, не требование персонажа.
      */
     fun enrichReservePeers(context: AdviceContext): AdviceContext {
@@ -202,15 +215,11 @@ class LigmarRepository(
                     it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.OTHER
             }
             val statsAlready = item.stats.isNotEmpty()
-            val stats = item.stats.ifEmpty {
-                note?.let { ItemNoteParser.statsForPeer(it, item.quality, item.rank) }.orEmpty()
-            }
-            val filled = if (req == item.reqLevel && type == item.itemType &&
-                slot == item.slotHint && stats == item.stats
-            ) {
+            // Статы рюкзака уже взяты со страницы персонажа. Каталог их не дополняет.
+            val filled = if (req == item.reqLevel && type == item.itemType && slot == item.slotHint) {
                 item
             } else {
-                item.copy(reqLevel = req, itemType = type, slotHint = slot, stats = stats)
+                item.copy(reqLevel = req, itemType = type, slotHint = slot)
             }
             record(
                 place = "backpack",
@@ -227,22 +236,8 @@ class LigmarRepository(
 
         fun fillEquipped(characterName: String, item: EquippedItem): EquippedItem {
             val statsAlready = item.stats.isNotEmpty()
-            val note = noteFor(item.name)
-            val filled = if (note == null) {
-                item
-            } else {
-                val power = item.power
-                    ?: ItemNoteParser.pickVariant(note, item.quality, item.rank)?.power
-                    ?: note.power
-                val stats = item.stats.ifEmpty {
-                    ItemNoteParser.statsForPeer(note, item.quality, item.rank)
-                }
-                if (power == item.power && stats == item.stats) {
-                    item
-                } else {
-                    item.copy(power = power ?: item.power, stats = stats)
-                }
-            }
+            // Мощь и статы уже взяты из «Надетое». Каталог `Предметы/` их не дополняет.
+            val filled = item
             record(
                 place = "equipped",
                 characterName = characterName,
@@ -267,15 +262,11 @@ class LigmarRepository(
                     it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.OTHER
             }
             val statsAlready = item.stats.isNotEmpty()
-            val stats = item.stats.ifEmpty {
-                note?.let { ItemNoteParser.statsForPeer(it, item.quality, item.rank) }.orEmpty()
-            }
-            val filled = if (req == item.reqLevel && type == item.itemType &&
-                slot == item.slotHint && stats == item.stats
-            ) {
+            // Статы тайника уже взяты из заметки, выбранной в Настройках.
+            val filled = if (req == item.reqLevel && type == item.itemType && slot == item.slotHint) {
                 item
             } else {
-                item.copy(reqLevel = req, itemType = type, slotHint = slot, stats = stats)
+                item.copy(reqLevel = req, itemType = type, slotHint = slot)
             }
             record(
                 place = "stash",

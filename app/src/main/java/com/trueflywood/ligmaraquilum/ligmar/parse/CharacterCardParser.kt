@@ -133,6 +133,7 @@ object CharacterCardParser {
         )
         val socketIdx = table.columnIndex("ячейк", "сокет", "камн", "◆")
         val powerIdx = table.columnIndex("мощь")
+        val statsIdx = table.columnIndex("характеристик", "стат", "свойств", "параметр")
         if (nameIdx < 0) return emptyList()
 
         return table.rows.mapNotNull { row ->
@@ -141,6 +142,15 @@ object CharacterCardParser {
             val raw = table.headers.mapIndexed { i, h -> h to table.cell(row, i) }.toMap()
             val qualityCell = table.cell(row, qualityIdx)
             val rankCell = table.cell(row, rankIdx)
+            val statsCell = itemStatsCell(
+                table, row, statsIdx, nameIdx, qualityIdx, rankIdx, slotIdx, socketIdx, powerIdx,
+            )
+            val fromCell = ItemNoteParser.parseStatCell(statsCell)
+            val columnPower = if (powerIdx >= 0) {
+                MarkdownTables.parseIntLoose(table.cell(row, powerIdx))
+            } else {
+                powerFromRaw(raw)
+            }
             EquippedItem(
                 slot = Slot.parse(table.cell(row, slotIdx)),
                 name = name,
@@ -150,11 +160,8 @@ object CharacterCardParser {
                     ?: ItemRank.fromTableRaw(raw, name),
                 sockets = GemSockets.parse(table.cell(row, socketIdx)),
                 raw = raw,
-                power = if (powerIdx >= 0) {
-                    MarkdownTables.parseIntLoose(table.cell(row, powerIdx))
-                } else {
-                    powerFromRaw(raw)
-                },
+                power = columnPower ?: fromCell.power,
+                stats = fromCell.stats,
             )
         }
     }
@@ -177,6 +184,8 @@ object CharacterCardParser {
         val qtyIdx = table.columnIndex("кол", "шт", "количество", "qty")
         val socketIdx = table.columnIndex("ячейк", "сокет", "камн", "◆")
         val slotIdx = table.columnIndex("слот", "тип")
+        val statsIdx = table.columnIndex("характеристик", "стат", "свойств", "параметр")
+        val powerIdx = table.columnIndex("мощь")
         if (nameIdx < 0) return emptyList()
 
         return table.rows.mapNotNull { row ->
@@ -186,6 +195,10 @@ object CharacterCardParser {
             val qty = MarkdownTables.parseIntLoose(table.cell(row, qtyIdx)) ?: 1
             val qualityCell = table.cell(row, qualityIdx)
             val rankCell = table.cell(row, rankIdx)
+            val statsCell = itemStatsCell(
+                table, row, statsIdx, nameIdx, qualityIdx, rankIdx, slotIdx, socketIdx, powerIdx, qtyIdx,
+            )
+            val fromCell = ItemNoteParser.parseStatCell(statsCell)
             BackpackItem(
                 name = name,
                 quality = ItemQuality.parse(qualityCell),
@@ -198,6 +211,7 @@ object CharacterCardParser {
                 reqLevel = ReserveItemFields.reqLevel(table, row, raw),
                 itemType = ReserveItemFields.itemType(name),
                 raw = raw,
+                stats = fromCell.stats,
             )
         }
     }
@@ -242,6 +256,30 @@ object CharacterCardParser {
             }
         }
         return if (fallbackUsed > 0) fallbackUsed to null else null to null
+    }
+
+    /**
+     * Ячейка статов вещи на странице персонажа («Надетое» или «Рюкзак»).
+     * Колонка может называться «Характеристики» / «Параметры» или быть без
+     * привычного заголовка — тогда берём ячейку, из которой читаются мощь
+     * или свободные строки статов.
+     */
+    private fun itemStatsCell(
+        table: MarkdownTables.MdTable,
+        row: List<String>,
+        statsIdx: Int,
+        vararg skipIdx: Int,
+    ): String {
+        if (statsIdx >= 0) return table.cell(row, statsIdx)
+        val skip = skipIdx.toSet() + statsIdx
+        for (index in row.indices) {
+            if (index in skip) continue
+            val cell = table.cell(row, index)
+            if (cell.isBlank()) continue
+            val parsed = ItemNoteParser.parseStatCell(cell)
+            if (parsed.stats.isNotEmpty() || parsed.power != null) return cell
+        }
+        return ""
     }
 
     /** Мощь из колонки «Мощь» / raw, если индекс не поймал заголовок. */

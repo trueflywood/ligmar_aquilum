@@ -135,6 +135,37 @@ class ItemNoteParserTest {
     }
 
     @Test
+    fun catalogVariantRowsAreNotAWornRareIiiPendant() {
+        val note = ItemNoteParser.parse(
+            markdown = readFixture("fixtures/ligmar/items/podveska-zaschity-variants.md"),
+            notePath = "Ligmar Online/Предметы/Шея/Подвеска защиты.md",
+        )
+        val rareIii = note.variants.filter {
+            it.quality == ItemQuality.RARE && it.tier == ItemRank.III
+        }
+        assertEquals(2, rareIii.size)
+        assertTrue(rareIii.any { it.label.contains("здоровье") && it.power == 56 })
+        assertTrue(rareIii.any { it.label.contains("уклонение") && it.power == 54 })
+        assertTrue(ItemNoteParser.statsForPeer(note, ItemQuality.RARE, ItemRank.III).isEmpty())
+        assertEquals(null, ItemNoteParser.powerForPeer(note, ItemQuality.RARE, ItemRank.III))
+        assertEquals(null, ItemNoteParser.pickVariant(note, ItemQuality.RARE, ItemRank.III))
+    }
+
+    @Test
+    fun catalogKulonRareIRowParsesButDoesNotStandInForThePageRoll() {
+        val note = ItemNoteParser.parse(
+            markdown = readFixture("fixtures/ligmar/items/kulon-soprotivleniya-variants.md"),
+            notePath = "Ligmar Online/Предметы/Шея/Кулон сопротивления.md",
+        )
+        val rareI = note.variants.single { it.quality == ItemQuality.RARE && it.tier == ItemRank.I }
+        assertEquals(2, rareI.power)
+        assertTrue(rareI.stats.any { it.label.contains("Сопротивление") })
+        assertTrue(rareI.stats.any { it.label.contains("Меткость") })
+        // Надетый и рюкзачный ролл читаются со страницы персонажа, не из этой строки.
+        assertTrue(note.stats.isEmpty())
+    }
+
+    @Test
     fun parsesLabeledStubHelmet() {
         val md = readFixture("fixtures/ligmar/items/shlem-berserka.md")
         val note = ItemNoteParser.parse(

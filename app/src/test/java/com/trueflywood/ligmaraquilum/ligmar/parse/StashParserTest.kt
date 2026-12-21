@@ -25,6 +25,23 @@ class StashParserTest {
     }
 
     @Test
+    fun stash_row_stats_come_from_stash_note_table() {
+        val md = """
+            # Тайник
+            | Предмет | Качество | Кол-во | Слот | Параметры |
+            | --- | --- | ---: | --- | --- |
+            | [[Кулон сопротивления]] | Редкий I | 1 | Шея | Мощь: 2, Сопротивление: 2, +2<br>Меткость [2 - 4] |
+        """.trimIndent()
+        val stash = StashParser.parse(md, "Ligmar Online/Тайник.md")
+        val kulon = stash.items.single()
+        assertEquals("Кулон сопротивления", kulon.name)
+        assertEquals(ItemQuality.RARE, kulon.quality)
+        assertEquals(ItemRank.I, kulon.rank)
+        assertTrue(kulon.stats.any { it.label.contains("Сопротивление") && it.value == 2.0 })
+        assertTrue(kulon.stats.any { it.label.contains("Меткость") })
+    }
+
+    @Test
     fun stash_req_level_column_is_not_tier() {
         val md = """
             | Предмет | Качество | Уровень | Треб. уровень | Кол-во | Слот |

@@ -18,6 +18,8 @@ object ItemNoteParser {
         val quality: ItemQuality = ItemQuality.UNKNOWN,
         val tier: ItemRank = ItemRank.UNKNOWN,
         val power: Int? = null,
+        val stats: List<ParsedStat> = emptyList(),
+        val label: String = "",
     )
 
     data class ItemNote(
@@ -45,6 +47,7 @@ object ItemNoteParser {
         fallbackName: String? = null,
     ): ItemNote {
         val cleaned = MarkdownTables.stripHtmlComments(markdown)
+            .replace(HTML_BREAK, "\n")
         val pathName = notePath.substringAfterLast('/')
             .removeSuffix(".md")
             .ifBlank { null }
@@ -122,12 +125,19 @@ object ItemNoteParser {
      * Статы заметки для пира того же quality×tier.
      * Если в заметке записаны другие качество/ранг — не подставляем чужой снимок.
      * Неизвестные quality×tier заметки не мешают применить разобранные статы.
+     * Каталог «Варианты» с несколькими строками одного quality×tier не считается
+     * надетой вещью: такие строки не подставляем.
      */
     fun statsForPeer(
         note: ItemNote,
         quality: ItemQuality,
         tier: ItemRank,
     ): List<ParsedStat> {
+        if (note.variants.any { it.stats.isNotEmpty() }) {
+            val matches = matchingVariants(note, quality, tier)
+            if (matches.size != 1) return emptyList()
+            return matches.single().stats
+        }
         if (note.stats.isEmpty()) return emptyList()
         if (quality != ItemQuality.UNKNOWN &&
             note.quality != ItemQuality.UNKNOWN &&
@@ -144,6 +154,22 @@ object ItemNoteParser {
         return note.stats
     }
 
+    /** Мощь каталожного варианта, только если quality×tier указывает ровно на одну строку. */
+    fun powerForPeer(
+        note: ItemNote,
+        quality: ItemQuality,
+        tier: ItemRank,
+    ): Int? {
+        if (note.variants.isEmpty()) return note.power
+        return pickVariant(note, quality, tier)?.power
+    }
+
+    /** Свободные строки статов из ячейки таблицы «Надетое» или короткого фрагмента заметки. */
+    fun parseStatCell(raw: String): ItemNote {
+        val text = MarkdownTables.normalizeCell(raw).replace(HTML_BREAK, "\n")
+        return parse(markdown = text, notePath = "cell.md", fallbackName = "Ячейка")
+    }
+
     /** Подбирает мощь/качество/ранг под уже распознанные quality+tier. */
     fun pickVariant(
         note: ItemNote,
@@ -151,19 +177,34 @@ object ItemNoteParser {
         tier: ItemRank,
     ): Variant? {
         if (note.variants.isEmpty()) return null
-        val exact = note.variants.firstOrNull {
-            (quality == ItemQuality.UNKNOWN || it.quality == quality) &&
-                (tier == ItemRank.UNKNOWN || it.tier == tier) &&
-                (it.quality != ItemQuality.UNKNOWN || it.tier != ItemRank.UNKNOWN)
-        }
-        if (exact != null) return exact
+        val exact = matchingVariants(note, quality, tier)
+        if (exact.size == 1) return exact.single()
+        if (exact.size > 1) return null
         if (quality != ItemQuality.UNKNOWN) {
-            note.variants.firstOrNull { it.quality == quality }?.let { return it }
+            val byQuality = note.variants.filter { it.quality == quality }
+            if (byQuality.size == 1) return byQuality.single()
+            if (byQuality.size > 1) return null
         }
         if (tier != ItemRank.UNKNOWN) {
-            note.variants.firstOrNull { it.tier == tier }?.let { return it }
+            val byTier = note.variants.filter { it.tier == tier }
+            if (byTier.size == 1) return byTier.single()
         }
         return null
+    }
+
+    private fun matchingVariants(
+        note: ItemNote,
+        quality: ItemQuality,
+        tier: ItemRank,
+    ): List<Variant> = note.variants.filter { variant ->
+        val qualityOk = quality == ItemQuality.UNKNOWN ||
+            variant.quality == ItemQuality.UNKNOWN ||
+            variant.quality == quality
+        val tierOk = tier == ItemRank.UNKNOWN ||
+            variant.tier == ItemRank.UNKNOWN ||
+            variant.tier == tier
+        qualityOk && tierOk &&
+            (variant.quality != ItemQuality.UNKNOWN || variant.tier != ItemRank.UNKNOWN)
     }
 
     fun slotFromPath(notePath: String): Slot? {
@@ -227,20 +268,33 @@ object ItemNoteParser {
             val qIdx = table.columnIndex("качество", "редкость")
             val tIdx = table.columnIndex("ранг", "уровень", "tier", "тир", "ур", "ур.")
             val pIdx = table.columnIndex("мощь", "сила")
+            val paramsIdx = table.columnIndex("параметр", "характеристик", "стат")
+            val valueIdx = table.columnIndex("значение", "величина", "итого", "база")
             if (qIdx < 0 && tIdx < 0) continue
-            if (qIdx < 0 && tIdx < 0 && pIdx < 0) continue
-            // Не путать с таблицей статов «Параметр | Значение».
-            if (table.columnIndex("параметр", "характеристик", "стат") >= 0) continue
+            // Таблица статов «Параметр | Значение» — не каталог вариантов.
+            if (paramsIdx >= 0 && valueIdx >= 0 && qIdx < 0) continue
             val variants = table.rows.mapNotNull { row ->
                 val qualityCell = if (qIdx >= 0) table.cell(row, qIdx) else ""
                 val tierCell = if (tIdx >= 0) table.cell(row, tIdx) else ""
+                val paramsCell = if (paramsIdx >= 0) table.cell(row, paramsIdx) else ""
+                val fromParams = if (paramsCell.isNotBlank()) parseStatCell(paramsCell) else null
                 val quality = ItemQuality.parse(qualityCell)
                 val tier = ItemRank.firstParsed(tierCell, qualityCell)
-                val power = if (pIdx >= 0) MarkdownTables.parseIntLoose(table.cell(row, pIdx)) else null
-                if (quality == ItemQuality.UNKNOWN && tier == ItemRank.UNKNOWN && power == null) {
+                val power = when {
+                    pIdx >= 0 -> MarkdownTables.parseIntLoose(table.cell(row, pIdx))
+                    else -> fromParams?.power
+                }
+                val stats = fromParams?.stats.orEmpty()
+                if (quality == ItemQuality.UNKNOWN && tier == ItemRank.UNKNOWN && power == null && stats.isEmpty()) {
                     null
                 } else {
-                    Variant(quality = quality, tier = tier, power = power)
+                    Variant(
+                        quality = quality,
+                        tier = tier,
+                        power = power,
+                        stats = stats,
+                        label = qualityCell,
+                    )
                 }
             }
             if (variants.isNotEmpty()) return variants
@@ -473,6 +527,7 @@ object ItemNoteParser {
         )
     }
 
+    private val HTML_BREAK = Regex("""(?i)<br\s*/?>""")
     private val HEADING = Regex("""^(#{1,6})\s+(.+?)\s*$""")
     private val POWER_TOKEN = Regex(
         """(?i)^мощь(?:\s+предмета)?\s*[:\-–]?\s*(\d+)\b""",

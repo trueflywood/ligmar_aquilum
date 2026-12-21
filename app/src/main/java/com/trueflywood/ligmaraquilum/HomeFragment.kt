@@ -334,8 +334,11 @@ class HomeFragment : Fragment() {
                     maybeSyncBefore()
                     val repo = LigmarRepository(api)
                     val stashPath = LigmarRepository.stashPathFromSettings(appContext)
+                    val characterPaths = CharacterRole.entries.map {
+                        AdvisorSettings.characterNotePath(appContext, it)
+                    }
                     val ctxResult = if (api.hasAccessPermission()) {
-                        repo.loadAdviceContext(stashPath)
+                        repo.loadAdviceContext(stashPath, characterPaths)
                     } else {
                         LigmarRepository.Result(
                             value = AdviceContext(),

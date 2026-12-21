@@ -94,14 +94,14 @@ class AdviceRunLogTest {
         )
         val outcome = advisor.evaluateNewItemOutcome(candidate, context)
         val log = AdviceRunLog.format(
-            appVersion = "0.1.67",
+            appVersion = "0.1.68",
             runs = listOf(AdviceRunLog.Run(candidate, outcome, context)),
             recordedAt = Instant.parse("2026-12-21T10:00:00Z"),
         )
 
         assertTrue(kulonStats.any { it.label.contains("Сопротивление") })
         assertTrue(kulonStats.any { it.label.contains("Меткость") })
-        assertTrue(log.contains("версия: 0.1.67"))
+        assertTrue(log.contains("версия: 0.1.68"))
         assertTrue(log.contains("имя: Подвеска защиты"))
         assertTrue(log.contains("слот: Амулет"))
         assertTrue(log.contains("тип: подвеска"))
@@ -216,9 +216,9 @@ class AdviceRunLogTest {
             mkdirs()
         }
         try {
-            val written = AdviceRunLogStore.write(root, "версия: 0.1.67\n")
+            val written = AdviceRunLogStore.write(root, "версия: 0.1.68\n")
             assertEquals("ligmar-advice-log.txt", written.name)
-            assertEquals("версия: 0.1.67\n", AdviceRunLogStore.read(root))
+            assertEquals("версия: 0.1.68\n", AdviceRunLogStore.read(root))
         } finally {
             root.deleteRecursively()
         }
