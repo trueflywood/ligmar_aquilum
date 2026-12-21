@@ -1,0 +1,66 @@
+{
+  "id": "sumka-vs-legkiy-poyas-obychnyy-iii",
+  "screenshot": "screenshot.jpg",
+  "sourceNote": "Owner comparison, 2026-12-21. Both cards: Пояс, Обычный III, power 27, required level 18. Candidate Волшебная сумка vs equipped Легкий пояс.",
+  "common": {
+    "slot": "Пояс",
+    "quality": "Обычный",
+    "tier": "III",
+    "power": 27,
+    "requiredLevel": 18
+  },
+  "items": {
+    "upper": {
+      "role": "candidate",
+      "ui": "Надеть",
+      "name": "Волшебная сумка",
+      "slot": "Пояс",
+      "quality": "Обычный",
+      "tier": "III",
+      "power": 27,
+      "stats": {
+        "resistance": { "kind": "BASE", "value": 38, "label": "Сопротивление" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": 18
+      },
+      "focus": ["resistance"]
+    },
+    "lower": {
+      "role": "equipped",
+      "ui": "НАДЕТО",
+      "name": "Легкий пояс",
+      "slot": "Пояс",
+      "quality": "Обычный",
+      "tier": "III",
+      "power": 27,
+      "stats": {
+        "evasion": { "kind": "BASE", "value": 25, "label": "Уклонение" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": 18
+      },
+      "focus": ["evasion"]
+    }
+  },
+  "verdicts": [
+    {
+      "character": "Жрец",
+      "prefers": "upper",
+      "reason": "приложение оставляет «Волшебная сумка» Обычный III жрецу — верно; жрецы берут волшебную сумку"
+    },
+    {
+      "character": "Лучник",
+      "prefers": "upper",
+      "reason": "лёгкий пояс номинально для лучников, но лучники его не носят и берут волшебную сумку"
+    },
+    {
+      "character": "Убийца",
+      "reason": "пояс убийцы зависит от сборки ВА или ПМА; убийцы и воины собираются в ПМА; чат ошибся, отдав сумку убийце"
+    }
+  ],
+  "ownerVerdict": "Совет приложения оставить «Волшебная сумка» Обычный III жрецу верный; чат ошибся, отдав её убийце. Лёгкий пояс номинально для лучников, но лучники и жрецы берут волшебную сумку. Пояс убийцы зависит от ВА или ПМА; убийцы и воины собираются в ПМА.",
+  "scoringUnchanged": true
+}

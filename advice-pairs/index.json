@@ -15,6 +15,13 @@
       "screenshot": "podveska-zaschity-redkiy-iii-strazh/screenshot.jpg",
       "json": "podveska-zaschity-redkiy-iii-strazh/pair.json",
       "note": "podveska-zaschity-redkiy-iii-strazh/note.md"
+    },
+    {
+      "id": "sumka-vs-legkiy-poyas-obychnyy-iii",
+      "path": "sumka-vs-legkiy-poyas-obychnyy-iii",
+      "screenshot": "sumka-vs-legkiy-poyas-obychnyy-iii/screenshot.jpg",
+      "json": "sumka-vs-legkiy-poyas-obychnyy-iii/pair.json",
+      "note": "sumka-vs-legkiy-poyas-obychnyy-iii/note.md"
     }
   ]
 }
