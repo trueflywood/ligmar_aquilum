@@ -3,6 +3,7 @@ package com.trueflywood.ligmaraquilum.ligmar.parse
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -66,6 +67,70 @@ class ItemNoteParserTest {
         assertNotNull(v)
         assertEquals(95, v!!.power)
         assertEquals(ItemRank.IV, v.tier)
+    }
+
+    @Test
+    fun parsesKulonFreeformSnippetIntoPeerStatsAndPower() {
+        val md = readFixture("fixtures/ligmar/items/kulon-soprotivleniya.md")
+        val note = ItemNoteParser.parse(
+            markdown = md,
+            notePath = "Ligmar Online/Предметы/Шея/Кулон сопротивления.md",
+        )
+
+        assertEquals("Кулон сопротивления", note.name)
+        assertEquals(2, note.power)
+        assertEquals(ItemQuality.UNKNOWN, note.quality)
+        assertEquals(ItemRank.UNKNOWN, note.tier)
+
+        val resistance = note.stats.first { it.label.contains("Сопротивление", ignoreCase = true) }
+        assertEquals(2.0, resistance.value!!, 0.0)
+        assertEquals(StatKind.BASE, resistance.kind)
+
+        val accuracy = note.stats.first { it.label.contains("Меткость", ignoreCase = true) }
+        assertEquals(2.0, accuracy.value!!, 0.0)
+        assertEquals(2.0, accuracy.rangeMin!!, 0.0)
+        assertEquals(4.0, accuracy.rangeMax!!, 0.0)
+        assertEquals(StatKind.AFFIX, accuracy.kind)
+
+        val peer = ItemNoteParser.statsForPeer(note, ItemQuality.RARE, ItemRank.I)
+        assertEquals(note.stats, peer)
+    }
+
+    @Test
+    fun tableNoteStillParsesWhenFreeformIsAbsent() {
+        val md = readFixture("fixtures/ligmar/items/volshebnye-bryuki.md")
+        val note = ItemNoteParser.parse(
+            markdown = md,
+            notePath = "Ligmar Online/Предметы/Штаны/Волшебные брюки.md",
+        )
+        assertEquals(83, note.power)
+        assertTrue(note.stats.any { it.label.contains("Защита", ignoreCase = true) && it.value == 22.0 })
+        assertTrue(note.stats.any { it.label.contains("Сопротивление", ignoreCase = true) && it.value == 208.0 })
+        assertTrue(
+            ItemNoteParser.statsForPeer(note, ItemQuality.EPIC, ItemRank.III).isNotEmpty(),
+        )
+        assertTrue(
+            ItemNoteParser.statsForPeer(note, ItemQuality.RARE, ItemRank.III).isEmpty(),
+        )
+    }
+
+    @Test
+    fun unknownQualityTierStillAppliesFreeformStats() {
+        val note = ItemNoteParser.parse(
+            markdown = """
+                # Кулон сопротивления
+                Мощь: 2, Сопротивление: 2, +2
+                Меткость [2 - 4]
+            """.trimIndent(),
+            notePath = "Ligmar Online/Предметы/Шея/Кулон сопротивления.md",
+        )
+        assertEquals(ItemQuality.UNKNOWN, note.quality)
+        assertEquals(ItemRank.UNKNOWN, note.tier)
+        assertTrue(note.stats.isNotEmpty())
+        assertEquals(
+            note.stats,
+            ItemNoteParser.statsForPeer(note, ItemQuality.RARE, ItemRank.I),
+        )
     }
 
     @Test

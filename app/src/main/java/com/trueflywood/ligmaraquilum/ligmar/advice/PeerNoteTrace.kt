@@ -8,7 +8,7 @@ import com.trueflywood.ligmaraquilum.ligmar.parse.ItemNoteParser
 /**
  * Что советник увидел в заметке Aquilum для одной вещи места (надето / рюкзак / тайник).
  * Нужен логу совета: пустые статы сами по себе не говорят, заметки не было,
- * таблицы статов не было или quality×tier не совпал.
+ * статов в заметке не было или quality×tier не совпал.
  */
 data class PeerNoteTrace(
     val place: String,

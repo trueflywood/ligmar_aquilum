@@ -26,14 +26,35 @@ class AdviceRunLogTest {
     private val advisor = AdviceService()
 
     @Test
-    fun kulon_empty_stats_and_visibility_hint_are_analyzable() {
+    fun kulon_freeform_stats_appear_in_advice_log() {
         val candidate = pendantCandidate()
+        val kulonNote = ItemNoteParser.parse(
+            markdown = """
+                # Кулон сопротивления
+                Качество: Редкий
+                Уровень: I
+                Мощь: 2, Сопротивление: 2, +2
+                Меткость [2 - 4]
+            """.trimIndent(),
+            notePath = "Ligmar Online/Предметы/Шея/Кулон сопротивления.md",
+        )
+        val kulonStats = ItemNoteParser.statsForPeer(kulonNote, ItemQuality.RARE, ItemRank.I)
+        val guardianNote = ItemNoteParser.parse(
+            markdown = """
+                # Подвеска защиты
+                Качество: Редкий
+                Уровень: III
+            """.trimIndent(),
+            notePath = "Ligmar Online/Предметы/Шея/Подвеска защиты.md",
+        )
         val context = sixCharacterContext(
             priestNeck = EquippedItem(
                 slot = Slot.AMULET,
                 name = "Кулон сопротивления",
                 quality = ItemQuality.RARE,
                 rank = ItemRank.I,
+                power = kulonNote.power,
+                stats = kulonStats,
             ),
             guardianNeck = EquippedItem(
                 slot = Slot.AMULET,
@@ -50,19 +71,10 @@ class AdviceRunLogTest {
                     quality = ItemQuality.RARE,
                     rank = ItemRank.I,
                     noteFound = true,
-                    notePath = "Ligmar Online/Предметы/Шея/Кулон сопротивления.md",
-                    note = ItemNoteParser.parse(
-                        markdown = """
-                            # Кулон сопротивления
-                            Качество: Редкий
-                            Уровень: I
-                            Мощь: 2, Сопротивление: 2, +2
-                            Меткость [2 - 4]
-                        """.trimIndent(),
-                        notePath = "Ligmar Online/Предметы/Шея/Кулон сопротивления.md",
-                    ),
-                    appliedPower = null,
-                    appliedStats = emptyList(),
+                    notePath = kulonNote.notePath,
+                    note = kulonNote,
+                    appliedPower = kulonNote.power,
+                    appliedStats = kulonStats,
                     statsAlreadyOnItem = false,
                 ),
                 PeerNoteTrace.lookup(
@@ -72,15 +84,8 @@ class AdviceRunLogTest {
                     quality = ItemQuality.RARE,
                     rank = ItemRank.III,
                     noteFound = true,
-                    notePath = "Ligmar Online/Предметы/Шея/Подвеска защиты.md",
-                    note = ItemNoteParser.parse(
-                        markdown = """
-                            # Подвеска защиты
-                            Качество: Редкий
-                            Уровень: III
-                        """.trimIndent(),
-                        notePath = "Ligmar Online/Предметы/Шея/Подвеска защиты.md",
-                    ),
+                    notePath = guardianNote.notePath,
+                    note = guardianNote,
                     appliedPower = null,
                     appliedStats = emptyList(),
                     statsAlreadyOnItem = false,
@@ -89,12 +94,14 @@ class AdviceRunLogTest {
         )
         val outcome = advisor.evaluateNewItemOutcome(candidate, context)
         val log = AdviceRunLog.format(
-            appVersion = "0.1.65",
+            appVersion = "0.1.66",
             runs = listOf(AdviceRunLog.Run(candidate, outcome, context)),
             recordedAt = Instant.parse("2026-12-21T10:00:00Z"),
         )
 
-        assertTrue(log.contains("версия: 0.1.65"))
+        assertTrue(kulonStats.any { it.label.contains("Сопротивление") })
+        assertTrue(kulonStats.any { it.label.contains("Меткость") })
+        assertTrue(log.contains("версия: 0.1.66"))
         assertTrue(log.contains("имя: Подвеска защиты"))
         assertTrue(log.contains("слот: Амулет"))
         assertTrue(log.contains("тип: подвеска"))
@@ -108,14 +115,16 @@ class AdviceRunLogTest {
         assertTrue(log.contains("надето · Жрец"))
         assertTrue(log.contains("имя: Кулон сопротивления"))
         assertTrue(log.contains("путь заметки: Ligmar Online/Предметы/Шея/Кулон сопротивления.md"))
-        assertTrue(log.contains("почему статы пустые: нет таблицы статов"))
+        assertTrue(log.contains("мощь применена: 2"))
+        val priestBlock = log.substringAfter("надето · Жрец").substringBefore("рюкзак · Жрец")
+        assertTrue(priestBlock.contains("Сопротивление"))
+        assertTrue(priestBlock.contains("Меткость"))
+        assertFalse(priestBlock.contains("(пусто)"))
+        assertFalse(priestBlock.contains("почему статы пустые"))
         assertTrue(log.contains("надето · Страж"))
         assertTrue(log.contains("имя: Подвеска защиты"))
+        assertTrue(log.contains("почему статы пустые: нет таблицы статов"))
         assertTrue(log.contains("[13/13] тайник"))
-        assertTrue(
-            "why should mention missing kulon stats, got ${outcome.advice.first().why}",
-            outcome.advice.first().why.contains("Статы «Кулон сопротивления» в заметке Aquilum не найдены"),
-        )
         assertTrue(log.contains("почему: ${outcome.advice.first().why}"))
         assertTrue(
             "hint should stay when guardian pendant stats are unknown, got ${outcome.comparisonHint}",
@@ -200,9 +209,9 @@ class AdviceRunLogTest {
             mkdirs()
         }
         try {
-            val written = AdviceRunLogStore.write(root, "версия: 0.1.65\n")
+            val written = AdviceRunLogStore.write(root, "версия: 0.1.66\n")
             assertEquals("ligmar-advice-log.txt", written.name)
-            assertEquals("версия: 0.1.65\n", AdviceRunLogStore.read(root))
+            assertEquals("версия: 0.1.66\n", AdviceRunLogStore.read(root))
         } finally {
             root.deleteRecursively()
         }

@@ -10,7 +10,8 @@ import com.trueflywood.ligmaraquilum.ligmar.vision.ItemCardTextParser
 
 /**
  * Разбор заметки предмета из `Ligmar Online/Предметы/…`.
- * Устойчив к stub-заметкам (только заголовок) и к таблицам вариантов качество×ранг.
+ * Устойчив к stub-заметкам (только заголовок), к таблицам вариантов качество×ранг
+ * и к свободным строкам статов без markdown-таблицы.
  */
 object ItemNoteParser {
     data class Variant(
@@ -58,7 +59,9 @@ object ItemNoteParser {
 
         val labeled = parseLabeled(cleaned)
         val variants = parseVariants(cleaned)
-        val stats = parseStats(cleaned)
+        val tableStats = parseStatsTable(cleaned)
+        val freeform = if (tableStats.isEmpty()) parseFreeform(cleaned) else FreeformParse()
+        val stats = tableStats.ifEmpty { freeform.stats }
         val sockets = parseSockets(cleaned, labeled)
         val requirements = parseRequirements(cleaned)
 
@@ -91,6 +94,7 @@ object ItemNoteParser {
             ?: variants.map { it.tier }.firstOrNull { it != ItemRank.UNKNOWN }
             ?: ItemRank.UNKNOWN
         val power = MarkdownTables.parseIntLoose(labeled["мощь"] ?: labeled["мощь предмета"])
+            ?: freeform.power
             ?: variants.mapNotNull { it.power }.firstOrNull()
 
         return ItemNote(
@@ -112,6 +116,7 @@ object ItemNoteParser {
     /**
      * Статы заметки для пира того же quality×tier.
      * Если в заметке записаны другие качество/ранг — не подставляем чужой снимок.
+     * Неизвестные quality×tier заметки не мешают применить разобранные статы.
      */
     fun statsForPeer(
         note: ItemNote,
@@ -238,7 +243,12 @@ object ItemNoteParser {
         return emptyList()
     }
 
-    private fun parseStats(markdown: String): List<ParsedStat> {
+    private data class FreeformParse(
+        val stats: List<ParsedStat> = emptyList(),
+        val power: Int? = null,
+    )
+
+    private fun parseStatsTable(markdown: String): List<ParsedStat> {
         val section = MarkdownTables.findSection(
             markdown,
             "Характеристик",
@@ -287,6 +297,139 @@ object ItemNoteParser {
         return stats
     }
 
+    /**
+     * Свободные строки вместо таблицы: `Мощь: 2, Сопротивление: 2, +2`
+     * и имя стата на следующей строке с диапазоном `Меткость [2 - 4]`.
+     */
+    private fun parseFreeform(markdown: String): FreeformParse {
+        val parser = ItemCardTextParser()
+        val stats = ArrayList<ParsedStat>()
+        var power: Int? = null
+        var pendingAffix: String? = null
+        var inRequirements = false
+
+        fun addFromCardLine(line: String) {
+            val parsed = parser.parse(line).stats
+            if (parsed.isNotEmpty()) stats += parsed
+        }
+
+        fun looksLikeStatNameLine(line: String): Boolean {
+            val stripped = line.replace(RANGE_SUFFIX, "").trim()
+            if (stripped.isEmpty() || stripped.any { it.isDigit() }) return false
+            return parser.parse("1 $stripped").stats.isNotEmpty() ||
+                parser.parse("+1 $stripped").stats.isNotEmpty()
+        }
+
+        for (raw in markdown.lines()) {
+            val line = MarkdownTables.normalizeCell(raw)
+            if (line.isEmpty()) continue
+            val heading = HEADING.matchEntire(raw.trim())
+            if (heading != null) {
+                val title = heading.groupValues[2].lowercase()
+                inRequirements = title.contains("требован")
+                pendingAffix = null
+                continue
+            }
+            if (inRequirements) continue
+            if (line.startsWith("|")) continue
+
+            if (pendingAffix != null && looksLikeStatNameLine(line)) {
+                addFromCardLine("$pendingAffix $line")
+                pendingAffix = null
+                continue
+            }
+
+            val tokens = splitFreeformTokens(line)
+            var consumedStat = false
+            for (token in tokens) {
+                val piece = stripCompareDeltas(token)
+                if (piece.isEmpty()) continue
+                val powerMatch = POWER_TOKEN.find(piece)
+                if (powerMatch != null) {
+                    if (power == null) {
+                        power = powerMatch.groupValues[1].toIntOrNull()
+                    }
+                    consumedStat = true
+                    continue
+                }
+                if (AFFIX_ONLY.matches(piece)) {
+                    pendingAffix = piece
+                    consumedStat = true
+                    continue
+                }
+                val labeledStat = LABELED_STAT.matchEntire(piece)
+                if (labeledStat != null) {
+                    val label = labeledStat.groupValues[1].trim()
+                    val value = labeledStat.groupValues[2].trim()
+                    if (isMetadataLabel(label)) continue
+                    val synthetic = freeformStatLine(label, value) ?: continue
+                    val before = stats.size
+                    addFromCardLine(synthetic)
+                    if (stats.size > before) {
+                        consumedStat = true
+                        pendingAffix = null
+                    }
+                    continue
+                }
+                val before = stats.size
+                addFromCardLine(piece)
+                if (stats.size == before && pendingAffix != null) {
+                    addFromCardLine("$pendingAffix $piece")
+                }
+                if (stats.size > before) {
+                    consumedStat = true
+                    pendingAffix = null
+                }
+            }
+            if (!consumedStat && pendingAffix != null && !looksLikeStatNameLine(line)) {
+                // Несвязанный `+2` не переносим на чужие строки вроде слота.
+                if (!line.contains(',')) pendingAffix = null
+            }
+        }
+        return FreeformParse(stats = stats, power = power)
+    }
+
+    private fun splitFreeformTokens(line: String): List<String> =
+        line.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun stripCompareDeltas(token: String): String =
+        COMPARE_DELTA.replace(token, "").trim()
+
+    private fun isMetadataLabel(label: String): Boolean {
+        val key = label.lowercase()
+        return key in METADATA_LABELS
+    }
+
+    private fun freeformStatLine(label: String, value: String): String? {
+        val cleaned = stripCompareDeltas(value)
+        if (cleaned.isEmpty()) return null
+        val signed = SIGNED_VALUE.find(cleaned)
+        if (signed != null) {
+            val range = RANGE_IN_TEXT.find(cleaned)?.value.orEmpty()
+            return buildString {
+                append(signed.groupValues[1])
+                append(signed.groupValues[2])
+                append(' ')
+                append(label)
+                if (range.isNotEmpty()) {
+                    append(' ')
+                    append(range)
+                }
+            }
+        }
+        val number = LEADING_NUMBER.find(cleaned)?.value ?: return null
+        val range = RANGE_IN_TEXT.find(cleaned)?.value.orEmpty()
+        return buildString {
+            append(number)
+            append(' ')
+            append(label)
+            if (range.isNotEmpty()) {
+                append(' ')
+                append(range)
+            }
+        }
+    }
+
     private fun parseSockets(
         markdown: String,
         labeled: Map<String, String>,
@@ -324,4 +467,23 @@ object ItemNoteParser {
             manaPowder = MarkdownTables.parseIntLoose(labeled["порошок маны"]),
         )
     }
+
+    private val HEADING = Regex("""^(#{1,6})\s+(.+?)\s*$""")
+    private val POWER_TOKEN = Regex(
+        """(?i)^мощь(?:\s+предмета)?\s*[:\-–]?\s*(\d+)\b""",
+    )
+    private val AFFIX_ONLY = Regex("""^[+\-]\d+(?:[.,]\d+)?%?$""")
+    private val LABELED_STAT = Regex(
+        """^([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]{0,40}?)\s*[:\-–]\s*(.+)$""",
+    )
+    private val SIGNED_VALUE = Regex("""^([+\-])\s*(\d+(?:[.,]\d+)?)""")
+    private val LEADING_NUMBER = Regex("""^[+\-]?\d+(?:[.,]\d+)?""")
+    private val RANGE_IN_TEXT = Regex("""\[?\d+\s*[-–—]\s*\d+\]?""")
+    private val RANGE_SUFFIX = Regex("""\s*\[?\d+\s*[-–—]\s*\d+\]?\s*$""")
+    private val COMPARE_DELTA = Regex("""\s*\([+\-]\d+(?:[.,]\d+)?\)\s*""")
+    private val METADATA_LABELS = setOf(
+        "слот", "место", "тип", "вид", "kind",
+        "качество", "редкость", "ранг", "уровень", "тир", "tier", "ур", "ур.",
+        "мир", "класс", "классы", "ячейки", "сокеты", "требования",
+    )
 }
