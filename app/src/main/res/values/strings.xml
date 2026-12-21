@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ligmar Advisor</string>
+    <string name="character_picker_label">Герой</string>
     <string name="share_hint">Скриншоты: «Поделиться» → Ligmar Advisor или кнопка «Из галереи» (можно несколько)</string>
     <string name="pick_from_gallery">Из галереи</string>
     <string name="pick_cancelled">Выбор изображений отменён</string>

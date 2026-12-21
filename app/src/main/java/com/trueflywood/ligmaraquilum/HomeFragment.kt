@@ -9,9 +9,12 @@ import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,12 +58,15 @@ class HomeFragment : Fragment() {
     private lateinit var adviceDismantleHeader: TextView
     private lateinit var adviceDismantle: LinearLayout
     private lateinit var exportAdviceLog: Button
+    private lateinit var characterSpinner: Spinner
 
     private val inboxViewModel: ScreenshotInboxViewModel by viewModels()
 
     private var screenshots: List<SharedImageStore.Item> = emptyList()
     private var pendingShareIntent: Intent? = null
     private var recognizing = false
+    private var suppressCharacterCallback = false
+    private var lastRecognizedCards: List<SharedScreenshotRecognizer.Card> = emptyList()
     private val iconBitmaps = ArrayList<Bitmap>()
     private val thumbBitmaps = ArrayList<Bitmap>()
     private val adviceService = AdviceService()
@@ -120,10 +126,13 @@ class HomeFragment : Fragment() {
         adviceDismantleHeader = view.findViewById(R.id.adviceDismantleHeader)
         adviceDismantle = view.findViewById(R.id.adviceDismantle)
         exportAdviceLog = view.findViewById(R.id.exportAdviceLog)
+        characterSpinner = view.findViewById(R.id.characterSpinner)
+        bindCharacterSpinner()
 
         clearShare.setOnClickListener {
             SharedImageStore.clear(requireContext())
             inboxViewModel.onSelectionCleared()
+            lastRecognizedCards = emptyList()
             clearRecognitionResults()
             clearAdviceResults()
             AdviceRunLogStore.clear(requireContext().filesDir)
@@ -306,10 +315,12 @@ class HomeFragment : Fragment() {
             recognizing = false
             recognizeShare.isEnabled = screenshots.isNotEmpty()
             result.onSuccess { cards ->
+                lastRecognizedCards = cards
                 renderRecognitionResults(cards)
                 setStatus(getString(R.string.advice_running))
                 evaluateAdviceForCards(cards)
             }.onFailure { error ->
+                lastRecognizedCards = emptyList()
                 clearRecognitionResults()
                 clearAdviceResults()
                 setStatus(
@@ -326,6 +337,33 @@ class HomeFragment : Fragment() {
      * После распознавания: загрузка персонажей/тайника/библиотеки и [AdviceService].
      * Ошибки Aquilum не роняют OCR — показываем пустой/частичный совет.
      */
+    private fun bindCharacterSpinner() {
+        val labels = CharacterRole.entries.map { it.displayName }
+        characterSpinner.adapter = ArrayAdapter(
+            requireContext(),
+            android.R.layout.simple_spinner_dropdown_item,
+            labels,
+        )
+        characterSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (suppressCharacterCallback) return
+                val role = CharacterRole.fromIndex(position)
+                val previous = AdvisorSettings.selectedCharacter(requireContext())
+                AdvisorSettings.setSelectedCharacter(requireContext(), role)
+                if (previous != role && lastRecognizedCards.isNotEmpty() && !recognizing) {
+                    setStatus(getString(R.string.advice_running))
+                    evaluateAdviceForCards(lastRecognizedCards)
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        val selected = AdvisorSettings.selectedCharacter(requireContext())
+        suppressCharacterCallback = true
+        characterSpinner.setSelection(CharacterRole.entries.indexOf(selected).coerceAtLeast(0))
+        suppressCharacterCallback = false
+    }
+
     private fun evaluateAdviceForCards(cards: List<SharedScreenshotRecognizer.Card>) {
         val appContext = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
@@ -348,6 +386,7 @@ class HomeFragment : Fragment() {
                     val baseCtx = ctxResult.value ?: AdviceContext()
                     val context = baseCtx.copy(
                         profileByClass = AdvisorSettings.adviceProfileByClass(appContext),
+                        selectedCharacter = AdvisorSettings.selectedCharacter(appContext).displayName,
                     )
                     val rows = ArrayList<Pair<ParsedItem, AdviceOutcome>>()
                     val runs = ArrayList<AdviceRunLog.Run>()

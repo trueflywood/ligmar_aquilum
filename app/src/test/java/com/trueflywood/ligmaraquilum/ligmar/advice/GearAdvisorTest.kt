@@ -1,5 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.advice
 
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceProfileId
+import com.trueflywood.ligmaraquilum.ligmar.advice.ProfileSelection
 import com.trueflywood.ligmaraquilum.ligmar.model.BackpackItem
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
@@ -1232,6 +1234,133 @@ class GearAdvisorTest {
         power = 80,
         requirements = ParsedRequirements(classes = listOf("Маг"), level = reqLevel),
     )
+
+    @Test
+    fun selected_hero_keeps_upgrade_other_hero_gives() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.LEGENDARY,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets(total = 3, empty = 3),
+            power = 120,
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 40),
+        )
+        val forWarrior = advisor.evaluateNewItem(
+            item,
+            baseContext().copy(selectedCharacter = "Воин"),
+        ).first()
+        assertEquals(Verdict.KEEP, forWarrior.verdict)
+        assertEquals("Воин", forWarrior.whomOrWhere)
+
+        val forMage = advisor.evaluateNewItem(
+            item,
+            baseContext().copy(selectedCharacter = "Маг"),
+        ).first()
+        assertEquals(Verdict.GIVE, forMage.verdict)
+        assertEquals("Воин", forMage.whomOrWhere)
+    }
+
+    @Test
+    fun stronger_backpack_helmet_blocks_give_and_keep() {
+        val item = ParsedItem(
+            name = "Тяжёлый шлем",
+            slot = Slot.HELMET,
+            kind = "шлем",
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            power = 204,
+            stats = listOf(
+                ParsedStat("health", "Здоровье", value = 64.0, kind = StatKind.BASE),
+                ParsedStat("evasion", "Уклонение", value = 29.0, kind = StatKind.AFFIX),
+                ParsedStat("visibility", "Заметность", value = 7.0, kind = StatKind.AFFIX),
+            ),
+            requirements = ParsedRequirements(level = 22, strength = 37),
+        )
+        val card = warrior.copy(
+            level = 30,
+            stats = Stats(listOf(StatLine("Сила", total = 50))),
+            equipped = warrior.equipped.map {
+                if (it.slot == Slot.HELMET) {
+                    it.copy(
+                        name = "Тяжёлый шлем",
+                        quality = ItemQuality.EPIC,
+                        rank = ItemRank.III,
+                        power = 85,
+                        stats = listOf(
+                            ParsedStat("health", "Здоровье", value = 40.0, kind = StatKind.BASE),
+                        ),
+                    )
+                } else {
+                    it
+                }
+            },
+            backpack = listOf(
+                BackpackItem(
+                    name = "Тяжёлый шлем",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.IV,
+                    slotHint = Slot.HELMET,
+                    itemType = "шлем",
+                    stats = listOf(
+                        ParsedStat("health", "Здоровье", value = 64.0, kind = StatKind.BASE),
+                        ParsedStat("defense", "Защита", value = 36.0, kind = StatKind.AFFIX),
+                        ParsedStat("evasion", "Уклонение", value = 29.0, kind = StatKind.AFFIX),
+                        ParsedStat("resistance", "Сопротивление", value = 67.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+            ),
+        )
+        val advice = advisor.evaluateNewItem(
+            item,
+            AdviceContext(
+                characters = listOf(card),
+                stash = Stash(notePath = ""),
+                selectedCharacter = "Воин",
+                profileByClass = mapOf("Воин" to ProfileSelection(profileId = AdviceProfileId.WARRIOR_FISTS)),
+            ),
+        )
+        assertTrue(
+            "рюкзачный шлем сильнее скана, got ${advice.map { it.verdict to it.whomOrWhere }}",
+            advice.none { it.verdict == Verdict.KEEP || it.verdict == Verdict.GIVE || it.verdict == Verdict.EQUIP },
+        )
+    }
+
+    @Test
+    fun stronger_stash_helmet_blocks_give() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            kind = "шлем",
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.III,
+            power = 90,
+            requirements = ParsedRequirements(classes = listOf("Воин"), level = 20),
+        )
+        val advice = advisor.evaluateNewItem(
+            item,
+            AdviceContext(
+                characters = listOf(warrior),
+                stash = Stash(
+                    notePath = "тайник",
+                    items = listOf(
+                        StashItem(
+                            name = "Шлем бури",
+                            quality = ItemQuality.LEGENDARY,
+                            rank = ItemRank.IV,
+                            slotHint = Slot.HELMET,
+                            itemType = "шлем",
+                        ),
+                    ),
+                ),
+                selectedCharacter = "Маг",
+            ),
+        )
+        assertTrue(
+            "тайник уже сильнее, got ${advice.map { it.verdict }}",
+            advice.none { it.verdict == Verdict.GIVE || it.verdict == Verdict.KEEP || it.verdict == Verdict.EQUIP },
+        )
+    }
 
     private fun readFixture(path: String): String {
         val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(path)) {

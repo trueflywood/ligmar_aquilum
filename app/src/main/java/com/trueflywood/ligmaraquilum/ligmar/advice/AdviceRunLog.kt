@@ -76,6 +76,7 @@ object AdviceRunLog {
         val top = run.outcome.advice.firstOrNull()
         appendLine()
         appendLine("--- вердикт ---")
+        appendLine("выбранный герой: ${run.context.selectedCharacter ?: ""}")
         appendLine("вердикт: ${top?.verdict?.displayName ?: ""}")
         appendLine("заголовок: ${top?.displayTitle() ?: ""}")
         appendLine("кому/куда: ${top?.whomOrWhere ?: ""}")

@@ -47,12 +47,14 @@ class GearAdvisor {
         }.sortedByDescending { it.totalScore }
 
         val meaningful = candidates.filter {
-            it.meetsRequirements && ItemScore.isMeaningfulUpgrade(it.itemScore, it.equippedScore)
+            it.meetsRequirements &&
+                ItemScore.isMeaningfulUpgrade(it.itemScore, it.equippedScore) &&
+                !accountReserveDominates(item, slot, it.character, contextResolved)
         }
         val mildEligible = candidates.firstOrNull { fit ->
             fit.meetsRequirements &&
                 ItemScore.isMildUpgrade(fit.itemScore, fit.equippedScore) &&
-                !sameSlotReserveDominates(item, slot, fit.character, contextResolved)
+                !accountReserveDominates(item, slot, fit.character, contextResolved)
         }
         // Мягкое окно роста: класс/статы ок, не хватает только уровня (или мира от уровня);
         // есть апгрейд «на вырост»; keep-better только среди того же req-уровня, слота и типа.
@@ -70,25 +72,27 @@ class GearAdvisor {
                 val top = pickMeaningfulRecipient(item, meaningful)
                 val equipped = top.equipped
                 if (equipped == null) {
-                    advice += Advice(
-                        verdict = Verdict.EQUIP,
-                        title = "${Verdict.EQUIP.displayName} на ${top.character.name}",
+                    advice += destinationAdvice(
+                        selected = contextResolved.selectedCharacter,
+                        recipient = top.character,
+                        fallbackVerdict = Verdict.EQUIP,
+                        fallbackTitle = "${Verdict.EQUIP.displayName} на ${top.character.name}",
                         why = buildString {
                             append("Слот «${slot.displayName}» пуст; ")
                             append(describeItem(item))
                             append(". ")
                             append(roleFitNote(top))
                         },
-                        whomOrWhere = top.character.name,
                         itemName = name,
                         priority = 100 + top.totalScore,
                     )
                 } else {
-                    advice += Advice(
-                        verdict = Verdict.GIVE,
-                        title = "${Verdict.GIVE.displayName} ${top.character.name}",
+                    advice += destinationAdvice(
+                        selected = contextResolved.selectedCharacter,
+                        recipient = top.character,
+                        fallbackVerdict = Verdict.GIVE,
+                        fallbackTitle = "${Verdict.GIVE.displayName} ${top.character.name}",
                         why = buildUpgradeWhy(item, top),
-                        whomOrWhere = top.character.name,
                         itemName = name,
                         priority = 100 + top.totalScore,
                     )
@@ -96,9 +100,11 @@ class GearAdvisor {
             }
             mildEligible != null -> {
                 val mild = mildEligible
-                advice += Advice(
-                    verdict = Verdict.KEEP,
-                    title = Verdict.KEEP.displayName,
+                advice += destinationAdvice(
+                    selected = contextResolved.selectedCharacter,
+                    recipient = mild.character,
+                    fallbackVerdict = Verdict.KEEP,
+                    fallbackTitle = Verdict.KEEP.displayName,
                     why = buildString {
                         append("Небольшое улучшение для ${mild.character.name} ")
                         append("(${compareItemVsEquipped(item, mild.equipped)}); ")
@@ -109,7 +115,6 @@ class GearAdvisor {
                             append(statWhy)
                         }
                     },
-                    whomOrWhere = mild.character.name,
                     itemName = name,
                     priority = 60,
                 )
@@ -117,7 +122,7 @@ class GearAdvisor {
                 maybeStashForFullBackpack(itemName = name, card = mild.character)?.let { advice += it }
             }
             growthFit != null -> {
-                advice += buildGrowthAdvice(item, name, growthFit)
+                advice += buildGrowthAdvice(item, name, growthFit, contextResolved.selectedCharacter)
             }
             else -> {
                 // Никому не нужно / хуже надетого / пир запаса уже ≥ кандидата.
@@ -757,7 +762,7 @@ class GearAdvisor {
         if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) return false
         val profile = AdviceProfiles.resolve(card, context.profileByClass)
         val packDominates = card.backpack
-            .filter { bp -> isSameSlotGearPeer(bp.name, bp.slotHint, slot) }
+            .filter { bp -> reservePeerComparable(item, slot, bp.name, bp.slotHint, bp.itemType) }
             .any { bp ->
                 peerDominatesCandidate(
                     item = item,
@@ -773,7 +778,7 @@ class GearAdvisor {
                 )
             }
         val stashDominates = context.stash.items
-            .filter { st -> isSameSlotGearPeer(st.name, st.slotHint, slot) }
+            .filter { st -> reservePeerComparable(item, slot, st.name, st.slotHint, st.itemType) }
             .any { st ->
                 peerDominatesCandidate(
                     item = item,
@@ -789,6 +794,92 @@ class GearAdvisor {
                 )
             }
         return packDominates || stashDominates
+    }
+
+    /**
+     * Запас уже не хуже кандидата: рюкзак этого героя, рюкзаки остальных и тайник.
+     * Смотрим тот же слот и тот же тип вещи.
+     */
+    private fun accountReserveDominates(
+        item: ParsedItem,
+        slot: Slot,
+        card: CharacterCard,
+        context: AdviceContext,
+    ): Boolean {
+        if (sameSlotReserveDominates(item, slot, card, context)) return true
+        return context.characters
+            .filter { other -> !other.name.equals(card.name, ignoreCase = true) }
+            .any { other ->
+                val profile = AdviceProfiles.resolve(other, context.profileByClass)
+                other.backpack
+                    .filter { bp -> reservePeerComparable(item, slot, bp.name, bp.slotHint, bp.itemType) }
+                    .any { bp ->
+                        peerDominatesCandidate(
+                            item = item,
+                            slot = slot,
+                            peerName = bp.name,
+                            peerSlot = bp.slotHint ?: Slot.parse(bp.name),
+                            peerItemType = bp.itemType,
+                            peerRank = bp.rank,
+                            peerQuality = bp.quality,
+                            peerLadder = ItemScore.of(bp),
+                            peerStats = bp.stats,
+                            profile = profile,
+                        )
+                    }
+            }
+    }
+
+    private fun reservePeerComparable(
+        item: ParsedItem,
+        slot: Slot,
+        peerName: String,
+        peerSlotHint: Slot?,
+        peerItemType: String?,
+    ): Boolean {
+        if (!isSameSlotGearPeer(peerName, peerSlotHint, slot)) return false
+        val candidateType = ItemType.key(item.name, item.kind) ?: return true
+        val resolvedPeerType = peerItemType?.takeIf { it.isNotBlank() }
+            ?: ItemType.key(peerName)
+            ?: return true
+        return ItemType.same(candidateType, resolvedPeerType)
+    }
+
+    private fun destinationAdvice(
+        selected: String?,
+        recipient: CharacterCard,
+        fallbackVerdict: Verdict,
+        fallbackTitle: String,
+        why: String,
+        itemName: String,
+        priority: Int,
+    ): Advice {
+        val chosen = selected?.trim().orEmpty()
+        if (chosen.isEmpty() || characterMatchesSelected(recipient, chosen)) {
+            return Advice(
+                verdict = if (chosen.isEmpty()) fallbackVerdict else Verdict.KEEP,
+                title = if (chosen.isEmpty()) fallbackTitle else Verdict.KEEP.displayName,
+                why = why,
+                whomOrWhere = recipient.name,
+                itemName = itemName,
+                priority = priority,
+            )
+        }
+        return Advice(
+            verdict = Verdict.GIVE,
+            title = "${Verdict.GIVE.displayName} ${recipient.name}",
+            why = why,
+            whomOrWhere = recipient.name,
+            itemName = itemName,
+            priority = priority,
+        )
+    }
+
+    private fun characterMatchesSelected(card: CharacterCard, selected: String): Boolean {
+        if (card.name.equals(selected, ignoreCase = true)) return true
+        if (card.role?.equals(selected, ignoreCase = true) == true) return true
+        if (card.name.startsWith(selected, ignoreCase = true)) return true
+        return card.role?.startsWith(selected, ignoreCase = true) == true
     }
 
     /**
@@ -894,20 +985,26 @@ class GearAdvisor {
             lower.contains("фрагмент")
     }
 
-    private fun buildGrowthAdvice(item: ParsedItem, name: String, fit: CharacterFit): Advice {
+    private fun buildGrowthAdvice(
+        item: ParsedItem,
+        name: String,
+        fit: CharacterFit,
+        selected: String?,
+    ): Advice {
         val shortfall = fit.levelShortfall ?: (GROWTH_BACKPACK_MAX_SHORTFALL + 1)
         val haveLevel = fit.character.level?.toString() ?: "?"
         val reqLevel = fit.character.level?.let { it + shortfall }?.toString() ?: "?"
         return if (shortfall in 1..GROWTH_BACKPACK_MAX_SHORTFALL) {
-            Advice(
-                verdict = Verdict.KEEP,
-                title = "${Verdict.KEEP.displayName} → рюкзак ${fit.character.name}",
+            destinationAdvice(
+                selected = selected,
+                recipient = fit.character,
+                fallbackVerdict = Verdict.KEEP,
+                fallbackTitle = "${Verdict.KEEP.displayName} → рюкзак ${fit.character.name}",
                 why = "До уровня $reqLevel не хватает $shortfall " +
                     "(у ${fit.character.name} сейчас $haveLevel); " +
                     "по классу/статам подходит — положите в рюкзак «на вырост». " +
                     describeItem(item) + "." +
                     growthStatSuffix(item, fit),
-                whomOrWhere = fit.character.name,
                 itemName = name,
                 priority = 55,
             )

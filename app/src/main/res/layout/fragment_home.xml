@@ -13,6 +13,20 @@
         android:padding="16dp">
 
         <TextView
+            android:id="@+id/characterPickerLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/character_picker_label"
+            android:textAppearance="?attr/textAppearanceBody2" />
+
+        <Spinner
+            android:id="@+id/characterSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
             android:id="@+id/shareHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

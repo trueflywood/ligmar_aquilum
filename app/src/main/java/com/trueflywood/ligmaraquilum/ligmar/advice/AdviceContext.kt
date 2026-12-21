@@ -17,6 +17,12 @@ data class AdviceContext(
     val profileByClass: Map<String, ProfileSelection> = emptyMap(),
     /** Следы заметок `Предметы/` для вещей мест; пусто в тестах без обогащения. */
     val peerNoteTraces: List<PeerNoteTrace> = emptyList(),
+    /**
+     * Герой, выбранный на главном экране («Воин», «Маг», …).
+     * Предмет для него — «Оставить»; для другого героя — «Отдать».
+     * Пусто — прежние вердикты EQUIP/GIVE/KEEP, без переключения по герою.
+     */
+    val selectedCharacter: String? = null,
 )
 
 /**
