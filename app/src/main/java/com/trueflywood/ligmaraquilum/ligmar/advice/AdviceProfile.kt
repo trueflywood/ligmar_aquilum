@@ -88,6 +88,9 @@ object AdviceProfiles {
             "attackPause" to 12,
             "maxDamage" to 8,
             "physicalAttack" to 8,
+            // Лёгкий пояс: Уклонение 25 не хуже Сопротивления 38 сумки того же качества и уровня.
+            // Вес 10 даёт вклад 11 против 10; вместе с +1 мощи только у кандидата оценки сравниваются.
+            "evasion" to 10,
             "defense" to 6,
             "resistance" to 6,
             "health" to 6,
@@ -405,6 +408,13 @@ object AdviceProfiles {
     fun itemNameBlob(item: ParsedItem): String =
         listOfNotNull(item.name, item.slotLabel, item.kind).joinToString(" ").lowercase()
 
+    /**
+     * Предпочтение пояса смотрит имя и тип вещи.
+     * Ярлык слота «Пояс» не должен делать сумку совпадением с ключевым словом «пояс».
+     */
+    fun beltPreferenceBlob(item: ParsedItem): String =
+        listOfNotNull(item.name, item.kind).joinToString(" ").lowercase()
+
     fun equippedNameBlob(item: EquippedItem): String = item.name.lowercase()
 
     fun matchesAny(blob: String, keywords: List<String>): Boolean =
@@ -433,7 +443,7 @@ object AdviceProfiles {
         val blob = itemNameBlob(item)
         when (slot) {
             Slot.AMULET -> if (matchesAny(blob, profile.preferredNeck)) bonus += 35
-            Slot.BELT -> if (matchesAny(blob, profile.preferredBelt)) bonus += 35
+            Slot.BELT -> if (matchesAny(beltPreferenceBlob(item), profile.preferredBelt)) bonus += 35
             Slot.WEAPON -> if (matchesAny(blob, profile.preferredWeapon)) bonus += 40
             Slot.HELMET, Slot.ARMOR, Slot.PANTS, Slot.BOOTS, Slot.GLOVES, Slot.CLOAK -> {
                 if (profile.preferredArmor.isNotEmpty() &&

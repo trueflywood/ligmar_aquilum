@@ -1107,6 +1107,103 @@ class GearAdvisorTest {
         assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
     }
 
+    @Test
+    fun knuckle_warrior_light_belt_beats_magic_bag() {
+        // Живой случай 0.1.69: сумка Обычный III не должна быть мягким апгрейдом
+        // лёгкого пояса того же качества, уровня и мощи у Воина с кастетами.
+        val warrior = CharacterCard(
+            name = "Воин",
+            notePath = "Ligmar Online/Персонажи/Воин.md",
+            role = "Воин",
+            level = 20,
+            stats = Stats(listOf(StatLine("Сила", total = 40))),
+            equipped = listOf(
+                EquippedItem(
+                    slot = Slot.WEAPON,
+                    name = "Кастеты",
+                    quality = ItemQuality.COMMON,
+                    rank = ItemRank.III,
+                    power = 27,
+                ),
+                EquippedItem(
+                    slot = Slot.BELT,
+                    name = "Легкий пояс",
+                    quality = ItemQuality.COMMON,
+                    rank = ItemRank.III,
+                    power = 27,
+                    stats = listOf(
+                        ParsedStat("evasion", "Уклонение", value = 25.0, kind = StatKind.BASE),
+                    ),
+                ),
+            ),
+        )
+        val bag = ParsedItem(
+            name = "Волшебная сумка",
+            slot = Slot.BELT,
+            slotLabel = "Пояс",
+            kind = "сумка",
+            quality = ItemQuality.COMMON,
+            tier = ItemRank.III,
+            power = 27,
+            stats = listOf(
+                ParsedStat("resistance", "Сопротивление", value = 38.0, kind = StatKind.BASE),
+            ),
+            requirements = ParsedRequirements(level = 18, world = ItemRank.I),
+        )
+        val advice = advisor.evaluateNewItem(
+            bag,
+            AdviceContext(
+                characters = listOf(warrior),
+                stash = Stash(notePath = "тайник"),
+                profileByClass = mapOf("Воин" to ProfileSelection(autoFromWeapon = true)),
+            ),
+        ).first()
+        assertTrue(
+            "сумка не должна быть мягким улучшением лёгкого пояса у кастетов, got ${advice.verdict} ${advice.whomOrWhere}: ${advice.why}",
+            advice.verdict != Verdict.KEEP &&
+                advice.verdict != Verdict.GIVE &&
+                advice.verdict != Verdict.EQUIP,
+        )
+        assertTrue(
+            "вердикт не должен называть Воина получателем, got ${advice.whomOrWhere}",
+            advice.whomOrWhere != "Воин",
+        )
+
+        val beltPoints = StatBlend.points(
+            listOf(ParsedStat("evasion", "Уклонение", value = 25.0, kind = StatKind.BASE)),
+            AdviceProfiles.WARRIOR_FISTS,
+        )
+        val bagPoints = StatBlend.points(
+            bag.stats,
+            AdviceProfiles.WARRIOR_FISTS,
+        )
+        assertTrue(
+            "Уклонение 25 не хуже Сопротивления 38 у кастетов ($beltPoints vs $bagPoints)",
+            beltPoints >= bagPoints,
+        )
+        assertEquals(0, AdviceProfiles.WARRIOR_SWORD.statWeight("evasion"))
+        assertEquals(0, AdviceProfiles.WARRIOR_AXE.statWeight("evasion"))
+
+        val bagBeltBonus = AdviceProfiles.fitBonus(bag, Slot.BELT, AdviceProfiles.WARRIOR_FISTS)
+        val lightBeltBonus = AdviceProfiles.fitBonus(
+            ParsedItem(
+                name = "Легкий пояс",
+                slot = Slot.BELT,
+                slotLabel = "Пояс",
+                kind = "пояс",
+                stats = listOf(
+                    ParsedStat("evasion", "Уклонение", value = 25.0, kind = StatKind.BASE),
+                ),
+            ),
+            Slot.BELT,
+            AdviceProfiles.WARRIOR_FISTS,
+        )
+        assertTrue(
+            "ярлык слота Пояс не должен давать сумке бонус предпочтения пояса ($bagBeltBonus vs $lightBeltBonus)",
+            lightBeltBonus > bagBeltBonus,
+        )
+    }
+
     private fun growthMage(level: Int): CharacterCard = CharacterCard(
         name = "Маг",
         notePath = "Ligmar Online/Персонажи/Маг.md",
