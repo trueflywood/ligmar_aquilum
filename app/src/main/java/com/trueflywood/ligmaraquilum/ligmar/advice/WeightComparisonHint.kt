@@ -10,10 +10,14 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
+import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 
 /**
  * UI-подсказка для калибровки весов: не меняет вердикт.
- * Показываем, когда есть пир того же типа и уровня (I–VIII) и качество не даёт явного разрыва.
+ * Показываем, когда есть вещь того же типа и уровня (I–VIII) и качество не даёт явного разрыва,
+ * и сравнение ещё может подкрутить веса: базы различаются, либо аффиксы различаются.
+ * Одинаковые базы и одинаковые или отсутствующие аффиксы — подсказку не показываем.
+ * Пустые статы одной стороны — не «аффиксов нет».
  * Если у одной из двух вещей есть Заметность, а у другой нет — победитель уже ясен, подсказку не показываем.
  */
 internal object WeightComparisonHint {
@@ -26,11 +30,12 @@ internal object WeightComparisonHint {
         val chosen = chosenPeer(item, slot, context, preferredCharacter) ?: return null
         // Заметность уже решает пару: веса характеристик не нужны.
         if (VisibilityCompare.visibilityDiffers(item.stats, chosen.stats)) return null
+        if (sameKnownRoll(item.stats, chosen.stats)) return null
         return "Сравните эту вещь с «${chosen.name}» (${chosen.location}) " +
             "и пришлите скрин сравнения — так можно подкрутить веса характеристик."
     }
 
-    /** Пир, которого выбрала бы подсказка, даже если её потом скрыли из‑за Заметности. */
+    /** Вещь, которую выбрала бы подсказка, даже если её потом скрыли. */
     fun chosenPeer(
         item: ParsedItem,
         slot: Slot,
@@ -51,11 +56,18 @@ internal object WeightComparisonHint {
 
         val candidateScore = ItemScore.of(item)
         val preferred = preferredCharacter?.trim().orEmpty()
-        val chosen = sameQuality.minWith(
-            compareBy<Peer> { placePriority(it, preferred) }
-                .thenBy { kotlin.math.abs(it.score - candidateScore) }
-                .thenBy { it.name },
-        )
+        val order = compareBy<Peer> { placePriority(it, preferred) }
+            .thenBy { kotlin.math.abs(it.score - candidateScore) }
+            .thenBy { it.name }
+        val ranked = sameQuality.sortedWith(order)
+        val first = ranked.first()
+        // Копия кандидата не учит весам: берём другую вещь того же слота, типа, уровня и редкости,
+        // если её статы неизвестны или реально отличаются.
+        val chosen = if (sameKnownRoll(item.stats, first.stats)) {
+            ranked.firstOrNull { !sameKnownRoll(item.stats, it.stats) } ?: first
+        } else {
+            first
+        }
         return ChosenPeer(
             name = chosen.name,
             location = chosen.location,
@@ -64,6 +76,32 @@ internal object WeightComparisonHint {
             rank = chosen.rank,
         )
     }
+
+    /**
+     * Обе стороны известны, базы совпали и аффиксы совпали (в том числе оба без аффиксов).
+     * Пустой список статов — статы неизвестны, это не совпадение и не «аффиксов нет».
+     */
+    internal fun sameKnownRoll(candidateStats: List<ParsedStat>, peerStats: List<ParsedStat>): Boolean {
+        if (candidateStats.isEmpty() || peerStats.isEmpty()) return false
+        return statFingerprint(candidateStats, StatKind.BASE) == statFingerprint(peerStats, StatKind.BASE) &&
+            statFingerprint(candidateStats, StatKind.AFFIX) == statFingerprint(peerStats, StatKind.AFFIX) &&
+            statFingerprint(candidateStats, StatKind.ENCHANT) == statFingerprint(peerStats, StatKind.ENCHANT)
+    }
+
+    private fun statFingerprint(stats: List<ParsedStat>, kind: StatKind): List<String> =
+        stats.filter { it.kind == kind }
+            .map { stat ->
+                val id = stat.key.ifBlank { stat.label }.lowercase()
+                listOf(
+                    id,
+                    stat.value?.toString().orEmpty(),
+                    stat.min?.toString().orEmpty(),
+                    stat.max?.toString().orEmpty(),
+                    stat.bonus?.toString().orEmpty(),
+                    if (stat.fromEnchant) "1" else "0",
+                ).joinToString("|")
+            }
+            .sorted()
 
     data class ChosenPeer(
         val name: String,

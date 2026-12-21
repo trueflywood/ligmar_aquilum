@@ -1409,7 +1409,7 @@ class GearAdvisor {
         context: AdviceContext,
     ): PackAudit {
         if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) {
-            return PackAudit("слот кандидата неизвестен — пиры рюкзака не сравнивались.", false)
+            return PackAudit("слот кандидата неизвестен — вещи рюкзака не сравнивались.", false)
         }
         val peers = card.backpack.filter { bp ->
             val bpSlot = bp.slotHint ?: Slot.parse(bp.name)
@@ -1449,7 +1449,7 @@ class GearAdvisor {
         val delta = compared.delta
         val dominates = bestScore >= candidateScore
         val text = buildString {
-            append("лучший пир слота «${best.name}» ")
+            append("лучшая вещь слота «${best.name}» ")
             val qr = formatQualityRank(best.quality, best.rank)
             if (qr.isNotEmpty()) append("($qr) ")
             append(ItemScore.breakdown(best).format())
@@ -1465,7 +1465,7 @@ class GearAdvisor {
             } else {
                 append(" — кандидат чуть лучше запаса")
             }
-            if (peers.size > 1) append(" (пиров слота: ${peers.size})")
+            if (peers.size > 1) append(" (вещей слота: ${peers.size})")
             append(".")
             val statWhy = StatBlend.formatCompare(
                 candidateStats = item.stats,
@@ -1511,7 +1511,7 @@ class GearAdvisor {
                 title = "Тайник",
                 kind = PlaceKind.STASH,
                 summary = "слот неизвестен",
-                detail = "Слот кандидата неизвестен — пиры тайника не сравнивались. " +
+                detail = "Слот кандидата неизвестен — вещи тайника не сравнивались. " +
                     "Всего позиций в тайнике: ${items.size}.",
             )
         }
@@ -1523,7 +1523,7 @@ class GearAdvisor {
             return PlaceDecision(
                 title = "Тайник",
                 kind = PlaceKind.STASH,
-                summary = "нет пиров слота",
+                summary = "нет вещей слота",
                 detail = "В тайнике нет вещей слота «${slot.displayName}» " +
                     "(всего позиций: ${items.size}).",
             )
@@ -1560,13 +1560,13 @@ class GearAdvisor {
         val delta = compared.delta
         val dominates = bestScore >= candidateScore
         val summary = when {
-            dominates -> "пир ≥ кандидата (Δ$delta)"
+            dominates -> "вещь ≥ кандидата (Δ$delta)"
             ItemScore.isMeaningfulUpgrade(candidateScore, bestScore) ->
                 "кандидат сильнее (Δ+$delta)"
             else -> "кандидат чуть лучше (Δ+$delta)"
         }
         val detail = buildString {
-            append("Лучший пир слота «${slot.displayName}»: «${best.name}» ")
+            append("Лучшая вещь слота «${slot.displayName}»: «${best.name}» ")
             val qr = formatQualityRank(best.quality, best.rank)
             if (qr.isNotEmpty()) append("$qr ")
             append("(")
@@ -1584,7 +1584,7 @@ class GearAdvisor {
                 append(" — кандидат лучше запаса в тайнике")
             }
             append(").")
-            if (peers.size > 1) append(" Пиров слота: ${peers.size}.")
+            if (peers.size > 1) append(" Вещей слота: ${peers.size}.")
             append(" Всего в тайнике: ${items.size}.")
             val statWhy = StatBlend.formatCompare(
                 candidateStats = item.stats,

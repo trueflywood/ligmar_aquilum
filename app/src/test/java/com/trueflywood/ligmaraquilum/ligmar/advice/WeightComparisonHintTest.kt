@@ -8,9 +8,11 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
+import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 import com.trueflywood.ligmaraquilum.ligmar.parse.CharacterCardParser
 import com.trueflywood.ligmaraquilum.ligmar.parse.StashParser
 import org.junit.Assert.assertEquals
@@ -170,6 +172,148 @@ class WeightComparisonHintTest {
     }
 
     @Test
+    fun identical_magic_bags_without_affixes_hide_hint() {
+        val stats = listOf(
+            ParsedStat("resistance", "Сопротивление", value = 38.0, kind = StatKind.BASE),
+        )
+        val item = ParsedItem(
+            name = "Волшебная сумка",
+            slot = Slot.BELT,
+            quality = ItemQuality.COMMON,
+            tier = ItemRank.III,
+            power = 27,
+            stats = stats,
+            requirements = ParsedRequirements(world = ItemRank.I, level = 18),
+        )
+        val warrior = beltCard("Воин", "Волшебная сумка", stats)
+        val archer = beltCard("Лучник", "Волшебная сумка", stats)
+        val priest = beltCard(
+            "Жрец",
+            "Легкий пояс",
+            listOf(ParsedStat("evasion", "Уклонение", value = 25.0, kind = StatKind.BASE)),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(
+            item,
+            AdviceContext(characters = listOf(warrior, archer, priest), stash = Stash(notePath = "")),
+        )
+        assertNull(
+            "одинаковые базы и нет аффиксов — подсказку не показывать, got: ${outcome.comparisonHint}",
+            outcome.comparisonHint,
+        )
+        assertTrue(outcome.advice.isNotEmpty())
+    }
+
+    @Test
+    fun differing_base_stats_still_show_hint_without_affixes() {
+        val item = ParsedItem(
+            name = "Волшебная сумка",
+            slot = Slot.BELT,
+            quality = ItemQuality.COMMON,
+            tier = ItemRank.III,
+            stats = listOf(
+                ParsedStat("resistance", "Сопротивление", value = 38.0, kind = StatKind.BASE),
+            ),
+            requirements = ParsedRequirements(level = 18),
+        )
+        val card = beltCard(
+            "Воин",
+            "Волшебная сумка",
+            listOf(ParsedStat("resistance", "Сопротивление", value = 30.0, kind = StatKind.BASE)),
+        )
+        val hint = advisor.evaluateNewItemOutcome(
+            item,
+            AdviceContext(characters = listOf(card), stash = Stash(notePath = "")),
+        ).comparisonHint
+        assertNotNull(hint)
+        assertTrue(hint!!.contains("Волшебная сумка"))
+        assertTrue(hint.contains("надето у Воин"))
+    }
+
+    @Test
+    fun same_bases_and_matching_affixes_hide_hint() {
+        val stats = listOf(
+            ParsedStat("resistance", "Сопротивление", value = 25.0, kind = StatKind.BASE),
+            ParsedStat("accuracy", "Меткость", value = 5.0, kind = StatKind.AFFIX),
+        )
+        val item = ParsedItem(
+            name = "Волшебная сумка",
+            slot = Slot.BELT,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.II,
+            stats = stats,
+            requirements = ParsedRequirements(level = 11),
+        )
+        val hint = WeightComparisonHint.build(
+            item = item,
+            slot = Slot.BELT,
+            context = AdviceContext(
+                characters = listOf(beltCard("Маг", "Волшебная сумка", stats, ItemQuality.EPIC, ItemRank.II)),
+                stash = Stash(notePath = ""),
+            ),
+            preferredCharacter = "Маг",
+        )
+        assertNull(hint)
+    }
+
+    @Test
+    fun copy_is_skipped_when_another_same_item_has_different_affixes() {
+        val copy = listOf(
+            ParsedStat("resistance", "Сопротивление", value = 38.0, kind = StatKind.BASE),
+        )
+        val different = listOf(
+            ParsedStat("resistance", "Сопротивление", value = 38.0, kind = StatKind.BASE),
+            ParsedStat("accuracy", "Меткость", value = 2.0, kind = StatKind.AFFIX),
+        )
+        val item = ParsedItem(
+            name = "Волшебная сумка",
+            slot = Slot.BELT,
+            quality = ItemQuality.COMMON,
+            tier = ItemRank.III,
+            stats = copy,
+            requirements = ParsedRequirements(level = 18),
+        )
+        val hint = WeightComparisonHint.build(
+            item = item,
+            slot = Slot.BELT,
+            context = AdviceContext(
+                characters = listOf(
+                    beltCard("Воин", "Волшебная сумка", copy),
+                    beltCard("Лучник", "Волшебная сумка", different),
+                ),
+                stash = Stash(notePath = ""),
+            ),
+            preferredCharacter = "Жрец",
+        )
+        assertNotNull(hint)
+        assertTrue(hint!!.contains("надето у Лучник"))
+        assertTrue(!hint.contains("надето у Воин"))
+    }
+
+    @Test
+    fun unknown_peer_stats_are_not_treated_as_no_affixes() {
+        val item = ParsedItem(
+            name = "Волшебная сумка",
+            slot = Slot.BELT,
+            quality = ItemQuality.COMMON,
+            tier = ItemRank.III,
+            stats = listOf(
+                ParsedStat("resistance", "Сопротивление", value = 38.0, kind = StatKind.BASE),
+            ),
+            requirements = ParsedRequirements(level = 18),
+        )
+        val hint = WeightComparisonHint.build(
+            item = item,
+            slot = Slot.BELT,
+            context = AdviceContext(
+                characters = listOf(beltCard("Воин", "Волшебная сумка", emptyList())),
+                stash = Stash(notePath = ""),
+            ),
+            preferredCharacter = "Воин",
+        )
+        assertNotNull(hint)
+    }
+
+    @Test
     fun different_rank_hides_hint() {
         val outcome = advisor.evaluateNewItemOutcome(
             epicHelmet(ItemRank.IV),
@@ -177,6 +321,28 @@ class WeightComparisonHintTest {
         )
         assertNull(outcome.comparisonHint)
     }
+
+    private fun beltCard(
+        name: String,
+        itemName: String,
+        stats: List<ParsedStat>,
+        quality: ItemQuality = ItemQuality.COMMON,
+        rank: ItemRank = ItemRank.III,
+    ): CharacterCard = CharacterCard(
+        name = name,
+        notePath = "Ligmar Online/Персонажи/$name.md",
+        role = name,
+        level = 20,
+        equipped = listOf(
+            EquippedItem(
+                slot = Slot.BELT,
+                name = itemName,
+                quality = quality,
+                rank = rank,
+                stats = stats,
+            ),
+        ),
+    )
 
     private fun epicHelmet(rank: ItemRank): ParsedItem = ParsedItem(
         name = "Шлем ветра",

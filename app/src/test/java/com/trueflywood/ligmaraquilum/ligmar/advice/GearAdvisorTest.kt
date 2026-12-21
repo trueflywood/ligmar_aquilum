@@ -667,7 +667,7 @@ class GearAdvisorTest {
         assertTrue(warriorPlace.summary.isNotBlank())
 
         val stashPlace = outcome.placeDecisions.first { it.title == "Тайник" }
-        assertTrue(stashPlace.detail.contains("слота") || stashPlace.summary.contains("пир"))
+        assertTrue(stashPlace.detail.contains("слота") || stashPlace.summary.contains("вещ"))
     }
 
     @Test
@@ -685,7 +685,7 @@ class GearAdvisorTest {
         assertTrue(
             "expected backpack helmet peer «Старый шлем», got: ${warriorPlace.detail}",
             warriorPlace.detail.contains("Старый шлем") ||
-                warriorPlace.detail.contains("пир"),
+                warriorPlace.detail.contains("вещь"),
         )
     }
 
