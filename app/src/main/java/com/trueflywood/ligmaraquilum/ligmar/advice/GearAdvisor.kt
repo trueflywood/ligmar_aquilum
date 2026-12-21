@@ -162,6 +162,16 @@ class GearAdvisor {
         } else {
             null
         }
+        val hintPeer = if (sorted.isNotEmpty()) {
+            WeightComparisonHint.chosenPeer(
+                item = item,
+                slot = slot,
+                context = contextResolved,
+                preferredCharacter = sorted.first().whomOrWhere,
+            )
+        } else {
+            null
+        }
         val comparisonHint = if (sorted.isNotEmpty()) {
             WeightComparisonHint.build(
                 item = item,
@@ -177,6 +187,8 @@ class GearAdvisor {
             placeDecisions = places,
             dismantleWhy = dismantleWhy,
             comparisonHint = comparisonHint,
+            comparisonHintPeerName = if (comparisonHint != null) hintPeer?.name else null,
+            comparisonHintPeerLocation = if (comparisonHint != null) hintPeer?.location else null,
         )
     }
 

@@ -24,6 +24,10 @@
     <string name="advice_dismantle_section">Почему разобрать</string>
     <string name="advice_dismantle_item_header">Разбор «%1$s»</string>
     <string name="advice_dismantle_expand_cd">Развернуть или свернуть объяснение разбора</string>
+    <string name="export_advice_log">Выгрузить лог совета</string>
+    <string name="export_advice_log_missing">Лога совета пока нет — сначала распознайте предмет</string>
+    <string name="export_advice_log_failed">Не удалось выгрузить лог совета</string>
+    <string name="export_advice_log_share">Лог совета Ligmar Advisor</string>
     <string name="recognized_icon_cd">Иконка предмета</string>
     <string name="share_received">Скриншоты добавлены</string>
     <string name="share_failed">Не удалось открыть изображение из «Поделиться»</string>

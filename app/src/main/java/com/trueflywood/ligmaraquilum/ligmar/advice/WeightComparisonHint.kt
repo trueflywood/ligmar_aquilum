@@ -23,6 +23,20 @@ internal object WeightComparisonHint {
         context: AdviceContext,
         preferredCharacter: String?,
     ): String? {
+        val chosen = chosenPeer(item, slot, context, preferredCharacter) ?: return null
+        // Заметность уже решает пару: веса характеристик не нужны.
+        if (VisibilityCompare.visibilityDiffers(item.stats, chosen.stats)) return null
+        return "Сравните эту вещь с «${chosen.name}» (${chosen.location}) " +
+            "и пришлите скрин сравнения — так можно подкрутить веса характеристик."
+    }
+
+    /** Пир, которого выбрала бы подсказка, даже если её потом скрыли из‑за Заметности. */
+    fun chosenPeer(
+        item: ParsedItem,
+        slot: Slot,
+        context: AdviceContext,
+        preferredCharacter: String?,
+    ): ChosenPeer? {
         if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) return null
         val candidateType = ItemType.key(item.name, item.kind) ?: return null
         val candidateRank = item.rank.takeIf { it != ItemRank.UNKNOWN } ?: item.tier
@@ -33,7 +47,6 @@ internal object WeightComparisonHint {
         if (peers.isEmpty()) return null
 
         val sameQuality = peers.filter { it.quality == item.quality }
-        // Явный разрыв качества: тот же тип и уровень есть, но редкость другая — веса не решают.
         if (sameQuality.isEmpty()) return null
 
         val candidateScore = ItemScore.of(item)
@@ -43,11 +56,22 @@ internal object WeightComparisonHint {
                 .thenBy { kotlin.math.abs(it.score - candidateScore) }
                 .thenBy { it.name },
         )
-        // Заметность уже решает пару: веса характеристик не нужны.
-        if (VisibilityCompare.visibilityDiffers(item.stats, chosen.stats)) return null
-        return "Сравните эту вещь с «${chosen.name}» (${chosen.location}) " +
-            "и пришлите скрин сравнения — так можно подкрутить веса характеристик."
+        return ChosenPeer(
+            name = chosen.name,
+            location = chosen.location,
+            stats = chosen.stats,
+            quality = chosen.quality,
+            rank = chosen.rank,
+        )
     }
+
+    data class ChosenPeer(
+        val name: String,
+        val location: String,
+        val stats: List<ParsedStat>,
+        val quality: ItemQuality,
+        val rank: ItemRank,
+    )
 
     private data class Peer(
         val name: String,

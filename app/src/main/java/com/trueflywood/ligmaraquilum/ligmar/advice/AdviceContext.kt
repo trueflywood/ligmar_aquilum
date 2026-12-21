@@ -15,6 +15,8 @@ data class AdviceContext(
     val stash: Stash = Stash(notePath = ""),
     val blueprints: List<BlueprintRef> = emptyList(),
     val profileByClass: Map<String, ProfileSelection> = emptyMap(),
+    /** Следы заметок `Предметы/` для вещей мест; пусто в тестах без обогащения. */
+    val peerNoteTraces: List<PeerNoteTrace> = emptyList(),
 )
 
 /**

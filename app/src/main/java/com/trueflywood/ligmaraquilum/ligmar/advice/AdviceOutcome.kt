@@ -11,4 +11,8 @@ data class AdviceOutcome(
     val dismantleWhy: PlaceDecision? = null,
     /** Подсказка сравнить с пиром того же типа/уровня; вердикт не меняет. */
     val comparisonHint: String? = null,
+    /** Имя вещи, с которой просят сравнить, если подсказка показана. */
+    val comparisonHintPeerName: String? = null,
+    /** Где лежит эта вещь: «надето у …» / «в рюкзаке …» / «в тайнике». */
+    val comparisonHintPeerLocation: String? = null,
 )

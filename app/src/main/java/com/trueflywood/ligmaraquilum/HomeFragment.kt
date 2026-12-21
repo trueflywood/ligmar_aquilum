@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
@@ -23,6 +24,8 @@ import androidx.lifecycle.lifecycleScope
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLog
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLogStore
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceService
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceTrigger
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
@@ -51,6 +54,7 @@ class HomeFragment : Fragment() {
     private lateinit var advicePlaces: LinearLayout
     private lateinit var adviceDismantleHeader: TextView
     private lateinit var adviceDismantle: LinearLayout
+    private lateinit var exportAdviceLog: Button
 
     private val inboxViewModel: ScreenshotInboxViewModel by viewModels()
 
@@ -115,16 +119,21 @@ class HomeFragment : Fragment() {
         advicePlaces = view.findViewById(R.id.advicePlaces)
         adviceDismantleHeader = view.findViewById(R.id.adviceDismantleHeader)
         adviceDismantle = view.findViewById(R.id.adviceDismantle)
+        exportAdviceLog = view.findViewById(R.id.exportAdviceLog)
 
         clearShare.setOnClickListener {
             SharedImageStore.clear(requireContext())
             inboxViewModel.onSelectionCleared()
             clearRecognitionResults()
             clearAdviceResults()
+            AdviceRunLogStore.clear(requireContext().filesDir)
+            refreshExportAdviceLogButton()
             renderScreenshots(emptyList())
             setStatus(getString(R.string.screenshots_cleared))
         }
         recognizeShare.setOnClickListener { recognizeScreenshots() }
+        exportAdviceLog.setOnClickListener { shareAdviceLog() }
+        refreshExportAdviceLogButton()
         pickFromGallery.setOnClickListener {
             inboxViewModel.onPickerLaunch()
             pickImages.launch(
@@ -338,6 +347,7 @@ class HomeFragment : Fragment() {
                         profileByClass = AdvisorSettings.adviceProfileByClass(appContext),
                     )
                     val rows = ArrayList<Pair<ParsedItem, AdviceOutcome>>()
+                    val runs = ArrayList<AdviceRunLog.Run>()
                     for (card in cards) {
                         val item = card.item
                         if (item.name.isNullOrBlank() &&
@@ -350,7 +360,9 @@ class HomeFragment : Fragment() {
                             context,
                         )
                         rows += item to outcomeRow
+                        runs += AdviceRunLog.Run(item, outcomeRow, context)
                     }
+                    persistAdviceLog(appContext, runs)
                     Triple(rows, context.characters.size, ctxResult.error)
                 }
             }
@@ -359,6 +371,7 @@ class HomeFragment : Fragment() {
                 renderAdviceResults(rows)
                 renderPlaceDecisions(rows)
                 renderDismantleWhy(rows)
+                refreshExportAdviceLogButton()
                 if (!ctxError.isNullOrBlank() && characterCount == 0) {
                     setStatus("Не удалось прочитать персонажей из базы. Проверьте Настройки и доступ к Aquilum.")
                 } else {
@@ -366,6 +379,8 @@ class HomeFragment : Fragment() {
                 }
             }.onFailure { error ->
                 clearAdviceResults()
+                AdviceRunLogStore.clear(requireContext().filesDir)
+                refreshExportAdviceLogButton()
                 setStatus(getString(R.string.advice_failed, error.message ?: error.toString()))
             }
         }
@@ -585,6 +600,52 @@ class HomeFragment : Fragment() {
             adviceDismantle.removeAllViews()
             adviceDismantleHeader.visibility = View.GONE
             adviceDismantle.visibility = View.GONE
+        }
+        if (::exportAdviceLog.isInitialized) {
+            exportAdviceLog.visibility = View.GONE
+        }
+    }
+
+    private fun persistAdviceLog(
+        appContext: android.content.Context,
+        runs: List<AdviceRunLog.Run>,
+    ) {
+        val version = runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "?" }
+        val text = AdviceRunLog.format(appVersion = version, runs = runs)
+        AdviceRunLogStore.write(appContext.filesDir, text)
+    }
+
+    private fun refreshExportAdviceLogButton() {
+        if (!::exportAdviceLog.isInitialized || !isAdded) return
+        val hasLog = AdviceRunLogStore.file(requireContext().filesDir).isFile
+        exportAdviceLog.visibility = if (hasLog) View.VISIBLE else View.GONE
+    }
+
+    private fun shareAdviceLog() {
+        if (!isAdded) return
+        val file = AdviceRunLogStore.file(requireContext().filesDir)
+        if (!file.isFile) {
+            setStatus(getString(R.string.export_advice_log_missing))
+            refreshExportAdviceLogButton()
+            return
+        }
+        val uri = FileProvider.getUriForFile(
+            requireContext(),
+            "${requireContext().packageName}.fileprovider",
+            file,
+        )
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.export_advice_log_share))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            startActivity(Intent.createChooser(send, getString(R.string.export_advice_log)))
+        }.onFailure {
+            setStatus(getString(R.string.export_advice_log_failed))
         }
     }
 

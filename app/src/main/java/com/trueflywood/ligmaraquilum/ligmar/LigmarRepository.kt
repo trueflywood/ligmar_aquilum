@@ -5,11 +5,15 @@ import com.trueflywood.ligmaraquilum.AquilumApi
 import com.trueflywood.ligmaraquilum.CharacterRole
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.BlueprintRef
+import com.trueflywood.ligmaraquilum.ligmar.advice.PeerNoteTrace
 import com.trueflywood.ligmaraquilum.ligmar.model.BackpackItem
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemType
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
 import com.trueflywood.ligmaraquilum.ligmar.parse.BlueprintNoteParser
@@ -137,21 +141,57 @@ class LigmarRepository(
      * Колонка «Уровень» таблицы — тир, не требование персонажа.
      */
     fun enrichReservePeers(context: AdviceContext): AdviceContext {
-        val cache = HashMap<String, ItemNoteParser.ItemNote?>()
-        fun noteFor(name: String): ItemNoteParser.ItemNote? {
-            val key = ParsedItemEnricher.normalizeName(name) ?: return null
-            if (cache.containsKey(key)) return cache[key]
+        data class NoteLookup(
+            val foundPath: String?,
+            val note: ItemNoteParser.ItemNote?,
+        )
+
+        val cache = HashMap<String, NoteLookup>()
+        val traces = ArrayList<PeerNoteTrace>()
+
+        fun lookup(name: String): NoteLookup {
+            val key = ParsedItemEnricher.normalizeName(name) ?: return NoteLookup(null, null)
+            cache[key]?.let { return it }
             val found = findItemNoteByName(name).value
             val note = found?.notePath?.let { loadItemNote(it).value }
             val matched = note?.takeIf {
                 ParsedItemEnricher.namesMatch(name, it.name) ||
                     ParsedItemEnricher.namesMatch(name, found.name)
             }
-            cache[key] = matched
-            return matched
+            val result = NoteLookup(foundPath = found?.notePath, note = matched)
+            cache[key] = result
+            return result
         }
 
-        fun fillBackpack(item: BackpackItem): BackpackItem {
+        fun noteFor(name: String): ItemNoteParser.ItemNote? = lookup(name).note
+
+        fun record(
+            place: String,
+            characterName: String?,
+            itemName: String,
+            quality: ItemQuality,
+            rank: ItemRank,
+            appliedPower: Int?,
+            appliedStats: List<ParsedStat>,
+            statsAlreadyOnItem: Boolean,
+        ) {
+            val found = lookup(itemName)
+            traces += PeerNoteTrace.lookup(
+                place = place,
+                characterName = characterName,
+                itemName = itemName,
+                quality = quality,
+                rank = rank,
+                noteFound = found.note != null,
+                notePath = found.foundPath,
+                note = found.note,
+                appliedPower = appliedPower,
+                appliedStats = appliedStats,
+                statsAlreadyOnItem = statsAlreadyOnItem,
+            )
+        }
+
+        fun fillBackpack(characterName: String, item: BackpackItem): BackpackItem {
             if (isNonGearReserveName(item.name)) return item
             val note = noteFor(item.name)
             val req = item.reqLevel ?: note?.requirements?.level
@@ -161,31 +201,59 @@ class LigmarRepository(
                 it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.UNKNOWN &&
                     it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.OTHER
             }
+            val statsAlready = item.stats.isNotEmpty()
             val stats = item.stats.ifEmpty {
                 note?.let { ItemNoteParser.statsForPeer(it, item.quality, item.rank) }.orEmpty()
             }
-            return if (req == item.reqLevel && type == item.itemType &&
+            val filled = if (req == item.reqLevel && type == item.itemType &&
                 slot == item.slotHint && stats == item.stats
             ) {
                 item
             } else {
                 item.copy(reqLevel = req, itemType = type, slotHint = slot, stats = stats)
             }
+            record(
+                place = "backpack",
+                characterName = characterName,
+                itemName = filled.name,
+                quality = filled.quality,
+                rank = filled.rank,
+                appliedPower = null,
+                appliedStats = filled.stats,
+                statsAlreadyOnItem = statsAlready,
+            )
+            return filled
         }
 
-        fun fillEquipped(item: EquippedItem): EquippedItem {
-            val note = noteFor(item.name) ?: return item
-            val power = item.power
-                ?: ItemNoteParser.pickVariant(note, item.quality, item.rank)?.power
-                ?: note.power
-            val stats = item.stats.ifEmpty {
-                ItemNoteParser.statsForPeer(note, item.quality, item.rank)
-            }
-            return if (power == item.power && stats == item.stats) {
+        fun fillEquipped(characterName: String, item: EquippedItem): EquippedItem {
+            val statsAlready = item.stats.isNotEmpty()
+            val note = noteFor(item.name)
+            val filled = if (note == null) {
                 item
             } else {
-                item.copy(power = power ?: item.power, stats = stats)
+                val power = item.power
+                    ?: ItemNoteParser.pickVariant(note, item.quality, item.rank)?.power
+                    ?: note.power
+                val stats = item.stats.ifEmpty {
+                    ItemNoteParser.statsForPeer(note, item.quality, item.rank)
+                }
+                if (power == item.power && stats == item.stats) {
+                    item
+                } else {
+                    item.copy(power = power ?: item.power, stats = stats)
+                }
             }
+            record(
+                place = "equipped",
+                characterName = characterName,
+                itemName = filled.name,
+                quality = filled.quality,
+                rank = filled.rank,
+                appliedPower = filled.power,
+                appliedStats = filled.stats,
+                statsAlreadyOnItem = statsAlready,
+            )
+            return filled
         }
 
         fun fillStash(item: StashItem): StashItem {
@@ -198,26 +266,39 @@ class LigmarRepository(
                 it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.UNKNOWN &&
                     it != com.trueflywood.ligmaraquilum.ligmar.model.Slot.OTHER
             }
+            val statsAlready = item.stats.isNotEmpty()
             val stats = item.stats.ifEmpty {
                 note?.let { ItemNoteParser.statsForPeer(it, item.quality, item.rank) }.orEmpty()
             }
-            return if (req == item.reqLevel && type == item.itemType &&
+            val filled = if (req == item.reqLevel && type == item.itemType &&
                 slot == item.slotHint && stats == item.stats
             ) {
                 item
             } else {
                 item.copy(reqLevel = req, itemType = type, slotHint = slot, stats = stats)
             }
+            record(
+                place = "stash",
+                characterName = null,
+                itemName = filled.name,
+                quality = filled.quality,
+                rank = filled.rank,
+                appliedPower = null,
+                appliedStats = filled.stats,
+                statsAlreadyOnItem = statsAlready,
+            )
+            return filled
         }
 
         return context.copy(
             characters = context.characters.map { card ->
                 card.copy(
-                    equipped = card.equipped.map(::fillEquipped),
-                    backpack = card.backpack.map(::fillBackpack),
+                    equipped = card.equipped.map { fillEquipped(card.name, it) },
+                    backpack = card.backpack.map { fillBackpack(card.name, it) },
                 )
             },
             stash = context.stash.copy(items = context.stash.items.map(::fillStash)),
+            peerNoteTraces = traces,
         )
     }
 
