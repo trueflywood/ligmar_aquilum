@@ -19,8 +19,6 @@
     <string name="advice_running">Считаю совет по базе…</string>
     <string name="advice_none">Советов нет (нет контекста Aquilum или предмет не распознан)</string>
     <string name="advice_failed">Не удалось получить совет: %1$s</string>
-    <string name="advice_places_section">Почему по местам</string>
-    <string name="advice_places_item_header">Сравнение для «%1$s»</string>
     <string name="advice_place_expand_cd">Развернуть или свернуть сравнение по месту</string>
     <string name="advice_dismantle_section">Почему разобрать</string>
     <string name="advice_dismantle_item_header">Разбор «%1$s»</string>

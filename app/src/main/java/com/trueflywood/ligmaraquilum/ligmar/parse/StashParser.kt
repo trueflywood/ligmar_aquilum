@@ -8,16 +8,14 @@ import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 import com.trueflywood.ligmaraquilum.ligmar.model.StashItem
 
 object StashParser {
+    private val heading = Regex("""^(#{1,6})\s+(.+?)\s*$""")
+
     fun parse(markdown: String, notePath: String): Stash {
         val cleaned = MarkdownTables.stripHtmlComments(markdown)
-        val section = MarkdownTables.findSection(cleaned, "Тайник", "Склад", "Хранилище")
-        val scope = section?.body?.takeIf { it.isNotBlank() } ?: cleaned
-        val table = MarkdownTables.parseTables(scope).firstOrNull { table ->
-            table.columnIndex("предмет", "название", "имя", "вещь") >= 0
-        } ?: MarkdownTables.firstTable(scope)
-
+        val picked = pickTable(cleaned)
+        val table = picked.table
         if (table == null) {
-            return Stash(notePath = notePath, items = emptyList())
+            return Stash(notePath = notePath, items = emptyList(), noteFound = true, tableName = picked.tableName)
         }
 
         val nameIdx = table.columnIndex("предмет", "название", "имя", "вещь")
@@ -31,7 +29,12 @@ object StashParser {
         val statsIdx = table.columnIndex("характеристик", "стат", "свойств", "параметр")
         val powerIdx = table.columnIndex("мощь")
         if (nameIdx < 0) {
-            return Stash(notePath = notePath, items = emptyList())
+            return Stash(
+                notePath = notePath,
+                items = emptyList(),
+                noteFound = true,
+                tableName = picked.tableName,
+            )
         }
 
         val items = table.rows.mapNotNull { row ->
@@ -59,7 +62,75 @@ object StashParser {
                 stats = ItemNoteParser.parseStatCell(statsCell).stats,
             )
         }
-        return Stash(notePath = notePath, items = items)
+        return Stash(
+            notePath = notePath,
+            items = items,
+            noteFound = true,
+            tableName = picked.tableName,
+        )
+    }
+
+    private data class PickedTable(
+        val table: MarkdownTables.MdTable?,
+        val tableName: String,
+    )
+
+    /**
+     * Сначала таблица под заголовком или подписью «Содержимое».
+     * Вступление под «Тайник» эту таблицу не закрывает.
+     * Иначе — прежний разбор таблиц под «Тайник», «Склад», «Хранилище».
+     */
+    private fun pickTable(markdown: String): PickedTable {
+        contentsRegion(markdown)?.let { (name, body) ->
+            itemTable(body)?.let { return PickedTable(it, name) }
+        }
+        val section = MarkdownTables.findSection(markdown, "Тайник", "Склад", "Хранилище")
+        val scope = section?.body?.takeIf { it.isNotBlank() } ?: markdown
+        val table = itemTable(scope) ?: MarkdownTables.firstTable(scope)
+        return PickedTable(table, section?.title.orEmpty())
+    }
+
+    private fun itemTable(scope: String): MarkdownTables.MdTable? =
+        MarkdownTables.parseTables(scope).firstOrNull { table ->
+            table.columnIndex("предмет", "название", "имя", "вещь") >= 0
+        }
+
+    /** Заголовок «Содержимое» вместе с вложенными подзаголовками, либо подпись и таблица сразу под ней. */
+    private fun contentsRegion(markdown: String): Pair<String, String>? {
+        val lines = markdown.lines()
+        for (i in lines.indices) {
+            val match = heading.matchEntire(lines[i].trim()) ?: continue
+            val title = match.groupValues[2].trim()
+            if (!title.lowercase().contains("содержимое")) continue
+            val level = match.groupValues[1].length
+            val body = StringBuilder()
+            for (j in i + 1 until lines.size) {
+                val next = heading.matchEntire(lines[j].trim())
+                if (next != null && next.groupValues[1].length <= level) break
+                body.append(lines[j]).append('\n')
+            }
+            return title to body.toString()
+        }
+        for (i in lines.indices) {
+            if (!isContentsLabel(lines[i])) continue
+            val body = StringBuilder()
+            for (j in i + 1 until lines.size) {
+                if (heading.matchEntire(lines[j].trim()) != null) break
+                body.append(lines[j]).append('\n')
+            }
+            return "Содержимое" to body.toString()
+        }
+        return null
+    }
+
+    private fun isContentsLabel(line: String): Boolean {
+        val text = line.trim()
+            .removePrefix("**").removeSuffix("**")
+            .removePrefix("*").removeSuffix("*")
+            .trim()
+            .trimEnd(':')
+            .trim()
+        return text.equals("Содержимое", ignoreCase = true)
     }
 
     /** Ячейка статов строки тайника: колонка «Параметры» или ячейка со свободными строками. */

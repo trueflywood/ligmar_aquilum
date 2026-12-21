@@ -53,8 +53,6 @@ class HomeFragment : Fragment() {
     private lateinit var recognitionResults: LinearLayout
     private lateinit var adviceHeader: TextView
     private lateinit var adviceResults: LinearLayout
-    private lateinit var advicePlacesHeader: TextView
-    private lateinit var advicePlaces: LinearLayout
     private lateinit var adviceDismantleHeader: TextView
     private lateinit var adviceDismantle: LinearLayout
     private lateinit var exportAdviceLog: Button
@@ -121,8 +119,6 @@ class HomeFragment : Fragment() {
         recognitionResults = view.findViewById(R.id.recognitionResults)
         adviceHeader = view.findViewById(R.id.adviceHeader)
         adviceResults = view.findViewById(R.id.adviceResults)
-        advicePlacesHeader = view.findViewById(R.id.advicePlacesHeader)
-        advicePlaces = view.findViewById(R.id.advicePlaces)
         adviceDismantleHeader = view.findViewById(R.id.adviceDismantleHeader)
         adviceDismantle = view.findViewById(R.id.adviceDismantle)
         exportAdviceLog = view.findViewById(R.id.exportAdviceLog)
@@ -411,7 +407,6 @@ class HomeFragment : Fragment() {
             if (!isAdded) return@launch
             outcome.onSuccess { (rows, characterCount, ctxError) ->
                 renderAdviceResults(rows)
-                renderPlaceDecisions(rows)
                 renderDismantleWhy(rows)
                 refreshExportAdviceLogButton()
                 if (!ctxError.isNullOrBlank() && characterCount == 0) {
@@ -532,43 +527,10 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun renderPlaceDecisions(rows: List<Pair<ParsedItem, AdviceOutcome>>) {
-        if (!::advicePlaces.isInitialized) return
-        advicePlaces.removeAllViews()
-        val placesWithItem = rows.mapNotNull { (item, outcome) ->
-            if (outcome.placeDecisions.isEmpty()) null else item to outcome.placeDecisions
-        }
-        if (placesWithItem.isEmpty()) {
-            advicePlacesHeader.visibility = View.GONE
-            advicePlaces.visibility = View.GONE
-            return
-        }
-        advicePlacesHeader.visibility = View.VISIBLE
-        advicePlaces.visibility = View.VISIBLE
-        val inflater = LayoutInflater.from(requireContext())
-        val multi = placesWithItem.size > 1
-        for ((item, places) in placesWithItem) {
-            if (multi) {
-                val label = TextView(requireContext()).apply {
-                    text = getString(
-                        R.string.advice_places_item_header,
-                        item.name?.trim().orEmpty().ifBlank { "предмет" },
-                    )
-                    setPadding(0, 10, 0, 4)
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                }
-                advicePlaces.addView(label)
-            }
-            for (place in places) {
-                advicePlaces.addView(inflatePlaceDecision(inflater, place))
-            }
-        }
-    }
-
     private fun inflatePlaceDecision(
         inflater: LayoutInflater,
         place: PlaceDecision,
-        parent: ViewGroup = advicePlaces,
+        parent: ViewGroup,
         expandCd: Int = R.string.advice_place_expand_cd,
     ): View {
         val view = inflater.inflate(R.layout.item_place_decision, parent, false)
@@ -633,11 +595,6 @@ class HomeFragment : Fragment() {
         adviceResults.removeAllViews()
         adviceHeader.visibility = View.GONE
         adviceResults.visibility = View.GONE
-        if (::advicePlaces.isInitialized) {
-            advicePlaces.removeAllViews()
-            advicePlacesHeader.visibility = View.GONE
-            advicePlaces.visibility = View.GONE
-        }
         if (::adviceDismantle.isInitialized) {
             adviceDismantle.removeAllViews()
             adviceDismantleHeader.visibility = View.GONE

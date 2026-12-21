@@ -135,7 +135,10 @@ class LigmarRepository(
         }
 
         val stash = loadStash(stashNotePath).value
-            ?: Stash(notePath = stashNotePath ?: DEFAULT_STASH_NOTE)
+            ?: Stash(
+                notePath = stashNotePath ?: DEFAULT_STASH_NOTE,
+                noteFound = false,
+            )
 
         val blueprints = loadLibraryBlueprints().value.orEmpty()
         val context = AdviceContext(

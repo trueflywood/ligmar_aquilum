@@ -19,4 +19,8 @@ data class StashItem(
 data class Stash(
     val notePath: String,
     val items: List<StashItem> = emptyList(),
+    /** Заметка из Настроек прочитана. Ложь, если чтение не удалось. */
+    val noteFound: Boolean = true,
+    /** Заголовок или подпись таблицы, из которой взяты вещи: «Содержимое», «Тайник», … */
+    val tableName: String = "",
 )

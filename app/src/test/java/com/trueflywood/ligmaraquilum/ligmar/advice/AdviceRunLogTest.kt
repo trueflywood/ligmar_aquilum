@@ -11,6 +11,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
 import com.trueflywood.ligmaraquilum.ligmar.parse.ItemNoteParser
+import com.trueflywood.ligmaraquilum.ligmar.parse.StashParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -141,6 +142,60 @@ class AdviceRunLogTest {
         assertTrue(log.contains("подсказка сравнения показана: да"))
         assertTrue(log.contains("подсказка против: «Подвеска защиты» (надето у Страж)"))
         assertTrue(log.contains("рюкзак · Воин"))
+        assertTrue(log.contains("--- разбор тайника ---"))
+        assertTrue(log.contains("путь заметки: Ligmar Online/Тайник.md"))
+        assertTrue(log.contains("заметка найдена: да"))
+        assertTrue(log.contains("таблица: "))
+        assertTrue(log.contains("вещь: нет"))
+    }
+
+    @Test
+    fun stash_contents_rows_appear_in_advice_log() {
+        val stash = StashParser.parse(
+            markdown = """
+                # Тайник
+                Заметка склада аккаунта.
+
+                ## Содержимое
+                | Предмет | Качество | Уровень | Слот | Параметры |
+                | --- | --- | --- | --- | --- |
+                | Тяжёлый шлем | Эпический | IV | Голова | Здоровье: 64, Защита: 36 |
+            """.trimIndent(),
+            notePath = "Ligmar Online/Тайник.md",
+        )
+        val candidate = pendantCandidate()
+        val context = sixCharacterContext(
+            priestNeck = EquippedItem(
+                slot = Slot.AMULET,
+                name = "Кулон сопротивления",
+                quality = ItemQuality.RARE,
+                rank = ItemRank.I,
+            ),
+            guardianNeck = EquippedItem(
+                slot = Slot.AMULET,
+                name = "Подвеска защиты",
+                quality = ItemQuality.RARE,
+                rank = ItemRank.III,
+            ),
+            traces = emptyList(),
+        ).copy(stash = stash)
+        val outcome = advisor.evaluateNewItemOutcome(candidate, context)
+        val log = AdviceRunLog.format(
+            appVersion = "0.1.72",
+            runs = listOf(AdviceRunLog.Run(candidate, outcome, context)),
+            recordedAt = Instant.parse("2026-12-21T20:56:00Z"),
+        )
+        val stashBlock = log.substringAfter("--- разбор тайника ---").substringBefore("--- места ---")
+        assertTrue(stashBlock.contains("путь заметки: Ligmar Online/Тайник.md"))
+        assertTrue(stashBlock.contains("заметка найдена: да"))
+        assertTrue(stashBlock.contains("таблица: Содержимое"))
+        assertTrue(stashBlock.contains("имя: Тяжёлый шлем"))
+        assertTrue(stashBlock.contains("качество: Эпический"))
+        assertTrue(stashBlock.contains("уровень: IV"))
+        assertTrue(stashBlock.contains("слот: Шлем"))
+        assertTrue(stashBlock.contains("Здоровье 64"))
+        assertTrue(stashBlock.contains("Защита 36"))
+        assertFalse(stashBlock.contains("пир"))
     }
 
     @Test

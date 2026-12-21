@@ -905,6 +905,36 @@ class GearAdvisorTest {
     }
 
     @Test
+    fun parsed_stronger_stash_item_blocks_growth_stash() {
+        val stash = StashParser.parse(
+            markdown = """
+                # Тайник
+                Заметка склада аккаунта.
+
+                ## Содержимое
+                | Предмет | Качество | Уровень | Слот | Треб. уровень |
+                | --- | --- | --- | --- | ---: |
+                | Волшебные башмаки склада | Легендарный | IV | Сапоги | 26 |
+            """.trimIndent(),
+            notePath = "Ligmar Online/Тайник.md",
+        )
+        val mage = growthMage(level = 23)
+        val item = growthBoots(reqLevel = 26)
+        val advice = advisor.evaluateNewItem(
+            item,
+            AdviceContext(
+                characters = listOf(mage),
+                stash = stash,
+                blueprints = emptyList(),
+            ),
+        )
+        assertTrue(
+            "разобранный тайник уже сильнее, got ${advice.map { it.verdict }}",
+            advice.none { it.verdict == Verdict.STASH || it.verdict == Verdict.KEEP || it.verdict == Verdict.GIVE },
+        )
+    }
+
+    @Test
     fun growth_better_peer_in_backpack_disassemble() {
         val peer = BackpackItem(
             name = "Волшебные башмаки+",

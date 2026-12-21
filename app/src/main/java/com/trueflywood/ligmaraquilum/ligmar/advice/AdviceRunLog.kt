@@ -8,6 +8,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedRequirements
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 import java.time.Instant
 
 /**
@@ -59,6 +60,9 @@ object AdviceRunLog {
         appendLine("требования: ${formatRequirements(item.requirements)}")
 
         appendLine()
+        appendStashParse(run.context.stash)
+
+        appendLine()
         appendLine("--- места ---")
         val places = collectPlaces(item, slot, run.context)
         appendLine("мест: ${places.size}")
@@ -96,6 +100,28 @@ object AdviceRunLog {
             appendLine("текст подсказки: $hint")
         } else if (chosen != null) {
             appendLine("кандидат подсказки (скрыта): «${chosen.name}» (${chosen.location})")
+        }
+    }
+
+    private fun StringBuilder.appendStashParse(stash: Stash) {
+        appendLine("--- разбор тайника ---")
+        appendLine("путь заметки: ${stash.notePath}")
+        appendLine("заметка найдена: ${yesNo(stash.noteFound)}")
+        appendLine("таблица: ${stash.tableName}")
+        appendLine("вещей: ${stash.items.size}")
+        if (stash.items.isEmpty()) {
+            appendLine("вещь: нет")
+            return
+        }
+        for (item in stash.items) {
+            appendLine("вещь:")
+            appendLine("  имя: ${item.name}")
+            appendLine("  качество: ${qualityLabel(item.quality)}")
+            appendLine("  уровень: ${rankLabel(item.rank)}")
+            val slot = item.slotHint ?: Slot.parse(item.name)
+            appendLine("  слот: ${if (slot == Slot.UNKNOWN) "" else slot.displayName}")
+            appendLine("  статы:")
+            appendStats(item.stats, indent = "    ")
         }
     }
 
