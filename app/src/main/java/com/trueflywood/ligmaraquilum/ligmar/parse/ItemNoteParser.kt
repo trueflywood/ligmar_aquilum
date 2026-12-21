@@ -33,6 +33,10 @@ object ItemNoteParser {
         val stats: List<ParsedStat> = emptyList(),
         val gemSockets: GemSockets = GemSockets.NONE,
         val requirements: ParsedRequirements = ParsedRequirements(),
+        /** Исходный markdown, который получил парсер. Нужен логу совета. */
+        val sourceMarkdown: String = "",
+        /** Frontmatter из `read_note`, если API отдал его отдельно от `content`. */
+        val sourceFrontmatter: String? = null,
     )
 
     fun parse(
@@ -110,6 +114,7 @@ object ItemNoteParser {
             stats = stats,
             gemSockets = sockets,
             requirements = requirements,
+            sourceMarkdown = markdown,
         )
     }
 

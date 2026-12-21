@@ -94,14 +94,14 @@ class AdviceRunLogTest {
         )
         val outcome = advisor.evaluateNewItemOutcome(candidate, context)
         val log = AdviceRunLog.format(
-            appVersion = "0.1.66",
+            appVersion = "0.1.67",
             runs = listOf(AdviceRunLog.Run(candidate, outcome, context)),
             recordedAt = Instant.parse("2026-12-21T10:00:00Z"),
         )
 
         assertTrue(kulonStats.any { it.label.contains("Сопротивление") })
         assertTrue(kulonStats.any { it.label.contains("Меткость") })
-        assertTrue(log.contains("версия: 0.1.66"))
+        assertTrue(log.contains("версия: 0.1.67"))
         assertTrue(log.contains("имя: Подвеска защиты"))
         assertTrue(log.contains("слот: Амулет"))
         assertTrue(log.contains("тип: подвеска"))
@@ -121,9 +121,16 @@ class AdviceRunLogTest {
         assertTrue(priestBlock.contains("Меткость"))
         assertFalse(priestBlock.contains("(пусто)"))
         assertFalse(priestBlock.contains("почему статы пустые"))
+        assertTrue(priestBlock.contains("тело заметки:"))
+        assertTrue(priestBlock.contains("| Мощь: 2, Сопротивление: 2, +2"))
+        assertTrue(priestBlock.contains("| Меткость [2 - 4]"))
         assertTrue(log.contains("надето · Страж"))
         assertTrue(log.contains("имя: Подвеска защиты"))
-        assertTrue(log.contains("почему статы пустые: нет таблицы статов"))
+        assertTrue(log.contains("почему статы пустые: нет статов в заметке"))
+        val guardianBlock = log.substringAfter("надето · Страж").substringBefore("рюкзак · Страж")
+        assertTrue(guardianBlock.contains("тело заметки:"))
+        assertTrue(guardianBlock.contains("| # Подвеска защиты"))
+        assertFalse(guardianBlock.contains("Защита"))
         assertTrue(log.contains("[13/13] тайник"))
         assertTrue(log.contains("почему: ${outcome.advice.first().why}"))
         assertTrue(
@@ -209,9 +216,9 @@ class AdviceRunLogTest {
             mkdirs()
         }
         try {
-            val written = AdviceRunLogStore.write(root, "версия: 0.1.66\n")
+            val written = AdviceRunLogStore.write(root, "версия: 0.1.67\n")
             assertEquals("ligmar-advice-log.txt", written.name)
-            assertEquals("версия: 0.1.66\n", AdviceRunLogStore.read(root))
+            assertEquals("версия: 0.1.67\n", AdviceRunLogStore.read(root))
         } finally {
             root.deleteRecursively()
         }

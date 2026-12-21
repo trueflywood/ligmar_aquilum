@@ -241,6 +241,7 @@ object AdviceRunLog {
             if (peer.stats.isEmpty() && trace.appliedStats.isEmpty()) {
                 appendLine("  почему статы пустые: ${trace.emptyStatsReason?.label ?: "неизвестно"}")
             }
+            appendNoteExcerpt(trace)
         } else {
             appendLine("  заметка Aquilum найдена: след не записан")
             appendLine("  путь заметки: ")
@@ -296,6 +297,35 @@ object AdviceRunLog {
                     append("кандидат без Заметности выигрывает у вещи с нею")
                 else -> append("обе с Заметностью или обе без неё — скоринг как раньше")
             }
+        }
+    }
+
+    private fun StringBuilder.appendNoteExcerpt(trace: PeerNoteTrace) {
+        if (!trace.noteFound && trace.noteMarkdown.isBlank() && trace.noteFrontmatter.isNullOrBlank()) {
+            return
+        }
+        appendLine("  разбор заметки: мощь ${trace.noteParsedPower ?: ""}, статов ${trace.noteParsedStatCount}")
+        val body = trace.noteMarkdown
+        appendLine("  тело заметки: ${body.length} симв.")
+        appendExcerptLines(body)
+        val frontmatter = trace.noteFrontmatter
+        if (!frontmatter.isNullOrBlank()) {
+            appendLine("  frontmatter заметки:")
+            appendExcerptLines(frontmatter)
+        }
+    }
+
+    private fun StringBuilder.appendExcerptLines(text: String, maxChars: Int = 800) {
+        if (text.isBlank()) {
+            appendLine("    | (пусто)")
+            return
+        }
+        val clipped = if (text.length > maxChars) text.take(maxChars) else text
+        for (line in clipped.lines()) {
+            appendLine("    | $line")
+        }
+        if (text.length > maxChars) {
+            appendLine("    | …")
         }
     }
 

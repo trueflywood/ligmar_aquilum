@@ -25,11 +25,15 @@ data class PeerNoteTrace(
     val appliedPower: Int? = null,
     val appliedStats: List<ParsedStat> = emptyList(),
     val emptyStatsReason: EmptyStatsReason? = null,
+    val noteParsedPower: Int? = null,
+    val noteParsedStatCount: Int = 0,
+    val noteMarkdown: String = "",
+    val noteFrontmatter: String? = null,
 ) {
     enum class EmptyStatsReason(val label: String) {
         NOTE_MISSING("заметка не найдена"),
         NOTE_UNREADABLE("заметку не удалось прочитать"),
-        NO_STATS_TABLE("нет таблицы статов"),
+        NO_STATS_TABLE("нет статов в заметке"),
         QUALITY_TIER_MISMATCH("quality×tier не совпал"),
     }
 
@@ -76,12 +80,16 @@ data class PeerNoteTrace(
                 appliedPower = appliedPower,
                 appliedStats = appliedStats,
                 emptyStatsReason = if (appliedStats.isEmpty()) reason else null,
+                noteParsedPower = note?.power,
+                noteParsedStatCount = note?.stats?.size ?: 0,
+                noteMarkdown = note?.sourceMarkdown.orEmpty(),
+                noteFrontmatter = note?.sourceFrontmatter,
             )
         }
 
         /**
          * Совпадение снимка заметки с вещью. null — сверять нечего
-         * (заметки нет или в ней нет таблицы статов).
+         * (заметки нет или в ней нет разобранных статов).
          */
         fun qualityTierMatch(
             note: ItemNoteParser.ItemNote?,

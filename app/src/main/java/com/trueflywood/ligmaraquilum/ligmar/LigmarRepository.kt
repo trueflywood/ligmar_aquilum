@@ -322,16 +322,16 @@ class LigmarRepository(
     }
 
     fun loadItemNote(notePath: String): Result<ItemNoteParser.ItemNote> {
-        val markdown = readMarkdown(notePath) ?: return Result(
+        val payload = readNotePayload(notePath) ?: return Result(
             error = "Не удалось прочитать $notePath",
         )
         val name = notePath.substringAfterLast('/').removeSuffix(".md")
         return Result(
             value = ItemNoteParser.parse(
-                markdown = markdown,
+                markdown = payload.content,
                 notePath = notePath,
                 fallbackName = name,
-            ),
+            ).copy(sourceFrontmatter = payload.frontmatter),
         )
     }
 
@@ -444,6 +444,18 @@ class LigmarRepository(
         return extractContent(response)
     }
 
+    private data class NotePayload(
+        val content: String,
+        val frontmatter: String? = null,
+    )
+
+    private fun readNotePayload(notePath: String): NotePayload? {
+        val response = api.readNote(note = notePath)
+        if (!response.ok) return null
+        val content = extractContent(response) ?: return null
+        return NotePayload(content = content, frontmatter = extractFrontmatter(response))
+    }
+
     private fun extractContent(response: AquilumApi.Response): String? {
         when (val result = response.result) {
             is String -> return result
@@ -458,6 +470,15 @@ class LigmarRepository(
         }
         // fallback: весь json result как текст не используем
         return null
+    }
+
+    private fun extractFrontmatter(response: AquilumApi.Response): String? {
+        val result = response.result as? JSONObject ?: return null
+        val direct = result.opt("frontmatter")
+        val nested = result.optJSONArray("notes")?.optJSONObject(0)?.opt("frontmatter")
+        val value = direct ?: nested ?: return null
+        val text = value.toString().trim()
+        return text.takeIf { it.isNotEmpty() && it != "null" && it != "{}" }
     }
 
     companion object {

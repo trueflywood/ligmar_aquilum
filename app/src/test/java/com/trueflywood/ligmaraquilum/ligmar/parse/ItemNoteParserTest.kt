@@ -78,6 +78,7 @@ class ItemNoteParserTest {
         )
 
         assertEquals("Кулон сопротивления", note.name)
+        assertEquals(md, note.sourceMarkdown)
         assertEquals(2, note.power)
         assertEquals(ItemQuality.UNKNOWN, note.quality)
         assertEquals(ItemRank.UNKNOWN, note.tier)
