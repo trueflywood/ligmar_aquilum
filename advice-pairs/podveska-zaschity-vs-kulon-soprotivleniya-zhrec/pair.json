@@ -1,0 +1,56 @@
+{
+  "id": "podveska-zaschity-vs-kulon-soprotivleniya-zhrec",
+  "screenshot": "screenshot.jpg",
+  "sourceNote": "Owner comparison, 2026-12-21. Candidate Подвеска защиты Rare III vs equipped Кулон сопротивления Rare I on Жрец. Both cards: Шея.",
+  "common": {
+    "slot": "Шея"
+  },
+  "items": {
+    "upper": {
+      "role": "candidate",
+      "ui": "Надеть",
+      "name": "Подвеска защиты",
+      "slot": "Шея",
+      "quality": "Редкий",
+      "tier": "III",
+      "power": 56,
+      "stats": {
+        "defense": { "kind": "BASE", "value": 34 },
+        "health": { "kind": "AFFIX", "value": 27, "range": [20, 40] },
+        "visibility": { "kind": "AFFIX", "value": 5, "range": [2, 8], "label": "Заметность" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": 15
+      },
+      "focus": ["defense", "health", "visibility"]
+    },
+    "lower": {
+      "role": "equipped",
+      "ui": "НАДЕТО",
+      "name": "Кулон сопротивления",
+      "slot": "Шея",
+      "quality": "Редкий",
+      "tier": "I",
+      "power": 2,
+      "stats": {
+        "resistance": { "kind": "BASE", "value": 2, "label": "Сопротивление" },
+        "accuracy": { "kind": "AFFIX", "value": 2, "range": [2, 4], "label": "Меткость" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": 3
+      },
+      "focus": ["resistance", "accuracy"]
+    }
+  },
+  "verdicts": [
+    {
+      "character": "Жрец",
+      "prefers": "upper",
+      "reason": "на маленьких уровнях надевают то, что сейчас сильнее; этот слабый кулон пока хуже подвески"
+    }
+  ],
+  "ownerVerdict": "Пара полезна для решений. На маленьких уровнях надевают то, что сейчас сильнее. Ближе к 30 уровню собирают по стилю: жрецу, магу и лучнику нужен Кулон сопротивления с ВА (время активации). Пока персонажи маленькие, надевают то, что сильнее выпало. Заметность остаётся плохим статом против сравнимой подвески без неё, но этот слабый кулон пока хуже подвески.",
+  "scoringUnchanged": true
+}
