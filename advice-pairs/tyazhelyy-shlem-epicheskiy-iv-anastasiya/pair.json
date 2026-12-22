@@ -1,0 +1,110 @@
+{
+  "id": "tyazhelyy-shlem-epicheskiy-iv-anastasiya",
+  "screenshot": "screenshot.jpg",
+  "sourceScreenshots": ["helmet-1.jpg", "helmet-2.jpg", "helmet-3.jpg"],
+  "sourceNote": "Anastasia comparison, 2026-12-22. Three separate cards of Тяжёлый шлем, Epic IV, no enchant. Question: which is better. screenshot.jpg is a left-to-right composite of helmet-1, helmet-2, helmet-3. Health (+24) on each card is an inventory compare delta vs equipped, not an item stat.",
+  "common": {
+    "name": "Тяжёлый шлем",
+    "slot": "Голова",
+    "quality": "Эпический",
+    "tier": "IV",
+    "enchant": null,
+    "baseHealth": 64
+  },
+  "items": {
+    "helmet1": {
+      "role": "candidate",
+      "ui": "Надеть",
+      "screenshot": "helmet-1.jpg",
+      "name": "Тяжёлый шлем",
+      "slot": "Голова",
+      "quality": "Эпический",
+      "tier": "IV",
+      "power": 204,
+      "emptySockets": 0,
+      "stats": {
+        "health": { "kind": "BASE", "value": 64, "label": "Здоровье" },
+        "evasion": { "kind": "AFFIX", "value": 29, "range": [9, 30], "label": "Уклонение" },
+        "visibility": { "kind": "AFFIX", "value": 7, "range": [2, 8], "label": "Заметность" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": 22,
+        "strength": 37
+      },
+      "focus": ["evasion", "visibility"]
+    },
+    "helmet2": {
+      "role": "candidate",
+      "ui": "Надеть",
+      "screenshot": "helmet-2.jpg",
+      "name": "Тяжёлый шлем",
+      "slot": "Голова",
+      "quality": "Эпический",
+      "tier": "IV",
+      "power": 202,
+      "emptySockets": 2,
+      "stats": {
+        "health": { "kind": "BASE", "value": 64, "label": "Здоровье" },
+        "defense": { "kind": "AFFIX", "value": 42, "range": [12, 45], "label": "Защита" },
+        "healthAffix": { "kind": "AFFIX", "value": 40, "range": [20, 50], "label": "Здоровье" },
+        "visibility": { "kind": "AFFIX", "value": 2, "range": [2, 8], "label": "Заметность" }
+      },
+      "requirements": {
+        "world": null,
+        "level": null,
+        "requirementsNote": "Блок «Требования» обрезан: после заголовка видны только обрывки строки."
+      },
+      "focus": ["defense", "health", "visibility"]
+    },
+    "helmet3": {
+      "role": "candidate",
+      "ui": "Надеть",
+      "screenshot": "helmet-3.jpg",
+      "name": "Тяжёлый шлем",
+      "slot": "Голова",
+      "quality": "Эпический",
+      "tier": "IV",
+      "power": 208,
+      "emptySockets": 1,
+      "stats": {
+        "health": { "kind": "BASE", "value": 64, "label": "Здоровье" },
+        "defense": { "kind": "AFFIX", "value": 36, "range": [12, 45], "label": "Защита" },
+        "evasion": { "kind": "AFFIX", "value": 29, "range": [9, 30], "label": "Уклонение" },
+        "resistance": { "kind": "AFFIX", "value": 67, "range": [22, 80], "label": "Сопротивление" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": null,
+        "levelNote": "Строка после «Мир: I» обрезана снизу; целиком не читается."
+      },
+      "focus": ["defense", "evasion", "resistance"]
+    }
+  },
+  "verdicts": [
+    {
+      "order": 1,
+      "item": "helmet1",
+      "text": "Уклон и заметность сразу мусор."
+    },
+    {
+      "order": 2,
+      "item": "helmet3",
+      "text": "Защита, уклон, сопра уместно оставить."
+    },
+    {
+      "order": 3,
+      "item": "helmet2",
+      "character": "Страж",
+      "text": "Защита, здоровье, заметность можно стражу."
+    },
+    {
+      "order": 4,
+      "item": "helmet3",
+      "character": "Воин",
+      "text": "Защита и сопра это идеальный вариант для этой шмотки, третий стат воину тоже полезен."
+    }
+  ],
+  "ownerVerdict": "Анастасия: шлем 1 (Уклонение и Заметность) сразу мусор; шлем 3 (Защита, Уклонение, Сопротивление) уместно оставить, Защита и Сопротивление — идеальный вариант для этой вещи, третий стат воину тоже полезен; шлем 2 (Защита, Здоровье, Заметность) можно отдать стражу.",
+  "scoringUnchanged": true
+}

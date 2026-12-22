@@ -29,6 +29,13 @@
       "screenshot": "podveska-zaschity-vs-kulon-soprotivleniya-zhrec/screenshot.jpg",
       "json": "podveska-zaschity-vs-kulon-soprotivleniya-zhrec/pair.json",
       "note": "podveska-zaschity-vs-kulon-soprotivleniya-zhrec/note.md"
+    },
+    {
+      "id": "tyazhelyy-shlem-epicheskiy-iv-anastasiya",
+      "path": "tyazhelyy-shlem-epicheskiy-iv-anastasiya",
+      "screenshot": "tyazhelyy-shlem-epicheskiy-iv-anastasiya/screenshot.jpg",
+      "json": "tyazhelyy-shlem-epicheskiy-iv-anastasiya/pair.json",
+      "note": "tyazhelyy-shlem-epicheskiy-iv-anastasiya/note.md"
     }
   ]
 }
