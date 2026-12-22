@@ -10,7 +10,7 @@ Kotlin Android-приложение: **скрин предмета → расп�
 4. База фикстур скринов предметов (`screenshots/items/`) — по [`.cursor/skills/ligmar-ocr-fixtures/SKILL.md`](.cursor/skills/ligmar-ocr-fixtures/SKILL.md) (пути, файлы, подсчёт: папки вариантов **и** кадры `full`/`full_a`/`top`/`bottom`; из любого источника, не только багфиксы).
 5. Баги OCR/parse и GitHub APK-релизы — строго по [`.cursor/skills/ligmar-ocr-release/SKILL.md`](.cursor/skills/ligmar-ocr-release/SKILL.md) (сначала fixture, все screenshot fixtures, прямая ссылка на APK + оба счётчика: варианты и кадры).
 6. Изменения `GearAdvisor` / правил совета — по [`.cursor/skills/ligmar-gear-advice/SKILL.md`](.cursor/skills/ligmar-gear-advice/SKILL.md); если новые правила ломают старые тесты — спросить, не править тесты молча.
-7. Пары сравнений для калибровки весов — [`advice-pairs/`](advice-pairs/README.md). Не подключать библиотеку к скорингу `GearAdvisor`, пока владелец явно не попросит калибровку.
+7. Пары сравнений для калибровки весов — [`advice-pairs/`](advice-pairs/README.md). Калибровка весов `AdviceProfiles` — по [`.cursor/skills/ligmar-weight-calibration/SKILL.md`](.cursor/skills/ligmar-weight-calibration/SKILL.md), и только после новых сравнений или явной просьбы владельца. Приложение по-прежнему не читает пары во время совета: библиотеку к скорингу `GearAdvisor` не подключать.
 
 ## Стек и границы
 
