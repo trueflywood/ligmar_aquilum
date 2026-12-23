@@ -1,6 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.advice
 
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
+import com.trueflywood.ligmaraquilum.ligmar.model.GearSetFit
 import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
@@ -56,8 +57,8 @@ class GearAdvisor {
                 ItemScore.isMildUpgrade(fit.itemScore, fit.equippedScore) &&
                 !accountReserveDominates(item, slot, fit.character, contextResolved)
         }
-        // Мягкое окно роста: класс/статы ок, не хватает только уровня (или мира от уровня);
-        // есть апгрейд «на вырост»; keep-better только среди того же req-уровня, слота и типа.
+        // Мягкое окно роста: свой сет/тип, класс и сила ок, не хватает только уровня
+        // (или мира от уровня); keep-better среди того же req-уровня, слота и типа.
         val growthFit = candidates
             .filter { isSoftGrowthCandidate(it) }
             .filter { !growthReserveDominates(item, slot, it.character, contextResolved) }
@@ -221,6 +222,7 @@ class GearAdvisor {
             val equippedStats = equipped?.stats.orEmpty()
             val better = pool
                 .filter { sameSlot(it.slot, slot) }
+                .filter { GearSetFit.fits(card, slot, it.name, null) }
                 .map { poolItem ->
                     val compared = if (equipped == null) {
                         StatBlend.Scores(
@@ -327,7 +329,7 @@ class GearAdvisor {
         slot: Slot,
         context: AdviceContext,
     ): CharacterFit? {
-        val failed = listFailedRequirements(item.requirements, card)
+        val failed = listFailedRequirements(item, slot, card)
         val equipped = when (slot) {
             Slot.UNKNOWN, Slot.OTHER, Slot.POTION -> null
             else -> card.equipped.firstOrNull { sameSlot(it.slot, slot) }
@@ -364,18 +366,21 @@ class GearAdvisor {
     }
 
     /**
-     * Какие требования не проходит персонаж (класс / уровень / мир / статы).
+     * Какие требования не проходит персонаж (класс / сет / тип / уровень / мир / статы).
      * Пустой список = проходит все известные гейты.
      */
     private fun listFailedRequirements(
-        req: ParsedRequirements,
+        item: ParsedItem,
+        slot: Slot,
         card: CharacterCard,
     ): List<String> {
+        val req = item.requirements
         val failed = ArrayList<String>()
         if (!LigmarClassMatcher.characterMatches(req.classes, card) && req.classes.isNotEmpty()) {
             val who = LigmarClassMatcher.characterClass(card) ?: card.role ?: card.name
             failed += "класс (нужен ${req.classes.joinToString("/")}, у персонажа $who)"
         }
+        GearSetFit.mismatchReason(card, slot, item.name, item.kind)?.let { failed += it }
         val level = card.level
         if (req.level != null && level != null && level < req.level) {
             failed += "уровень (нужен ${req.level}, у персонажа $level)"
@@ -389,7 +394,13 @@ class GearAdvisor {
         }
         fun checkStat(label: String, need: Int?) {
             if (need == null) return
-            val have = card.stats.totalOrBase(label) ?: return
+            val have = card.stats.totalOrBase(label)
+            if (have == null) {
+                // Требование силы/ловкости/интеллекта есть, а стат персонажа неизвестен:
+                // рост и выдача не открываются — нельзя считать требование выполненным.
+                failed += "$label (нужно $need, у персонажа нет данных)"
+                return
+            }
             if (have < need) {
                 failed += "$label (нужно $need, у персонажа $have)"
             }
@@ -728,8 +739,10 @@ class GearAdvisor {
     }
 
     /**
-     * Soft growth: класс/статы проходят, блокирует только уровень (и/или мир от уровня),
+     * Soft growth: свой сет/тип и класс/статы (включая силу) проходят,
+     * блокирует только уровень (и/или мир от уровня),
      * и вещь будет апгрейдом относительно надетого.
+     * Чужой сет/тип и невыполненная сила окно роста не открывают.
      */
     private fun isSoftGrowthCandidate(fit: CharacterFit): Boolean {
         if (fit.meetsRequirements) return false

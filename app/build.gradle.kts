@@ -16,8 +16,8 @@ android {
         applicationId = "com.trueflywood.ligmaradvisor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 73
-        versionName = "0.1.72"
+        versionCode = 74
+        versionName = "0.1.73"
     }
 
     signingConfigs {

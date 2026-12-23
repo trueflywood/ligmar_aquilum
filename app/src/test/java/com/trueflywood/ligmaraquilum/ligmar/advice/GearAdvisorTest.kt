@@ -1392,6 +1392,298 @@ class GearAdvisorTest {
         )
     }
 
+    @Test
+    fun heavy_helmet_epic_iv_wrong_set_and_weaker_roll_disassemble() {
+        // Лог 0.1.72: Тяжёлый шлем Эпический IV, уклонение 29, заметность 7, без сопротивления.
+        // Лучник 20, сила 24+1, лёгкое наголовье; в тайнике своё Эпический IV.
+        // Воин/Страж уже держат более сильные тяжёлые IV. Чертёж открыт 0/14.
+        val item = ParsedItem(
+            name = "Тяжёлый шлем",
+            slot = Slot.HELMET,
+            kind = "шлем",
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            power = 204,
+            stats = listOf(
+                ParsedStat("health", "Здоровье", value = 64.0, kind = StatKind.BASE),
+                ParsedStat("evasion", "Уклонение", value = 29.0, kind = StatKind.AFFIX),
+                ParsedStat("visibility", "Заметность", value = 7.0, kind = StatKind.AFFIX),
+            ),
+            requirements = ParsedRequirements(
+                world = ItemRank.I,
+                level = 22,
+                strength = 37,
+            ),
+        )
+        val mage = helmetCard(
+            name = "Маг(PvE)",
+            role = "Маг",
+            level = 30,
+            stats = Stats(listOf(StatLine("Интеллект", total = 80), StatLine("Сила", total = 20))),
+            equipped = EquippedItem(
+                slot = Slot.HELMET,
+                name = "Волшебный капюшон",
+                quality = ItemQuality.EPIC,
+                rank = ItemRank.IV,
+                power = 201,
+                stats = listOf(
+                    ParsedStat("mana", "Мана", value = 78.0, kind = StatKind.BASE),
+                    ParsedStat("defense", "Защита", value = 33.0, kind = StatKind.AFFIX),
+                    ParsedStat("mana", "Мана", value = 47.0, kind = StatKind.AFFIX),
+                    ParsedStat("resistance", "Сопротивление", value = 68.0, kind = StatKind.AFFIX),
+                ),
+            ),
+        )
+        val warriorCard = helmetCard(
+            name = "Воин",
+            role = "Воин",
+            level = 30,
+            stats = Stats(
+                listOf(
+                    StatLine("Сила", base = 40, fromGear = 10, total = 50),
+                ),
+            ),
+            equipped = EquippedItem(
+                slot = Slot.HELMET,
+                name = "Тяжёлый шлем",
+                quality = ItemQuality.EPIC,
+                rank = ItemRank.III,
+                power = 85,
+                stats = listOf(
+                    ParsedStat("health", "Здоровье", value = 40.0, kind = StatKind.BASE),
+                    ParsedStat("healthRegen", "Восст. здоровья", value = 1.0, kind = StatKind.AFFIX),
+                    ParsedStat("physicalDamageTaken", "Получаемый физ. урон", value = -1.0, kind = StatKind.AFFIX),
+                ),
+            ),
+            backpack = listOf(
+                BackpackItem(
+                    name = "Тяжёлый шлем",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.IV,
+                    slotHint = Slot.HELMET,
+                    itemType = "шлем",
+                    stats = listOf(
+                        ParsedStat("health", "Здоровье", value = 64.0, kind = StatKind.BASE),
+                        ParsedStat("defense", "Защита", value = 36.0, kind = StatKind.AFFIX),
+                        ParsedStat("evasion", "Уклонение", value = 29.0, kind = StatKind.AFFIX),
+                        ParsedStat("resistance", "Сопротивление", value = 67.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+            ),
+        )
+        val assassin = helmetCard(
+            name = "Убийца",
+            role = "Убийца",
+            level = 30,
+            stats = Stats(listOf(StatLine("Ловкость", total = 70), StatLine("Сила", total = 20))),
+            equipped = EquippedItem(
+                slot = Slot.HELMET,
+                name = "Лёгкое наголовье",
+                quality = ItemQuality.EPIC,
+                rank = ItemRank.III,
+                power = 333,
+                stats = listOf(
+                    ParsedStat("evasion", "Уклонение", value = 24.0, kind = StatKind.BASE),
+                    ParsedStat("health", "Здоровье", value = 42.0, kind = StatKind.AFFIX),
+                    ParsedStat("defense", "Защита", value = 17.0, kind = StatKind.AFFIX),
+                    ParsedStat("physicalDamageTaken", "Получаемый физ. урон", value = -1.0, kind = StatKind.AFFIX),
+                ),
+            ),
+        )
+        val archer = helmetCard(
+            name = "Лучник",
+            role = "Лучник",
+            level = 20,
+            recommendedBuild = "кожаный сет",
+            stats = Stats(
+                listOf(
+                    StatLine("Сила", base = 24, fromGear = 1, total = 25),
+                    StatLine("Ловкость", total = 60),
+                ),
+            ),
+            equipped = EquippedItem(
+                slot = Slot.HELMET,
+                name = "Лёгкое наголовье",
+                quality = ItemQuality.EPIC,
+                rank = ItemRank.II,
+                power = 25,
+                stats = listOf(
+                    ParsedStat("evasion", "Уклонение", value = 14.0, kind = StatKind.BASE),
+                    ParsedStat("evasion", "Уклонение", value = 10.0, kind = StatKind.AFFIX),
+                    ParsedStat("intellect", "Интеллект", value = 1.0, kind = StatKind.AFFIX),
+                    ParsedStat("resistance", "Сопротивление", value = 43.0, kind = StatKind.AFFIX),
+                ),
+            ),
+        )
+        val priest = helmetCard(
+            name = "Жрец",
+            role = "Жрец",
+            level = 28,
+            stats = Stats(listOf(StatLine("Интеллект", total = 70), StatLine("Сила", total = 18))),
+            equipped = EquippedItem(
+                slot = Slot.HELMET,
+                name = "Волшебный капюшон",
+                quality = ItemQuality.RARE,
+                rank = ItemRank.III,
+                power = 55,
+                stats = listOf(
+                    ParsedStat("mana", "Мана", value = 44.0, kind = StatKind.BASE),
+                    ParsedStat("health", "Здоровье", value = 5.0, kind = StatKind.AFFIX),
+                    ParsedStat("intellect", "Интеллект", value = 1.0, kind = StatKind.AFFIX),
+                ),
+            ),
+        )
+        val guardian = helmetCard(
+            name = "Страж",
+            role = "Страж",
+            level = 30,
+            stats = Stats(listOf(StatLine("Сила", total = 45), StatLine("Живучесть", total = 70))),
+            equipped = EquippedItem(
+                slot = Slot.HELMET,
+                name = "Тяжёлый шлем",
+                quality = ItemQuality.EPIC,
+                rank = ItemRank.III,
+                power = 81,
+                stats = listOf(
+                    ParsedStat("health", "Здоровье", value = 40.0, kind = StatKind.BASE),
+                    ParsedStat("defense", "Защита", value = 7.0, kind = StatKind.AFFIX),
+                    ParsedStat("requirementsReduction", "Требования", value = -10.0, kind = StatKind.AFFIX),
+                ),
+            ),
+            backpack = listOf(
+                BackpackItem(
+                    name = "Тяжёлый шлем",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.IV,
+                    slotHint = Slot.HELMET,
+                    itemType = "шлем",
+                    stats = listOf(
+                        ParsedStat("health", "Здоровье", value = 64.0, kind = StatKind.BASE),
+                        ParsedStat("resistance", "Сопротивление", value = 31.0, kind = StatKind.AFFIX),
+                        ParsedStat("visibility", "Заметность", value = 2.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+            ),
+        )
+        val stashItems = Stash(
+            notePath = "Ligmar Online/Тайник.md",
+            items = listOf(
+                StashItem(
+                    name = "Лёгкое наголовье",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.I,
+                    slotHint = Slot.HELMET,
+                    itemType = "наголовье",
+                    stats = listOf(
+                        ParsedStat("evasion", "Уклонение", value = 6.0, kind = StatKind.BASE),
+                        ParsedStat("health", "Здоровье", value = 5.0, kind = StatKind.AFFIX),
+                        ParsedStat("healthRegen", "Восст. здоровья", value = 1.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+                StashItem(
+                    name = "Тяжёлый шлем",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.IV,
+                    slotHint = Slot.HELMET,
+                    itemType = "шлем",
+                    stats = listOf(
+                        ParsedStat("health", "Здоровье", value = 64.0, kind = StatKind.BASE),
+                        ParsedStat("defense", "Защита", value = 42.0, kind = StatKind.AFFIX),
+                        ParsedStat("health", "Здоровье", value = 40.0, kind = StatKind.AFFIX),
+                        ParsedStat("visibility", "Заметность", value = 2.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+                StashItem(
+                    name = "Лёгкое наголовье",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.IV,
+                    slotHint = Slot.HELMET,
+                    itemType = "наголовье",
+                    sockets = GemSockets(total = 3, empty = 3),
+                    reqLevel = 22,
+                    stats = listOf(
+                        ParsedStat("evasion", "Уклонение", value = 36.0, kind = StatKind.BASE),
+                        ParsedStat("resistance", "Сопротивление", value = 83.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+                StashItem(
+                    name = "Волшебный капюшон",
+                    quality = ItemQuality.RARE,
+                    rank = ItemRank.II,
+                    slotHint = Slot.HELMET,
+                    itemType = "капюшон",
+                    stats = listOf(
+                        ParsedStat("mana", "Мана", value = 22.0, kind = StatKind.BASE),
+                        ParsedStat("health", "Здоровье", value = 20.0, kind = StatKind.AFFIX),
+                        ParsedStat("defense", "Защита", value = 7.0, kind = StatKind.AFFIX),
+                        ParsedStat("evasion", "Уклонение", value = 4.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+            ),
+        )
+        val outcome = advisor.evaluateNewItemOutcome(
+            item,
+            AdviceContext(
+                characters = listOf(mage, warriorCard, assassin, archer, priest, guardian),
+                stash = stashItems,
+                blueprints = listOf(
+                    BlueprintRef(
+                        name = "Чертёж: Тяжёлый шлем",
+                        notePath = "Ligmar Online/Библиотека/Тяжёлый шлем.md",
+                        closed = false,
+                        relatedItemHint = "Тяжёлый шлем",
+                        recordedAffixes = emptyList(),
+                    ),
+                ),
+                selectedCharacter = "Воин",
+            ),
+        )
+        val top = outcome.advice.first()
+        assertEquals(
+            "чужой тяжёлый шлем при открытом чертеже должен разбираться, got ${top.verdict}: ${top.why}",
+            Verdict.DISASSEMBLE,
+            top.verdict,
+        )
+        assertTrue(
+            "не отдавать лучнику, got ${top.whomOrWhere} ${top.verdict}",
+            top.whomOrWhere != "Лучник" && top.verdict != Verdict.GIVE && top.verdict != Verdict.KEEP,
+        )
+        assertTrue(
+            "why should mention blueprint or unused, got: ${top.why}",
+            top.why.contains("Библиотек") || top.why.contains("чертёж") || top.why.contains("Чертёж"),
+        )
+        val archerPlace = outcome.placeDecisions.first { it.title == "Лучник" }
+        assertTrue(
+            "лучник не должен проходить сет/тип/требования, got: ${archerPlace.summary} / ${archerPlace.detail}",
+            archerPlace.summary.contains("не подходит") &&
+                (
+                    archerPlace.detail.contains("тип") ||
+                        archerPlace.detail.contains("сет") ||
+                        archerPlace.detail.contains("Сила") ||
+                        archerPlace.detail.contains("уровень")
+                    ),
+        )
+    }
+
+    private fun helmetCard(
+        name: String,
+        role: String,
+        level: Int,
+        stats: Stats,
+        equipped: EquippedItem,
+        backpack: List<BackpackItem> = emptyList(),
+        recommendedBuild: String? = null,
+    ): CharacterCard = CharacterCard(
+        name = name,
+        notePath = "Ligmar Online/Персонажи/$name.md",
+        role = role,
+        level = level,
+        recommendedBuild = recommendedBuild,
+        stats = stats,
+        equipped = listOf(equipped),
+        backpack = backpack,
+    )
+
     private fun readFixture(path: String): String {
         val stream = requireNotNull(javaClass.classLoader?.getResourceAsStream(path)) {
             "fixture missing: $path"

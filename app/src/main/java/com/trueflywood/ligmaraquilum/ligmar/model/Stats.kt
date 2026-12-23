@@ -16,6 +16,13 @@ data class Stats(
 
     fun totalOrBase(name: String): Int? {
         val line = byName(name) ?: return null
-        return line.total ?: line.base
+        line.total?.let { return it }
+        val base = line.base
+        val gear = line.fromGear
+        return when {
+            base != null && gear != null -> base + gear
+            base != null -> base
+            else -> gear
+        }
     }
 }
