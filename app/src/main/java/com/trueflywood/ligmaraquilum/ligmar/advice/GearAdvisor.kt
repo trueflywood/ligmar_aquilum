@@ -143,21 +143,6 @@ class GearAdvisor {
                         priority = 50,
                     )
                 }
-                // Если IV и разбор не сработал, но есть открытый чертёж — всё равно намекнуть разобрать.
-                if (disassemble == null && isTierIv(item) && hasOpenBlueprint(item, contextResolved)) {
-                    val open = findOpenBlueprint(item, contextResolved)
-                    advice.add(
-                        0,
-                        Advice(
-                            verdict = Verdict.DISASSEMBLE,
-                            title = Verdict.DISASSEMBLE.displayName,
-                            why = formatDismantleAdviceWhy(item, open, missing = false),
-                            whomOrWhere = "Библиотека",
-                            itemName = name,
-                            priority = 95,
-                        ),
-                    )
-                }
             }
         }
 
@@ -435,34 +420,43 @@ class GearAdvisor {
     }
 
     private fun shouldDisassemble(item: ParsedItem, context: AdviceContext): Advice? {
-        if (!isTierIv(item)) return null
-        val open = findOpenBlueprint(item, context)
-        val none = context.blueprints.none { blueprintMatches(item, it) }
-        return when {
-            open != null || none -> Advice(
+        if (!isDisassembleRank(item)) return null
+        val matched = findMatchingBlueprint(item, context)
+        if (matched == null) {
+            return Advice(
                 verdict = Verdict.DISASSEMBLE,
                 title = Verdict.DISASSEMBLE.displayName,
-                why = formatDismantleAdviceWhy(item, open, missing = none && open == null),
+                why = formatDismantleAdviceWhy(item, blueprint = null, missingBlueprint = true),
                 whomOrWhere = "Библиотека",
                 priority = 95,
             )
-            else -> null
         }
+        val missingAffixes = affixesMissingFromBlueprint(item, matched)
+        if (missingAffixes.isEmpty()) return null
+        return Advice(
+            verdict = Verdict.DISASSEMBLE,
+            title = Verdict.DISASSEMBLE.displayName,
+            why = formatDismantleAdviceWhy(item, blueprint = matched, missingBlueprint = false),
+            whomOrWhere = "Библиотека",
+            priority = 95,
+        )
     }
 
     private fun formatDismantleAdviceWhy(
         item: ParsedItem,
-        open: BlueprintRef?,
-        missing: Boolean,
+        blueprint: BlueprintRef?,
+        missingBlueprint: Boolean,
     ): String = buildString {
-        append("Ранг IV. ")
+        append("Ранг ")
+        append(resolveParsedRank(item).label)
+        append(". ")
         when {
-            missing ->
+            missingBlueprint ->
                 append("В Библиотеке нет чертежа под «${item.name ?: "предмет"}».")
-            open != null ->
-                append("Чертёж «${open.name}» в Библиотеке ещё не закрыт — разберите на фрагменты.")
+            blueprint != null ->
+                append("Чертёж «${blueprint.name}» в Библиотеке.")
         }
-        val missingAffixes = affixesMissingFromBlueprint(item, open)
+        val missingAffixes = affixesMissingFromBlueprint(item, blueprint)
         if (missingAffixes.isNotEmpty()) {
             append(" Аффиксы не в чертеже: ")
             append(missingAffixes.joinToString(", "))
@@ -525,16 +519,14 @@ class GearAdvisor {
         context: AdviceContext,
         adviceWhy: String,
     ): PlaceDecision {
-        val open = findOpenBlueprint(item, context)
-        val matched = context.blueprints.firstOrNull { blueprintMatches(item, it) }
+        val matched = findMatchingBlueprint(item, context)
         val missing = matched == null
-        val missingAffixes = affixesMissingFromBlueprint(item, open ?: matched?.takeIf { !it.closed })
+        val missingAffixes = affixesMissingFromBlueprint(item, matched)
         val summary = when {
             missing -> "нет чертежа в Библиотеке"
-            open != null && missingAffixes.isNotEmpty() ->
-                "открытый чертёж; аффиксы не в чертеже (${missingAffixes.size})"
-            open != null -> "открытый чертёж «${open.name}»"
-            else -> "разбор по политике IV"
+            missingAffixes.isNotEmpty() ->
+                "чертёж есть; аффиксы не в чертеже (${missingAffixes.size})"
+            else -> "разбор по политике IV+"
         }
         val detail = buildString {
             append(adviceWhy)
@@ -542,22 +534,17 @@ class GearAdvisor {
             when {
                 missing ->
                     append("Сопоставление с Библиотекой: чертеж под «${item.name ?: "предмет"}» не найден.")
-                open != null -> {
-                    append("Чертёж: «${open.name}»")
-                    if (open.notePath.isNotBlank()) append(" (${open.notePath})")
-                    append(", статус: открыт.")
-                    if (open.recordedAffixes.isNotEmpty()) {
+                else -> {
+                    append("Чертёж: «${matched.name}»")
+                    if (matched.notePath.isNotBlank()) append(" (${matched.notePath})")
+                    append(".")
+                    if (matched.recordedAffixes.isNotEmpty()) {
                         append("\nУже в чертеже: ")
-                        append(open.recordedAffixes.joinToString(", "))
+                        append(matched.recordedAffixes.joinToString(", "))
                         append(".")
                     } else {
                         append("\nВ заметке чертежа аффиксы ещё не отмечены.")
                     }
-                }
-                else -> {
-                    // missing=false ⇒ matched != null; open=null ⇒ закрыт.
-                    append("Чертёж «${matched!!.name}» закрыт — разбор обычно не нужен; ")
-                    append("вердикт опирается на другую причину.")
                 }
             }
             val affixes = item.stats.filter { it.kind == StatKind.AFFIX }
@@ -580,14 +567,11 @@ class GearAdvisor {
         )
     }
 
-    private fun isTierIv(item: ParsedItem): Boolean =
-        resolveParsedRank(item) == ItemRank.IV
+    private fun isDisassembleRank(item: ParsedItem): Boolean =
+        resolveParsedRank(item).level >= ItemRank.IV.level
 
-    private fun hasOpenBlueprint(item: ParsedItem, context: AdviceContext): Boolean =
-        findOpenBlueprint(item, context) != null
-
-    private fun findOpenBlueprint(item: ParsedItem, context: AdviceContext): BlueprintRef? =
-        context.blueprints.firstOrNull { !it.closed && blueprintMatches(item, it) }
+    private fun findMatchingBlueprint(item: ParsedItem, context: AdviceContext): BlueprintRef? =
+        context.blueprints.firstOrNull { blueprintMatches(item, it) }
 
     private fun blueprintMatches(item: ParsedItem, bp: BlueprintRef): Boolean {
         val itemName = item.name?.lowercase().orEmpty()

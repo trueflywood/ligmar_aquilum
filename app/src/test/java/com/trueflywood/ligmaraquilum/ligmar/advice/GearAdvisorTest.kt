@@ -118,6 +118,7 @@ class GearAdvisorTest {
 
     @Test
     fun tier_iv_open_blueprint_disassemble_before_sell() {
+        // IV без аффиксов при существующем чертеже — продажа, даже если чертёж открыт.
         val item = ParsedItem(
             name = "Шлем бури",
             slot = Slot.HELMET,
@@ -140,8 +141,8 @@ class GearAdvisorTest {
         )
         val advice = advisor.evaluateNewItem(item, ctx)
         assertTrue(advice.isNotEmpty())
-        assertEquals(Verdict.DISASSEMBLE, advice.first().verdict)
-        assertTrue(advice.first().why.contains("Библиотек") || advice.first().whomOrWhere == "Библиотека")
+        assertEquals(Verdict.SELL, advice.first().verdict)
+        assertTrue(advice.none { it.verdict == Verdict.DISASSEMBLE })
     }
 
     @Test
@@ -621,6 +622,153 @@ class GearAdvisorTest {
         )
         val advice = advisor.evaluateNewItem(item, ctx)
         assertEquals(Verdict.SELL, advice.first().verdict)
+    }
+
+    @Test
+    fun ordinary_iv_helmet_with_blueprint_and_no_affixes_sells() {
+        // Лог 0.1.73: обычный IV «Тяжёлый шлем» без аффиксов, чертёж в Библиотеке.
+        val item = ParsedItem(
+            name = "Тяжёлый шлем",
+            slot = Slot.HELMET,
+            kind = "шлем",
+            quality = ItemQuality.COMMON,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            power = 64,
+            stats = listOf(
+                ParsedStat("health", "Здоровье", value = 54.0, kind = StatKind.BASE),
+            ),
+            requirements = ParsedRequirements(
+                world = ItemRank.I,
+                level = 22,
+                strength = 37,
+                classes = listOf("Жрец"),
+            ),
+        )
+        val ctx = baseContext(
+            blueprints = listOf(
+                BlueprintRef(
+                    name = "Чертёж: Тяжёлый шлем",
+                    notePath = "Ligmar Online/Библиотека/Тяжёлый шлем.md",
+                    closed = false,
+                    relatedItemHint = "Тяжёлый шлем",
+                ),
+            ),
+        )
+        val advice = advisor.evaluateNewItem(item, ctx)
+        val top = advice.first()
+        assertEquals(
+            "чертёж есть и аффиксов нет — продавать, не разбирать, got ${top.verdict}: ${top.why}",
+            Verdict.SELL,
+            top.verdict,
+        )
+        assertTrue(advice.none { it.verdict == Verdict.DISASSEMBLE })
+    }
+
+    @Test
+    fun iv_blueprint_present_all_affixes_recorded_sells() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            power = 40,
+            stats = listOf(
+                ParsedStat("mana", "Мана", value = 37.0, kind = StatKind.AFFIX),
+            ),
+            requirements = ParsedRequirements(classes = listOf("Маг"), level = 50),
+        )
+        val ctx = baseContext(
+            blueprints = listOf(
+                BlueprintRef(
+                    name = "Чертёж: Шлем бури",
+                    notePath = "Ligmar Online/Библиотека/Шлем бури.md",
+                    closed = false,
+                    relatedItemHint = "Шлем бури",
+                    recordedAffixes = listOf("Мана"),
+                ),
+            ),
+        )
+        val top = advisor.evaluateNewItem(item, ctx).first()
+        assertEquals(
+            "все аффиксы уже в чертеже — продавать, got ${top.verdict}: ${top.why}",
+            Verdict.SELL,
+            top.verdict,
+        )
+    }
+
+    @Test
+    fun iv_blueprint_missing_affix_still_disassemble() {
+        val item = ParsedItem(
+            name = "Шлем бури",
+            slot = Slot.HELMET,
+            quality = ItemQuality.RARE,
+            tier = ItemRank.IV,
+            gemSockets = GemSockets.NONE,
+            power = 40,
+            stats = listOf(
+                ParsedStat("resistance", "Сопротивление", value = 32.0, kind = StatKind.AFFIX),
+            ),
+            requirements = ParsedRequirements(classes = listOf("Маг"), level = 50),
+        )
+        val ctx = baseContext(
+            blueprints = listOf(
+                BlueprintRef(
+                    name = "Чертёж: Шлем бури",
+                    notePath = "Ligmar Online/Библиотека/Шлем бури.md",
+                    closed = true,
+                    relatedItemHint = "Шлем бури",
+                    recordedAffixes = listOf("Мана"),
+                ),
+            ),
+        )
+        val top = advisor.evaluateNewItem(item, ctx).first()
+        assertEquals(
+            "недостающий аффикс — разбирать даже при закрытом статусе, got ${top.verdict}: ${top.why}",
+            Verdict.DISASSEMBLE,
+            top.verdict,
+        )
+        assertTrue(top.why.contains("Сопротивление"))
+    }
+
+    @Test
+    fun below_iv_is_not_disassembled_when_no_blueprint() {
+        val item = ParsedItem(
+            name = "Кольцо пустоты",
+            slot = Slot.RING,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.III,
+            gemSockets = GemSockets.NONE,
+            power = 10,
+            requirements = ParsedRequirements(classes = listOf("Жрец"), level = 60),
+        )
+        val top = advisor.evaluateNewItem(item, baseContext(blueprints = emptyList())).first()
+        assertEquals(
+            "ниже IV не разбирать по правилу чертежа, got ${top.verdict}: ${top.why}",
+            Verdict.SELL,
+            top.verdict,
+        )
+        assertTrue(top.verdict != Verdict.DISASSEMBLE)
+    }
+
+    @Test
+    fun rank_v_no_blueprint_disassemble() {
+        val item = ParsedItem(
+            name = "Кольцо пустоты",
+            slot = Slot.RING,
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.V,
+            gemSockets = GemSockets.NONE,
+            power = 10,
+            requirements = ParsedRequirements(classes = listOf("Жрец"), level = 60),
+        )
+        val top = advisor.evaluateNewItem(item, baseContext(blueprints = emptyList())).first()
+        assertEquals(
+            "ранг V без чертежа — разбирать, got ${top.verdict}: ${top.why}",
+            Verdict.DISASSEMBLE,
+            top.verdict,
+        )
     }
 
     @Test
