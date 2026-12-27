@@ -388,6 +388,7 @@ class OcrTextNormalizerTest {
         assertTrue("summary IV: $summary", summary.contains("IV"))
         assertTrue("summary epic: $summary", summary.contains("Эпический"))
         assertFalse("summary not III: $summary", Regex("""\bIII\b""").containsMatchIn(summary))
+        assertFalse("ocr not III: ${item.rawOcrText}", Regex("""\bIII\b""").containsMatchIn(item.rawOcrText))
     }
 
     @Test
@@ -690,8 +691,8 @@ class OcrTextNormalizerTest {
         val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = true)
         assertTrue(summary, summary.startsWith("Меч") || summary.contains("Меч\n"))
         assertTrue(summary, summary.contains("II") || summary.contains("Редкий"))
-        assertFalse(summary, summary.contains("П уровень"))
-        assertFalse(summary, summary.contains("№Мплпини"))
+        assertFalse(item.rawOcrText, item.rawOcrText.contains("П уровень"))
+        assertFalse(item.rawOcrText, item.rawOcrText.contains("№Мплпини"))
         assertTrue(summary, summary.contains("иконка: меч-редкий-ii.png"))
     }
 
@@ -1036,9 +1037,9 @@ class OcrTextNormalizerTest {
         val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertTrue(summary, summary.startsWith("Волшебная сумка") || summary.contains("Волшебная сумка\n"))
         assertTrue(summary, summary.contains("иконка: волшебная-сумка-обыкновенный-iii.png"))
-        assertFalse(summary, summary.contains("TEPCAMCT", ignoreCase = true))
-        assertFalse(summary, summary.contains("терсамст", ignoreCase = true))
-        assertFalse(summary, summary.contains("ТЕРСАМСТ", ignoreCase = true))
+        assertFalse(item.rawOcrText, item.rawOcrText.contains("TEPCAMCT", ignoreCase = true))
+        assertFalse(item.rawOcrText, item.rawOcrText.contains("терсамст", ignoreCase = true))
+        assertFalse(item.rawOcrText, item.rawOcrText.contains("ТЕРСАМСТ", ignoreCase = true))
     }
 
     @Test

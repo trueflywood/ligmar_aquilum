@@ -126,12 +126,6 @@ class SharedScreenshotRecognizer(
             }
             if (multiFrame) appendLine("(склейка top+bottom)")
             appendLine("уверенность ${"%.0f".format(item.confidence * 100)}%")
-            val raw = item.rawOcrText.trim()
-            if (raw.isNotEmpty()) {
-                appendLine("--- OCR ---")
-                append(raw.lines().take(24).joinToString("\n"))
-                if (raw.lines().size > 24) append("\n…")
-            }
         }.trimEnd()
 
         /**

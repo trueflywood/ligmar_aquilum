@@ -185,7 +185,6 @@ class ScreenshotItemParserTest {
         )
         val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertTrue(summary.contains("III"))
-        assertFalse(summary.substringAfter("--- OCR ---").contains("B1"))
         assertEquals("подвеска-защиты-редкий-iii.png", IconFilename.from(item))
         val bbox = expected.getJSONObject("icon").getJSONObject("bbox")
         val gt = com.trueflywood.ligmaraquilum.ligmar.model.IntRect(
@@ -292,6 +291,7 @@ class ScreenshotItemParserTest {
         assertTrue("summary IV: $summary", summary.contains("IV"))
         assertTrue("summary epic: $summary", summary.contains("Эпический"))
         assertFalse("summary not III: $summary", Regex("""\bIII\b""").containsMatchIn(summary))
+        assertFalse("ocr not III: ${item.rawOcrText}", Regex("""\bIII\b""").containsMatchIn(item.rawOcrText))
 
         // Визуальный бейдж / пустой OCR не должен затирать канонизированный `1\`→IV.
         val withoutBadgeOcr = ScreenshotItemParser(
@@ -332,8 +332,7 @@ class ScreenshotItemParserTest {
             assertFalse("delta in $stat", delta.containsMatchIn(stat.label))
             assertFalse("pipe in '${stat.label}'", '|' in stat.label)
         }
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        val parsedBlock = summary.substringBefore("--- OCR ---")
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertFalse(parsedBlock.contains("(-209)"))
         assertFalse(parsedBlock.contains("(+43)"))
         assertTrue(parsedBlock.contains("Защита: 116"))

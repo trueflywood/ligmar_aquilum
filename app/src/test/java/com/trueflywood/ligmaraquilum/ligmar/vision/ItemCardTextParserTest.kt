@@ -79,8 +79,7 @@ class ItemCardTextParserTest {
             assertFalse("overlay | leaked into label: '${stat.label}'", '|' in stat.label)
         }
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        val parsedBlock = summary.substringBefore("--- OCR ---")
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertFalse("summary stats: $parsedBlock", parsedBlock.contains("(-209)"))
         assertFalse("summary stats: $parsedBlock", parsedBlock.contains("(+43)"))
         assertTrue(parsedBlock.contains("Защита: 116"))
@@ -123,8 +122,7 @@ class ItemCardTextParserTest {
         assertEquals(0, item.gemSockets.total)
         assertEquals(0, item.gemSockets.empty)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        val parsedBlock = summary.substringBefore("--- OCR ---")
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertFalse("false sockets: $parsedBlock", parsedBlock.contains("Ячейки:"))
     }
 
@@ -149,8 +147,7 @@ class ItemCardTextParserTest {
         assertEquals(32.0, resistAffix.value)
         assertEquals(StatKind.AFFIX, stealth.kind)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        val parsedBlock = summary.substringBefore("--- OCR ---")
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertTrue("base in summary: $parsedBlock", parsedBlock.contains("Защита: 81"))
         assertTrue("base resist: $parsedBlock", parsedBlock.contains("Сопротивление: 124"))
         assertTrue("affix mana: $parsedBlock", parsedBlock.contains("Мана: +37"))
@@ -178,8 +175,7 @@ class ItemCardTextParserTest {
         assertTrue(resistance.fromEnchant)
         assertEquals(StatKind.ENCHANT, resistance.kind)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        val parsedBlock = summary.substringBefore("--- OCR ---")
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertTrue("enchant bonus in summary: $parsedBlock", parsedBlock.contains("Защита: 18 +6"))
         assertTrue(parsedBlock.contains("Сопротивление: 166 +54"))
     }
@@ -230,8 +226,7 @@ class ItemCardTextParserTest {
         assertFalse("slash junk kept: $normalized", normalized.contains("уровень: 1/"))
         assertEquals(17, ItemCardTextParser().parse(normalized).requirements.level)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        val parsedBlock = summary.substringBefore("--- OCR ---")
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertTrue("summary level: $parsedBlock", parsedBlock.contains("Ур. 17"))
         assertFalse("junk level: $parsedBlock", parsedBlock.contains("Ур. 1 ·") || parsedBlock.contains("Ур. 1\n"))
     }
@@ -266,8 +261,7 @@ class ItemCardTextParserTest {
         assertEquals(17, item.requirements.agility)
         assertEquals(2, item.gemSockets.empty)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        val parsedBlock = summary.substringBefore("--- OCR ---")
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertTrue("slot in summary: $parsedBlock", parsedBlock.contains("Руки"))
         assertTrue(parsedBlock.contains("Защита: 140"))
         assertFalse("stat junk: $parsedBlock", parsedBlock.contains("Защита ы"))
@@ -310,11 +304,9 @@ class ItemCardTextParserTest {
 
         val normalized = OcrTextNormalizer.normalize(ocr)
         assertFalse(normalized.contains("B1") || normalized.contains("В1"))
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        val parsedBlock = summary.substringBefore("--- OCR ---")
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
         assertTrue(parsedBlock.contains("III"))
         assertTrue(parsedBlock.contains("Защита: 34"))
-        assertFalse(summary.substringAfter("--- OCR ---").contains("B1"))
     }
 
     companion object {

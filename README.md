@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.74/LigmarAdvisor_0.1.74.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.75/LigmarAdvisor_0.1.75.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -41,6 +41,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 - Тир I–VIII: из строки «N уровень» (в т.ч. OCR-мусор `1И`/`Ш`/`1\`/`1\M`→III/III/IV/IV); если римская в tooltip отсутствует или искажена — с белого бейджа (`IconTierBadge`: OCR + визуальные штрихи) и строка редкости восстанавливается (`III уровень — Редкий`). Хвост ROI вроде отдельной строки `B1` срезается.
 - Заточка `+N`: в первую очередь из tooltip OCR; с угла иконки — только уверенный зелёный бейдж `+N` (не стрелка апгрейда / ромб сокета).
 - Aquilum: после OCR — `search_notes` / `list_notes` в `Ligmar Online/Предметы/`; при match — дополнение пробелов из md (`ItemNoteParser` / `ParsedItemEnricher`); в сводке строка `Aquilum: …`.
+- Сводка предмета на Главной показывает разобранные поля; сырой текст OCR в интерфейс не выводится.
 - Фикстуры: `app/src/test/resources/screenshots/items/`, md предметов в `fixtures/ligmar/items/`.
 
 ### Советник (фаза 3)

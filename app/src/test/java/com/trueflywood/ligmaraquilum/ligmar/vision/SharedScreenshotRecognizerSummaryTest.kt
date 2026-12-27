@@ -26,6 +26,22 @@ class SharedScreenshotRecognizerSummaryTest {
     }
 
     @Test
+    fun summaryHidesRawOcrText() {
+        val item = ParsedItem(
+            name = "Волшебные брюки",
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.III,
+            rawOcrText = "Волшебные брюки\nсырой текст распознавания",
+            confidence = 0.7f,
+        )
+        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        assertTrue(summary, summary.startsWith("Волшебные брюки"))
+        assertTrue(summary, summary.contains("Эпический"))
+        assertFalse(summary, summary.contains("OCR"))
+        assertFalse(summary, summary.contains("сырой текст распознавания"))
+    }
+
+    @Test
     fun formatStatLine_signsAffix_keepsBaseUnsigned() {
         val base = ParsedStat(
             key = "defense",
