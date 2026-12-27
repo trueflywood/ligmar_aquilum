@@ -5,17 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-apply(from = "explain-model.gradle.kts")
-
-val explainLlamaDir = extra["explainLlamaDir"] as File
-val explainModelLibs = extra["explainModelLibs"] as File
-val bundleExplainModel = (findProperty("explainModel") as String?)?.toBoolean() ?: true
-
 android {
     namespace = "com.trueflywood.ligmaraquilum"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
-    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         // New permanent id: old com.trueflywood.ligmaraquilum can leave
@@ -23,38 +16,8 @@ android {
         applicationId = "com.trueflywood.ligmaradvisor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 80
-        versionName = "0.1.79"
-
-        externalNativeBuild {
-            cmake {
-                abiFilters += "arm64-v8a"
-                arguments += listOf(
-                    "-DCMAKE_BUILD_TYPE=Release",
-                    "-DANDROID_STL=c++_static",
-                    "-DLLAMA_SRC=${explainLlamaDir.absolutePath}",
-                )
-                targets += "ligmar_explain"
-            }
-        }
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
-
-    packaging {
-        jniLibs {
-            useLegacyPackaging = false
-            keepDebugSymbols += "**/libqwen3_5_2b_model.so"
-        }
-    }
-
-    if (bundleExplainModel) {
-        sourceSets.getByName("main").jniLibs.srcDir(explainModelLibs)
+        versionCode = 81
+        versionName = "0.1.80"
     }
 
     signingConfigs {
@@ -127,13 +90,6 @@ android {
                 "https://maven.aliyun.com/repository/central",
             )
         }
-    }
-}
-
-tasks.configureEach {
-    if (name.startsWith("configureCMake")) dependsOn("fetchLlamaCpp")
-    if (bundleExplainModel && name.startsWith("merge") && name.endsWith("JniLibFolders")) {
-        dependsOn("fetchExplainModel")
     }
 }
 

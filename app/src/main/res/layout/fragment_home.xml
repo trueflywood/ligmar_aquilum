@@ -157,22 +157,6 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/explanationHeader"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/explanation_section"
-            android:textAppearance="?attr/textAppearanceSubtitle2"
-            android:visibility="gone" />
-
-        <LinearLayout
-            android:id="@+id/explanationResults"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone" />
-
         <Button
             android:id="@+id/exportAdviceLog"
             android:layout_width="match_parent"

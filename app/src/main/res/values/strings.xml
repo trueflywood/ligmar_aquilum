@@ -15,12 +15,6 @@
     <string name="recognize_failed">Не удалось распознать скриншот. Попробуйте нажать «Распознать» ещё раз или выберите другой снимок.\n(%1$s)</string>
     <string name="recognition_section">Предмет</string>
     <string name="advice_section">Совет</string>
-    <string name="explanation_section">Почему такое решение</string>
-    <string name="explanation_running">Модель на устройстве готовит объяснение…</string>
-    <string name="explanation_waiting">Объяснение будет готово после предыдущего.</string>
-    <string name="explanation_source">Объяснение составлено моделью на устройстве, без сети. Вердикт принимает советник.</string>
-    <string name="explanation_unreliable">Модель не смогла составить точное объяснение. Причина решения указана в блоке «Совет».</string>
-    <string name="explanation_unavailable">Модель объяснений недоступна на этом устройстве. Совет работает как обычно.</string>
     <string name="advice_whom">Куда / кому: %1$s</string>
     <string name="advice_running">Считаю совет по базе…</string>
     <string name="advice_none">Для этого скриншота совета нет. Проверьте, что на снимке видна карточка предмета, и что в Настройках выбраны персонажи.</string>
@@ -76,7 +70,6 @@
     <string name="about_purpose">Android-помощник по Ligmar Online: скриншот → распознавание → детерминированный совет по экипировке на основе базы Aquilum. Совет работает на устройстве, без сети.</string>
     <string name="about_package">Пакет: %1$s</string>
     <string name="about_min_sdk">Минимум Android: 8.0 (API 26)</string>
-    <string name="about_explain_model">Объяснение решения: модель Qwen3.5-2B (Apache 2.0) на llama.cpp (MIT), работает на устройстве без сети.</string>
     <string name="about_aquilum">Требуется Aquilum с External API и включённым «Доступом для приложений».</string>
     <string name="about_repo">Репозиторий:</string>
     <string name="nav_open_drawer">Открыть меню</string>
