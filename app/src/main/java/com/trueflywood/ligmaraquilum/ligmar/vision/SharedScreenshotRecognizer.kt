@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.trueflywood.ligmaraquilum.SharedImageStore
+import com.trueflywood.ligmaraquilum.ligmar.advice.FlaskAdvisor
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
@@ -55,7 +56,7 @@ class SharedScreenshotRecognizer(
                 multiFrame = group.multiFrame,
                 item = parsed,
                 iconBitmap = iconBitmap,
-                summary = formatSummary(parsed, group.multiFrame),
+                summary = formatSummary(parsed),
             )
         }
         return cards
@@ -70,7 +71,22 @@ class SharedScreenshotRecognizer(
     }
 
     companion object {
-        fun formatSummary(item: ParsedItem, multiFrame: Boolean): String = buildString {
+        /** Мало разобранных полей: совет по такой карточке может быть неточным. */
+        fun isWeakRecognition(item: ParsedItem): Boolean {
+            if (item.name.isNullOrBlank()) return true
+            val hasQuality = item.quality != ItemQuality.UNKNOWN
+            val hasTier = item.tier != ItemRank.UNKNOWN
+            if (FlaskAdvisor.isFlask(item)) {
+                return !(hasQuality || hasTier || item.effect != null)
+            }
+            val hasSlot = (item.slot != Slot.UNKNOWN && item.slot != Slot.OTHER) ||
+                !item.slotLabel.isNullOrBlank()
+            val hasStats = item.stats.isNotEmpty() || item.power != null
+            val filled = listOf(hasQuality, hasTier, hasSlot, hasStats).count { it }
+            return filled < 3
+        }
+
+        fun formatSummary(item: ParsedItem): String = buildString {
             val title = item.name?.ifBlank { null } ?: "(без названия)"
             appendLine(title)
             val meta = listOfNotNull(
@@ -79,10 +95,6 @@ class SharedScreenshotRecognizer(
                 item.enchant?.let { "+$it" },
             )
             if (meta.isNotEmpty()) appendLine(meta.joinToString(" · "))
-            item.aquilumNotePath?.takeIf { it.isNotBlank() }?.let { path ->
-                appendLine("Aquilum: $path")
-            }
-            IconFilename.from(item)?.let { appendLine("иконка: $it") }
             val slotShown = item.slotLabel?.takeIf { it.isNotBlank() }
                 ?: item.slot.takeIf { it != Slot.UNKNOWN && it != Slot.OTHER }?.displayName
             val powerSlot = listOfNotNull(
@@ -124,8 +136,6 @@ class SharedScreenshotRecognizer(
             if (item.gemSockets.total > 0) {
                 appendLine("Ячейки: ${item.gemSockets.empty} пустых / ${item.gemSockets.total}")
             }
-            if (multiFrame) appendLine("(склейка top+bottom)")
-            appendLine("уверенность ${"%.0f".format(item.confidence * 100)}%")
         }.trimEnd()
 
         /**

@@ -12,7 +12,7 @@ import org.junit.Test
 
 class SharedScreenshotRecognizerSummaryTest {
     @Test
-    fun summaryMentionsAquilumNotePath() {
+    fun summaryHidesServiceLines() {
         val item = ParsedItem(
             name = "Волшебные брюки",
             quality = ItemQuality.EPIC,
@@ -20,9 +20,38 @@ class SharedScreenshotRecognizerSummaryTest {
             aquilumNotePath = "Ligmar Online/Предметы/Штаны/Волшебные брюки.md",
             confidence = 0.7f,
         )
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        assertTrue(summary.contains("Aquilum: Ligmar Online/Предметы/Штаны/Волшебные брюки.md"))
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue(summary.contains("Волшебные брюки"))
+        assertFalse(summary, summary.contains("Aquilum"))
+        assertFalse(summary, summary.contains("Ligmar Online/"))
+        assertFalse(summary, summary.contains("уверенность"))
+        assertFalse(summary, summary.contains("иконка"))
+    }
+
+    @Test
+    fun weakRecognitionIsFlaggedForSparseCards() {
+        assertTrue(SharedScreenshotRecognizer.isWeakRecognition(ParsedItem()))
+        assertTrue(SharedScreenshotRecognizer.isWeakRecognition(ParsedItem(name = "Шлем")))
+        assertFalse(
+            SharedScreenshotRecognizer.isWeakRecognition(
+                ParsedItem(
+                    name = "Шлем",
+                    quality = ItemQuality.RARE,
+                    tier = ItemRank.II,
+                    power = 40,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun fixtureCardsAreNotWeakRecognition() {
+        val parser = ItemCardTextParser()
+        val weak = FixtureImages.listVariantDirs().filter { variant ->
+            val ocr = FixtureImages.loadText("screenshots/items/$variant/ocr.txt")
+            SharedScreenshotRecognizer.isWeakRecognition(parser.parse(ocr))
+        }
+        assertTrue("weak fixtures: $weak", weak.isEmpty())
     }
 
     @Test
@@ -34,7 +63,7 @@ class SharedScreenshotRecognizerSummaryTest {
             rawOcrText = "Волшебные брюки\nсырой текст распознавания",
             confidence = 0.7f,
         )
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue(summary, summary.startsWith("Волшебные брюки"))
         assertTrue(summary, summary.contains("Эпический"))
         assertFalse(summary, summary.contains("OCR"))
@@ -92,7 +121,6 @@ class SharedScreenshotRecognizerSummaryTest {
                 stats = listOf(base, affix),
                 confidence = 0.8f,
             ),
-            multiFrame = false,
         )
         assertTrue(summary.contains("Защита: 81"))
         assertTrue(summary.contains("Сопротивление: +32"))

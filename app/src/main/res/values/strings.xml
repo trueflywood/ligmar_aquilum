@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Ligmar Advisor</string>
     <string name="character_picker_label">Герой</string>
-    <string name="share_hint">Скриншоты: «Поделиться» → Ligmar Advisor или кнопка «Из галереи» (можно несколько)</string>
+    <string name="share_hint">Новый скриншот распознаётся сразу. Кнопка «Распознать» запускает проверку ещё раз.</string>
     <string name="pick_from_gallery">Из галереи</string>
     <string name="pick_cancelled">Выбор изображений отменён</string>
     <string name="pick_importing">Добавляю из галереи (%d)…</string>
@@ -12,12 +12,12 @@
     <string name="recognize_share">Распознать</string>
     <string name="recognize_running">Распознаю скриншоты…</string>
     <string name="recognize_empty">Нет скриншотов для распознавания</string>
-    <string name="recognize_failed">Ошибка распознавания: %1$s</string>
-    <string name="recognition_section">Результат распознавания</string>
+    <string name="recognize_failed">Не удалось распознать скриншот. Попробуйте нажать «Распознать» ещё раз или выберите другой снимок.\n(%1$s)</string>
+    <string name="recognition_section">Предмет</string>
     <string name="advice_section">Совет</string>
     <string name="advice_whom">Куда / кому: %1$s</string>
     <string name="advice_running">Считаю совет по базе…</string>
-    <string name="advice_none">Советов нет (нет контекста Aquilum или предмет не распознан)</string>
+    <string name="advice_none">Для этого скриншота совета нет. Проверьте, что на снимке видна карточка предмета, и что в Настройках выбраны персонажи.</string>
     <string name="advice_failed">Не удалось получить совет: %1$s</string>
     <string name="advice_place_expand_cd">Развернуть или свернуть сравнение по месту</string>
     <string name="advice_dismantle_section">Почему разобрать</string>
@@ -30,15 +30,26 @@
     <string name="recognized_icon_cd">Иконка предмета</string>
     <string name="share_received">Скриншоты добавлены</string>
     <string name="share_failed">Не удалось открыть изображение из «Поделиться»</string>
-    <string name="screenshots_empty">Скриншотов пока нет</string>
-    <string name="screenshots_count">Скриншотов: %d (хранятся в приложении)</string>
+    <string name="screenshots_empty">Скриншота пока нет. Сделайте снимок карточки предмета в Ligmar Online и отправьте его через «Поделиться» → Ligmar Advisor или выберите «Из галереи». Совет появится автоматически.</string>
+    <string name="screenshots_count">Скриншотов: %d</string>
     <string name="screenshot_removed">Скриншот удалён</string>
     <string name="screenshots_cleared">Все скриншоты удалены</string>
     <string name="workspace_label">База знаний (workspace)</string>
     <string name="sync_before">Синхронизировать перед чтением</string>
     <string name="refresh_workspaces">Базы</string>
     <string name="workspace_default">Активная база Aquilum</string>
-    <string name="permission_why">Ligmar Advisor читает вашу базу Ligmar Online в Aquilum. Нужно разрешение ACCESS_API и тумблер «Доступ для приложений» в Aquilum.</string>
+    <string name="permission_why">Ligmar Advisor читает вашу базу Ligmar Online в Aquilum. Разрешите доступ к Aquilum и включите в его настройках «Доступ для приложений».</string>
+    <string name="recognition_weak">Предмет распознан не полностью, поэтому совет может быть неточным. Сделайте снимок, на котором карточка предмета видна целиком, или нажмите «Распознать» ещё раз.</string>
+    <string name="recognition_none">На скриншоте не удалось найти карточку предмета. Откройте предмет в игре и сделайте новый снимок.</string>
+    <string name="state_no_aquilum">Aquilum не найден. Установите Aquilum на этот телефон и откройте в нём базу Ligmar Online. Без неё совет не учитывает ваших персонажей и тайник.</string>
+    <string name="state_no_permission">Нет разрешения на доступ к Aquilum. Без него совет не учитывает ваших персонажей и тайник.</string>
+    <string name="state_access_disabled">В Aquilum выключен доступ для приложений. Откройте настройки Aquilum, раздел MCP, и включите «Доступ для приложений».</string>
+    <string name="state_empty_ligmar">В базе Aquilum нет заметок Ligmar Online. Добавьте папку «Ligmar Online» с персонажами или выберите другую базу и заметки персонажей в Настройках.</string>
+    <string name="state_indexing">Aquilum ещё готовит базу: индекс строится или идёт синхронизация. Подождите немного и проверьте снова.</string>
+    <string name="state_unavailable">Не удалось прочитать базу Aquilum. Откройте Aquilum, выберите базу знаний и проверьте снова.</string>
+    <string name="state_no_characters">Не удалось найти персонажей в базе Aquilum. Выберите заметки персонажей в Настройках.</string>
+    <string name="action_grant_access">Разрешить доступ</string>
+    <string name="action_recheck">Проверить снова</string>
     <string name="nav_home">Главная</string>
     <string name="nav_settings">Настройки</string>
     <string name="nav_about">О приложении</string>
@@ -61,6 +72,5 @@
     <string name="about_min_sdk">Минимум Android: 8.0 (API 26)</string>
     <string name="about_aquilum">Требуется Aquilum с External API и включённым «Доступом для приложений».</string>
     <string name="about_repo">Репозиторий:</string>
-    <string name="about_license_note">Тестовые сборки подписаны debug-ключом.</string>
     <string name="nav_open_drawer">Открыть меню</string>
 </resources>

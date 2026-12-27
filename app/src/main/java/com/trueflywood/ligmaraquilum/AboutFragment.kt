@@ -37,9 +37,7 @@ class AboutFragment : Fragment() {
             appendLine(getString(R.string.about_aquilum))
             appendLine()
             appendLine(getString(R.string.about_repo))
-            appendLine("https://github.com/trueflywood/ligmar_aquilum")
-            appendLine()
-            append(getString(R.string.about_license_note))
+            append("https://github.com/trueflywood/ligmar_aquilum")
         }
     }
 }

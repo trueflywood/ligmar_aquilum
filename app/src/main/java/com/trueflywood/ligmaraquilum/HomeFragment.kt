@@ -36,6 +36,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -57,12 +58,21 @@ class HomeFragment : Fragment() {
     private lateinit var adviceDismantle: LinearLayout
     private lateinit var exportAdviceLog: Button
     private lateinit var characterSpinner: Spinner
+    private lateinit var shareHint: View
+    private lateinit var aquilumBanner: View
+    private lateinit var aquilumBannerText: TextView
+    private lateinit var aquilumBannerAction: Button
 
     private val inboxViewModel: ScreenshotInboxViewModel by viewModels()
 
     private var screenshots: List<SharedImageStore.Item> = emptyList()
     private var pendingShareIntent: Intent? = null
     private var recognizing = false
+    private var rerunAfterCurrent = false
+    private var runGeneration = 0
+    private var adviceJob: Job? = null
+    private var readinessJob: Job? = null
+    private var readiness = AquilumReadiness.READY
     private var suppressCharacterCallback = false
     private var lastRecognizedCards: List<SharedScreenshotRecognizer.Card> = emptyList()
     private val iconBitmaps = ArrayList<Bitmap>()
@@ -72,18 +82,22 @@ class HomeFragment : Fragment() {
     private val requestAccess = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (!isAdded) return@registerForActivityResult
+        if (!isAdded || view == null) return@registerForActivityResult
         if (granted) {
-            setStatus(null)
+            readiness = AquilumReadiness.READY
+            refreshReadiness()
+            if (screenshots.isNotEmpty() && (recognizing || lastRecognizedCards.isNotEmpty())) {
+                startRecognition()
+            }
         } else {
-            setStatus("Нужен доступ к базе Aquilum.\n\n${getString(R.string.permission_why)}")
+            showReadiness(AquilumReadiness.NO_PERMISSION)
         }
     }
 
     private val pickImages = registerForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(),
     ) { uris ->
-        if (!isAdded) return@registerForActivityResult
+        if (!isAdded || view == null) return@registerForActivityResult
         if (uris.isEmpty()) {
             setStatus(getString(R.string.pick_cancelled))
             return@registerForActivityResult
@@ -123,9 +137,18 @@ class HomeFragment : Fragment() {
         adviceDismantle = view.findViewById(R.id.adviceDismantle)
         exportAdviceLog = view.findViewById(R.id.exportAdviceLog)
         characterSpinner = view.findViewById(R.id.characterSpinner)
+        shareHint = view.findViewById(R.id.shareHint)
+        aquilumBanner = view.findViewById(R.id.aquilumBanner)
+        aquilumBannerText = view.findViewById(R.id.aquilumBannerText)
+        aquilumBannerAction = view.findViewById(R.id.aquilumBannerAction)
+        aquilumBannerAction.setOnClickListener { onReadinessAction() }
+        recognizing = false
+        rerunAfterCurrent = false
+        lastRecognizedCards = emptyList()
         bindCharacterSpinner()
 
         clearShare.setOnClickListener {
+            cancelRun()
             SharedImageStore.clear(requireContext())
             inboxViewModel.onSelectionCleared()
             lastRecognizedCards = emptyList()
@@ -136,7 +159,7 @@ class HomeFragment : Fragment() {
             renderScreenshots(emptyList())
             setStatus(getString(R.string.screenshots_cleared))
         }
-        recognizeShare.setOnClickListener { recognizeScreenshots() }
+        recognizeShare.setOnClickListener { startRecognition() }
         exportAdviceLog.setOnClickListener { shareAdviceLog() }
         refreshExportAdviceLogButton()
         pickFromGallery.setOnClickListener {
@@ -150,10 +173,27 @@ class HomeFragment : Fragment() {
 
         val share = pendingShareIntent
         pendingShareIntent = null
+        setStatus(null)
+        ensureReady()
         if (share != null && isShareIntent(share)) {
             handleShareIntent(share)
-        } else {
-            ensureReadyThen { setStatus(null) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::api.isInitialized) return
+        val local = when {
+            !api.discover().found -> AquilumReadiness.NO_AQUILUM
+            !api.hasAccessPermission() -> AquilumReadiness.NO_PERMISSION
+            else -> null
+        }
+        if (local != null) {
+            if (local != readiness) showReadiness(local)
+        } else if (readiness == AquilumReadiness.NO_AQUILUM || readiness == AquilumReadiness.NO_PERMISSION) {
+            readiness = AquilumReadiness.READY
+            refreshReadiness()
+            if (screenshots.isNotEmpty() && lastRecognizedCards.isNotEmpty()) startRecognition()
         }
     }
 
@@ -200,6 +240,7 @@ class HomeFragment : Fragment() {
             imported.onSuccess { items ->
                 renderScreenshots(items)
                 setStatus(null)
+                startRecognition()
             }.onFailure { error ->
                 val failLabel = if (fromGallery) {
                     getString(R.string.pick_from_gallery)
@@ -217,11 +258,13 @@ class HomeFragment : Fragment() {
         clearThumbBitmaps()
         screenshotStrip.removeAllViews()
         if (items.isEmpty()) {
+            shareHint.visibility = View.GONE
             screenshotCount.text = getString(R.string.screenshots_empty)
             screenshotScroll.visibility = View.GONE
             screenshotActions.visibility = View.GONE
             return
         }
+        shareHint.visibility = View.VISIBLE
         screenshotCount.text = getString(R.string.screenshots_count, items.size)
         screenshotScroll.visibility = View.VISIBLE
         screenshotActions.visibility = View.VISIBLE
@@ -250,6 +293,13 @@ class HomeFragment : Fragment() {
             }
             remove.setOnClickListener {
                 val remaining = SharedImageStore.remove(requireContext(), item.id)
+                if (remaining.isEmpty()) {
+                    cancelRun()
+                    inboxViewModel.onSelectionCleared()
+                    lastRecognizedCards = emptyList()
+                    clearRecognitionResults()
+                    clearAdviceResults()
+                }
                 renderScreenshots(remaining)
                 setStatus(getString(R.string.screenshot_removed))
             }
@@ -284,35 +334,67 @@ class HomeFragment : Fragment() {
             .show(parentFragmentManager, ScreenshotPreviewDialog.TAG)
     }
 
-    private fun recognizeScreenshots() {
-        if (recognizing) return
+    private fun cancelRun() {
+        runGeneration++
+        adviceJob?.cancel()
+        adviceJob = null
+        recognizing = false
+        rerunAfterCurrent = false
+        recognizeShare.isEnabled = screenshots.isNotEmpty()
+    }
+
+    /** Распознавание и следом совет. Новый импорт во время работы запускает повтор. */
+    private fun startRecognition() {
+        if (recognizing) {
+            rerunAfterCurrent = true
+            return
+        }
         val items = screenshots.ifEmpty { SharedImageStore.list(requireContext()) }
         if (items.isEmpty()) {
             setStatus(getString(R.string.recognize_empty))
             return
         }
+        cancelRun()
+        val generation = runGeneration
         recognizing = true
         recognizeShare.isEnabled = false
+        lastRecognizedCards = emptyList()
+        clearRecognitionResults()
         clearAdviceResults()
         setStatus(getString(R.string.recognize_running))
+        val appContext = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             val result = withContext(Dispatchers.Default) {
-                val recognizer = SharedScreenshotRecognizer.createDefault(requireContext())
-                try {
-                    runCatching {
+                runCatching {
+                    val recognizer = SharedScreenshotRecognizer.createDefault(appContext)
+                    try {
                         val cards = recognizer.recognize(items)
                         enrichRecognitionCards(cards)
+                    } finally {
+                        recognizer.close()
                     }
-                } finally {
-                    recognizer.close()
                 }
             }
             if (!isAdded) return@launch
+            if (generation != runGeneration) {
+                result.getOrNull()?.forEach { it.iconBitmap?.recycle() }
+                return@launch
+            }
             recognizing = false
             recognizeShare.isEnabled = screenshots.isNotEmpty()
+            if (rerunAfterCurrent) {
+                rerunAfterCurrent = false
+                result.getOrNull()?.forEach { it.iconBitmap?.recycle() }
+                startRecognition()
+                return@launch
+            }
             result.onSuccess { cards ->
                 lastRecognizedCards = cards
                 renderRecognitionResults(cards)
+                if (cards.isEmpty()) {
+                    setStatus(getString(R.string.recognition_none))
+                    return@onSuccess
+                }
                 setStatus(getString(R.string.advice_running))
                 evaluateAdviceForCards(cards)
             }.onFailure { error ->
@@ -362,16 +444,18 @@ class HomeFragment : Fragment() {
 
     private fun evaluateAdviceForCards(cards: List<SharedScreenshotRecognizer.Card>) {
         val appContext = requireContext().applicationContext
-        viewLifecycleOwner.lifecycleScope.launch {
+        adviceJob?.cancel()
+        readinessJob?.cancel()
+        adviceJob = viewLifecycleOwner.lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
-                    maybeSyncBefore()
+                    maybeSyncBefore(appContext)
                     val repo = LigmarRepository(api)
                     val stashPath = LigmarRepository.stashPathFromSettings(appContext)
                     val characterPaths = CharacterRole.entries.map {
                         AdvisorSettings.characterNotePath(appContext, it)
                     }
-                    val ctxResult = if (api.hasAccessPermission()) {
+                    val ctxResult = if (api.discover().found && api.hasAccessPermission()) {
                         repo.loadAdviceContext(stashPath, characterPaths)
                     } else {
                         LigmarRepository.Result(
@@ -401,16 +485,18 @@ class HomeFragment : Fragment() {
                         runs += AdviceRunLog.Run(item, outcomeRow, context)
                     }
                     persistAdviceLog(appContext, runs)
-                    Triple(rows, context.characters.size, ctxResult.error)
+                    val state = AquilumReadinessProbe.check(api, characterPaths + stashPath)
+                    AdviceRun(rows, context.characters.size, state)
                 }
             }
             if (!isAdded) return@launch
-            outcome.onSuccess { (rows, characterCount, ctxError) ->
+            outcome.onSuccess { (rows, characterCount, state) ->
                 renderAdviceResults(rows)
                 renderDismantleWhy(rows)
                 refreshExportAdviceLogButton()
-                if (!ctxError.isNullOrBlank() && characterCount == 0) {
-                    setStatus("Не удалось прочитать персонажей из базы. Проверьте Настройки и доступ к Aquilum.")
+                showReadiness(state)
+                if (state == AquilumReadiness.READY && characterCount == 0) {
+                    setStatus(getString(R.string.state_no_characters))
                 } else {
                     setStatus(null)
                 }
@@ -441,10 +527,7 @@ class HomeFragment : Fragment() {
             if (!enrichment.matched) return@map card
             card.copy(
                 item = enrichment.item,
-                summary = SharedScreenshotRecognizer.formatSummary(
-                    enrichment.item,
-                    card.multiFrame,
-                ),
+                summary = SharedScreenshotRecognizer.formatSummary(enrichment.item),
             )
         }
     }
@@ -471,6 +554,8 @@ class HomeFragment : Fragment() {
                 icon.setImageDrawable(null)
             }
             summary.text = card.summary
+            row.findViewById<TextView>(R.id.resultWarning).visibility =
+                if (SharedScreenshotRecognizer.isWeakRecognition(card.item)) View.VISIBLE else View.GONE
             recognitionResults.addView(row)
         }
     }
@@ -649,33 +734,89 @@ class HomeFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        runGeneration++
+        recognizing = false
+        rerunAfterCurrent = false
+        lastRecognizedCards = emptyList()
         clearRecognitionResults()
         clearAdviceResults()
         clearThumbBitmaps()
         super.onDestroyView()
     }
 
-    private suspend fun maybeSyncBefore() {
-        if (!AdvisorSettings.syncBeforeAdvice(requireContext())) return
+    private suspend fun maybeSyncBefore(appContext: android.content.Context) {
+        if (!AdvisorSettings.syncBeforeAdvice(appContext)) return
+        if (!api.discover().found || !api.hasAccessPermission()) return
         withContext(Dispatchers.IO) { api.syncNow(wait = true) }
     }
 
-    private fun ensureReadyThen(block: () -> Unit) {
-        val discovery = api.discover()
-        if (!discovery.found) {
-            setStatus(
-                "Aquilum не найден.\n" +
-                    "Установите Aquilum и откройте его хотя бы раз.\n" +
-                    getString(R.string.permission_why),
-            )
+    private data class AdviceRun(
+        val rows: List<Pair<ParsedItem, AdviceOutcome>>,
+        val characterCount: Int,
+        val readiness: AquilumReadiness,
+    )
+
+    private fun ensureReady() {
+        if (!api.discover().found) {
+            showReadiness(AquilumReadiness.NO_AQUILUM)
             return
         }
         if (!api.hasAccessPermission()) {
-            setStatus("${getString(R.string.permission_why)}\n\nЗапрашиваю разрешение…")
+            showReadiness(AquilumReadiness.NO_PERMISSION)
             requestAccess.launch(AquilumApi.PERMISSION)
             return
         }
-        block()
+        refreshReadiness()
+    }
+
+    private fun refreshReadiness() {
+        val appContext = requireContext().applicationContext
+        readinessJob?.cancel()
+        readinessJob = viewLifecycleOwner.lifecycleScope.launch {
+            val state = withContext(Dispatchers.IO) {
+                val notes = CharacterRole.entries.map { AdvisorSettings.characterNotePath(appContext, it) } +
+                    LigmarRepository.stashPathFromSettings(appContext)
+                runCatching { AquilumReadinessProbe.check(api, notes) }
+                    .getOrDefault(AquilumReadiness.UNAVAILABLE)
+            }
+            if (!isAdded) return@launch
+            showReadiness(state)
+        }
+    }
+
+    private fun showReadiness(state: AquilumReadiness) {
+        readiness = state
+        val textRes = when (state) {
+            AquilumReadiness.READY -> null
+            AquilumReadiness.NO_AQUILUM -> R.string.state_no_aquilum
+            AquilumReadiness.NO_PERMISSION -> R.string.state_no_permission
+            AquilumReadiness.ACCESS_DISABLED -> R.string.state_access_disabled
+            AquilumReadiness.EMPTY_LIGMAR -> R.string.state_empty_ligmar
+            AquilumReadiness.INDEXING -> R.string.state_indexing
+            AquilumReadiness.UNAVAILABLE -> R.string.state_unavailable
+        }
+        if (textRes == null) {
+            aquilumBanner.visibility = View.GONE
+            return
+        }
+        aquilumBanner.visibility = View.VISIBLE
+        aquilumBannerText.setText(textRes)
+        aquilumBannerAction.visibility = View.VISIBLE
+        aquilumBannerAction.setText(
+            if (state == AquilumReadiness.NO_PERMISSION) R.string.action_grant_access else R.string.action_recheck,
+        )
+    }
+
+    private fun onReadinessAction() {
+        if (readiness == AquilumReadiness.NO_PERMISSION && api.discover().found && !api.hasAccessPermission()) {
+            requestAccess.launch(AquilumApi.PERMISSION)
+            return
+        }
+        if (screenshots.isNotEmpty() && lastRecognizedCards.isNotEmpty()) {
+            startRecognition()
+        } else {
+            refreshReadiness()
+        }
     }
 
     private fun setStatus(text: String?) {

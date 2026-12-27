@@ -4,8 +4,8 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IconFilenameTest {
@@ -86,7 +86,7 @@ class IconFilenameTest {
     }
 
     @Test
-    fun summary_includes_icon_filename() {
+    fun summary_hides_icon_filename() {
         val item = ParsedItem(
             name = "Волшебный капюшон",
             quality = ItemQuality.RARE,
@@ -94,8 +94,9 @@ class IconFilenameTest {
             enchant = 2,
             power = 100,
         )
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
-        assertTrue(summary, summary.contains("иконка: волшебный-капюшон-редкий-ii-plus2.png"))
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
+        assertEquals("волшебный-капюшон-редкий-ii-plus2.png", IconFilename.from(item))
+        assertFalse(summary, summary.contains(".png"))
     }
 
     @Test

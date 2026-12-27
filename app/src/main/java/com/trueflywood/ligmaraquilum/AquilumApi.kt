@@ -102,6 +102,8 @@ class AquilumApi(private val context: Context) {
 
     fun syncStatus(): Response = call("sync_status")
 
+    fun indexStatus(): Response = call("get_index_status")
+
     fun syncNow(wait: Boolean = true): Response =
         call("sync_now", JSONObject().put("wait", wait))
 

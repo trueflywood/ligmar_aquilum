@@ -384,7 +384,7 @@ class OcrTextNormalizerTest {
             },
         )
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue("summary IV: $summary", summary.contains("IV"))
         assertTrue("summary epic: $summary", summary.contains("Эпический"))
         assertFalse("summary not III: $summary", Regex("""\bIII\b""").containsMatchIn(summary))
@@ -688,12 +688,12 @@ class OcrTextNormalizerTest {
         assertTrue(item.requirements.classes.any { it.equals("Воин", true) })
         assertEquals(ItemRank.I, item.requirements.world)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = true)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue(summary, summary.startsWith("Меч") || summary.contains("Меч\n"))
         assertTrue(summary, summary.contains("II") || summary.contains("Редкий"))
         assertFalse(item.rawOcrText, item.rawOcrText.contains("П уровень"))
         assertFalse(item.rawOcrText, item.rawOcrText.contains("№Мплпини"))
-        assertTrue(summary, summary.contains("иконка: меч-редкий-ii.png"))
+        assertEquals("меч-редкий-ii.png", IconFilename.from(item))
     }
 
     @Test
@@ -762,13 +762,13 @@ class OcrTextNormalizerTest {
         assertEquals(26, item.requirements.level)
         assertEquals(35, item.requirements.strength)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = true)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue(summary, summary.startsWith("Молот") || summary.contains("Молот\n"))
         assertTrue(summary, summary.contains("Физ") || summary.contains("148"))
         assertTrue(summary, summary.contains("349"))
         assertTrue(summary, summary.contains("0.83") && summary.contains("удар"))
         assertTrue(summary, summary.contains("Страж"))
-        assertTrue(summary, summary.contains("иконка: молот-эпический-iv.png"))
+        assertEquals("молот-эпический-iv.png", IconFilename.from(item))
     }
 
     @Test
@@ -777,7 +777,7 @@ class OcrTextNormalizerTest {
         assertTrue(
             item.stats.any { it.key == "attackSpeed" && it.value == 0.83 },
         )
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue(summary, summary.contains("0.83") && summary.contains("удар/с"))
     }
 
@@ -990,9 +990,9 @@ class OcrTextNormalizerTest {
         assertEquals(22, item.requirements.level)
         assertEquals(listOf("Воин"), item.requirements.classes)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = true)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertEquals("Кастеты", summary.lines().first())
-        assertTrue(summary, summary.contains("иконка: кастеты-эпический-iv.png"))
+        assertEquals("кастеты-эпический-iv.png", IconFilename.from(item))
         assertFalse(summary, summary.contains("максимальный-урон", ignoreCase = true))
         assertTrue(
             "summary must show maxDamage range 4–38: $summary",
@@ -1034,9 +1034,9 @@ class OcrTextNormalizerTest {
         assertEquals(18, item.requirements.level)
         assertEquals(ItemRank.I, item.requirements.world)
 
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue(summary, summary.startsWith("Волшебная сумка") || summary.contains("Волшебная сумка\n"))
-        assertTrue(summary, summary.contains("иконка: волшебная-сумка-обыкновенный-iii.png"))
+        assertEquals("волшебная-сумка-обыкновенный-iii.png", IconFilename.from(item))
         assertFalse(item.rawOcrText, item.rawOcrText.contains("TEPCAMCT", ignoreCase = true))
         assertFalse(item.rawOcrText, item.rawOcrText.contains("терсамст", ignoreCase = true))
         assertFalse(item.rawOcrText, item.rawOcrText.contains("ТЕРСАМСТ", ignoreCase = true))

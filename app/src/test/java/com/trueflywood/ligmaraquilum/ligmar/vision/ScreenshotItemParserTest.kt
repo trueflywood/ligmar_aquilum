@@ -144,11 +144,11 @@ class ScreenshotItemParserTest {
         assertEquals(ItemRank.III, item.rank)
         assertEquals("подвеска-защиты-редкий-iii.png", IconFilename.from(item))
         assertTrue(
-            SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+            SharedScreenshotRecognizer.formatSummary(item)
                 .contains("Редкий"),
         )
         assertTrue(
-            SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+            SharedScreenshotRecognizer.formatSummary(item)
                 .contains("III"),
         )
     }
@@ -183,7 +183,7 @@ class ScreenshotItemParserTest {
                 line.contains("III") && line.lowercase().contains("редкий")
             },
         )
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue(summary.contains("III"))
         assertEquals("подвеска-защиты-редкий-iii.png", IconFilename.from(item))
         val bbox = expected.getJSONObject("icon").getJSONObject("bbox")
@@ -260,7 +260,7 @@ class ScreenshotItemParserTest {
         assertEquals(ItemRank.III, item.rank)
         assertEquals(ItemQuality.COMMON, item.quality)
         assertTrue(
-            SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+            SharedScreenshotRecognizer.formatSummary(item)
                 .contains("III"),
         )
     }
@@ -287,7 +287,7 @@ class ScreenshotItemParserTest {
         assertEquals(ItemRank.IV, item.rank)
         assertEquals(ItemQuality.EPIC, item.quality)
         assertEquals("драгоценное-кольцо-эпический-iv.png", IconFilename.from(item))
-        val summary = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
         assertTrue("summary IV: $summary", summary.contains("IV"))
         assertTrue("summary epic: $summary", summary.contains("Эпический"))
         assertFalse("summary not III: $summary", Regex("""\bIII\b""").containsMatchIn(summary))
@@ -332,7 +332,7 @@ class ScreenshotItemParserTest {
             assertFalse("delta in $stat", delta.containsMatchIn(stat.label))
             assertFalse("pipe in '${stat.label}'", '|' in stat.label)
         }
-        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item, multiFrame = false)
+        val parsedBlock = SharedScreenshotRecognizer.formatSummary(item)
         assertFalse(parsedBlock.contains("(-209)"))
         assertFalse(parsedBlock.contains("(+43)"))
         assertTrue(parsedBlock.contains("Защита: 116"))
