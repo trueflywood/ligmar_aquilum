@@ -5,7 +5,7 @@ Kotlin Android-приложение: **скрин предмета → расп�
 ## Перед работой
 
 1. Прочитай [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) — там фазы, критерии и ограничения.
-2. Бери **первую фазу со статусом `todo`**. Фазу 5 (LLM на устройстве) не начинать без явной команды владельца. **Фазу 2b (OCR/vision) не начинать**, пока владелец явно не скажет «делай».
+2. Бери **первую фазу со статусом `todo`**. Фаза 5 (объяснение совета моделью) пропущена по решению владельца. **Фазу 2b (OCR/vision) не начинать**, пока владелец явно не скажет «делай».
 3. `aquilum-client` — только стенд API; продуктовый код Ligmar пишется **здесь**.
 4. База фикстур скринов предметов (`screenshots/items/`) — по [`.cursor/skills/ligmar-ocr-fixtures/SKILL.md`](.cursor/skills/ligmar-ocr-fixtures/SKILL.md) (пути, файлы, подсчёт: папки вариантов **и** кадры `full`/`full_a`/`top`/`bottom`; из любого источника, не только багфиксы).
 5. Баги OCR/parse и GitHub APK-релизы — строго по [`.cursor/skills/ligmar-ocr-release/SKILL.md`](.cursor/skills/ligmar-ocr-release/SKILL.md) (сначала fixture, все screenshot fixtures, прямая ссылка на APK + оба счётчика: варианты и кадры).
