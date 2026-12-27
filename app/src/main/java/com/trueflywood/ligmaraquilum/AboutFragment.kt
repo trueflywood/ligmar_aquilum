@@ -35,6 +35,7 @@ class AboutFragment : Fragment() {
             appendLine(getString(R.string.about_package, context.packageName))
             appendLine(getString(R.string.about_min_sdk))
             appendLine(getString(R.string.about_aquilum))
+            appendLine(getString(R.string.about_explain_model))
             appendLine()
             appendLine(getString(R.string.about_repo))
             append("https://github.com/trueflywood/ligmar_aquilum")

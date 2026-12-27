@@ -32,6 +32,9 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLogStore
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceService
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceTrigger
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
+import com.trueflywood.ligmaraquilum.ligmar.explain.Explanation
+import com.trueflywood.ligmaraquilum.ligmar.explain.ExplanationPromptBuilder
+import com.trueflywood.ligmaraquilum.ligmar.explain.OnDeviceModel
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
 import java.io.File
@@ -54,6 +57,8 @@ class HomeFragment : Fragment() {
     private lateinit var recognitionResults: LinearLayout
     private lateinit var adviceHeader: TextView
     private lateinit var adviceResults: LinearLayout
+    private lateinit var explanationHeader: TextView
+    private lateinit var explanationResults: LinearLayout
     private lateinit var adviceDismantleHeader: TextView
     private lateinit var adviceDismantle: LinearLayout
     private lateinit var exportAdviceLog: Button
@@ -71,6 +76,7 @@ class HomeFragment : Fragment() {
     private var rerunAfterCurrent = false
     private var runGeneration = 0
     private var adviceJob: Job? = null
+    private var explanationJob: Job? = null
     private var readinessJob: Job? = null
     private var readiness = AquilumReadiness.READY
     private var suppressCharacterCallback = false
@@ -133,6 +139,8 @@ class HomeFragment : Fragment() {
         recognitionResults = view.findViewById(R.id.recognitionResults)
         adviceHeader = view.findViewById(R.id.adviceHeader)
         adviceResults = view.findViewById(R.id.adviceResults)
+        explanationHeader = view.findViewById(R.id.explanationHeader)
+        explanationResults = view.findViewById(R.id.explanationResults)
         adviceDismantleHeader = view.findViewById(R.id.adviceDismantleHeader)
         adviceDismantle = view.findViewById(R.id.adviceDismantle)
         exportAdviceLog = view.findViewById(R.id.exportAdviceLog)
@@ -446,6 +454,7 @@ class HomeFragment : Fragment() {
         val appContext = requireContext().applicationContext
         adviceJob?.cancel()
         readinessJob?.cancel()
+        clearExplanations()
         adviceJob = viewLifecycleOwner.lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
@@ -486,12 +495,14 @@ class HomeFragment : Fragment() {
                     }
                     persistAdviceLog(appContext, runs)
                     val state = AquilumReadinessProbe.check(api, characterPaths + stashPath)
-                    AdviceRun(rows, context.characters.size, state)
+                    AdviceRun(rows, context, state)
                 }
             }
             if (!isAdded) return@launch
-            outcome.onSuccess { (rows, characterCount, state) ->
+            outcome.onSuccess { (rows, context, state) ->
+                val characterCount = context.characters.size
                 renderAdviceResults(rows)
+                renderExplanations(rows, context)
                 renderDismantleWhy(rows)
                 refreshExportAdviceLogButton()
                 showReadiness(state)
@@ -675,7 +686,58 @@ class HomeFragment : Fragment() {
         }
     }
 
+    /** Объяснение модели в отдельном блоке; вердикт советника не меняется. */
+    private fun renderExplanations(rows: List<Pair<ParsedItem, AdviceOutcome>>, context: AdviceContext) {
+        clearExplanations()
+        val pending = rows.mapNotNull { (item, outcome) ->
+            ExplanationPromptBuilder.build(item, outcome, context)?.let { item to it }
+        }
+        if (pending.isEmpty()) return
+        explanationHeader.visibility = View.VISIBLE
+        explanationResults.visibility = View.VISIBLE
+        val inflater = LayoutInflater.from(requireContext())
+        val views = pending.mapIndexed { index, (item, _) ->
+            val row = inflater.inflate(R.layout.item_explanation, explanationResults, false)
+            if (pending.size > 1) {
+                row.findViewById<TextView>(R.id.explanationItem).apply {
+                    visibility = View.VISIBLE
+                    text = item.name?.trim().orEmpty().ifBlank { "предмет" }
+                }
+            }
+            row.findViewById<TextView>(R.id.explanationText).setText(
+                if (index == 0) R.string.explanation_running else R.string.explanation_waiting,
+            )
+            explanationResults.addView(row)
+            row
+        }
+        val model = OnDeviceModel.get(requireContext())
+        explanationJob = viewLifecycleOwner.lifecycleScope.launch {
+            pending.forEachIndexed { index, (_, prompt) ->
+                val text = views[index].findViewById<TextView>(R.id.explanationText)
+                text.setText(R.string.explanation_running)
+                when (val result = model.explain(prompt)) {
+                    is Explanation.Ready -> {
+                        text.text = result.text
+                        views[index].findViewById<View>(R.id.explanationSource).visibility = View.VISIBLE
+                    }
+                    Explanation.Unreliable -> text.setText(R.string.explanation_unreliable)
+                    Explanation.Unavailable -> text.setText(R.string.explanation_unavailable)
+                }
+            }
+        }
+    }
+
+    private fun clearExplanations() {
+        explanationJob?.cancel()
+        explanationJob = null
+        if (!::explanationResults.isInitialized) return
+        explanationResults.removeAllViews()
+        explanationHeader.visibility = View.GONE
+        explanationResults.visibility = View.GONE
+    }
+
     private fun clearAdviceResults() {
+        clearExplanations()
         if (!::adviceResults.isInitialized) return
         adviceResults.removeAllViews()
         adviceHeader.visibility = View.GONE
@@ -741,6 +803,7 @@ class HomeFragment : Fragment() {
         clearRecognitionResults()
         clearAdviceResults()
         clearThumbBitmaps()
+        context?.let { OnDeviceModel.get(it).release() }
         super.onDestroyView()
     }
 
@@ -752,7 +815,7 @@ class HomeFragment : Fragment() {
 
     private data class AdviceRun(
         val rows: List<Pair<ParsedItem, AdviceOutcome>>,
-        val characterCount: Int,
+        val context: AdviceContext,
         val readiness: AquilumReadiness,
     )
 
