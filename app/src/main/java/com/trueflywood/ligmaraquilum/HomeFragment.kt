@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -35,9 +34,6 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceTrigger
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
-import com.trueflywood.ligmaraquilum.llm.LlmAdviceInput
-import com.trueflywood.ligmaraquilum.llm.LlmResult
-import com.trueflywood.ligmaraquilum.llm.LlmSettings
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,16 +62,6 @@ class HomeFragment : Fragment() {
     private lateinit var aquilumBanner: View
     private lateinit var aquilumBannerText: TextView
     private lateinit var aquilumBannerAction: Button
-
-    private lateinit var llmBlock: View
-    private lateinit var llmQuestion: EditText
-    private lateinit var llmAsk: Button
-    private lateinit var llmAnswerBox: View
-    private lateinit var llmAnswer: TextView
-    private lateinit var llmPriority: TextView
-    private var llmJob: Job? = null
-    private var llmInputs: List<LlmAdviceInput> = emptyList()
-    private var llmContext = AdviceContext()
 
     private val inboxViewModel: ScreenshotInboxViewModel by viewModels()
 
@@ -156,13 +142,6 @@ class HomeFragment : Fragment() {
         aquilumBannerText = view.findViewById(R.id.aquilumBannerText)
         aquilumBannerAction = view.findViewById(R.id.aquilumBannerAction)
         aquilumBannerAction.setOnClickListener { onReadinessAction() }
-        llmBlock = view.findViewById(R.id.llmBlock)
-        llmQuestion = view.findViewById(R.id.llmQuestion)
-        llmAsk = view.findViewById(R.id.llmAsk)
-        llmAnswerBox = view.findViewById(R.id.llmAnswerBox)
-        llmAnswer = view.findViewById(R.id.llmAnswer)
-        llmPriority = view.findViewById(R.id.llmPriority)
-        llmAsk.setOnClickListener { askLlm() }
         recognizing = false
         rerunAfterCurrent = false
         lastRecognizedCards = emptyList()
@@ -467,7 +446,6 @@ class HomeFragment : Fragment() {
         val appContext = requireContext().applicationContext
         adviceJob?.cancel()
         readinessJob?.cancel()
-        clearLlm()
         adviceJob = viewLifecycleOwner.lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
@@ -508,14 +486,13 @@ class HomeFragment : Fragment() {
                     }
                     persistAdviceLog(appContext, runs)
                     val state = AquilumReadinessProbe.check(api, characterPaths + stashPath)
-                    AdviceRun(rows, context.characters.size, state, context)
+                    AdviceRun(rows, context.characters.size, state)
                 }
             }
             if (!isAdded) return@launch
-            outcome.onSuccess { (rows, characterCount, state, context) ->
+            outcome.onSuccess { (rows, characterCount, state) ->
                 renderAdviceResults(rows)
                 renderDismantleWhy(rows)
-                showLlm(rows, context)
                 refreshExportAdviceLogButton()
                 showReadiness(state)
                 if (state == AquilumReadiness.READY && characterCount == 0) {
@@ -700,7 +677,6 @@ class HomeFragment : Fragment() {
 
     private fun clearAdviceResults() {
         if (!::adviceResults.isInitialized) return
-        clearLlm()
         adviceResults.removeAllViews()
         adviceHeader.visibility = View.GONE
         adviceResults.visibility = View.GONE
@@ -711,62 +687,6 @@ class HomeFragment : Fragment() {
         }
         if (::exportAdviceLog.isInitialized) {
             exportAdviceLog.visibility = View.GONE
-        }
-    }
-
-    private fun showLlm(rows: List<Pair<ParsedItem, AdviceOutcome>>, context: AdviceContext) {
-        clearLlm()
-        val inputs = rows.filter { it.second.advice.isNotEmpty() }.map { LlmAdviceInput(it.first, it.second) }
-        if (inputs.isEmpty() || LlmSettings(requireContext()).rulesOnly) return
-        llmInputs = inputs
-        llmContext = context
-        llmBlock.visibility = View.VISIBLE
-    }
-
-    private fun clearLlm() {
-        llmJob?.cancel()
-        llmJob = null
-        llmInputs = emptyList()
-        llmContext = AdviceContext()
-        if (!::llmBlock.isInitialized) return
-        llmBlock.visibility = View.GONE
-        llmAnswerBox.visibility = View.GONE
-        llmAnswer.text = ""
-        llmPriority.visibility = View.GONE
-        llmAsk.isEnabled = true
-    }
-
-    private fun askLlm() {
-        val inputs = llmInputs
-        val context = llmContext
-        if (inputs.isEmpty()) return
-        val question = llmQuestion.text.toString()
-        val service = LlmSettings(requireContext().applicationContext).service()
-        llmJob?.cancel()
-        llmAsk.isEnabled = false
-        llmAnswerBox.visibility = View.VISIBLE
-        llmAnswer.setText(R.string.llm_running)
-        llmPriority.visibility = View.GONE
-        llmJob = viewLifecycleOwner.lifecycleScope.launch {
-            val result = withContext(Dispatchers.Default) { service.ask(inputs, context, question) }
-            if (!isAdded) return@launch
-            llmAsk.isEnabled = true
-            when (result) {
-                LlmResult.RulesOnly -> clearLlm()
-                is LlmResult.Failure -> llmAnswer.text = result.message
-                is LlmResult.Answer -> {
-                    llmAnswer.text = result.text
-                    val conflict = result.conflictingVerdict
-                    llmPriority.text = if (conflict == null) {
-                        getString(R.string.llm_priority)
-                    } else {
-                        val engine = inputs.mapNotNull { it.outcome.advice.firstOrNull()?.displayTitle() }
-                            .distinct().joinToString(", ")
-                        getString(R.string.llm_conflict, conflict.displayName, engine)
-                    }
-                    llmPriority.visibility = View.VISIBLE
-                }
-            }
         }
     }
 
@@ -834,7 +754,6 @@ class HomeFragment : Fragment() {
         val rows: List<Pair<ParsedItem, AdviceOutcome>>,
         val characterCount: Int,
         val readiness: AquilumReadiness,
-        val context: AdviceContext,
     )
 
     private fun ensureReady() {
@@ -917,7 +836,7 @@ class HomeFragment : Fragment() {
         val baseRight = root.paddingRight
         val baseBottom = root.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(
                 baseLeft + bars.left,
                 baseTop,

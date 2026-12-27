@@ -9,7 +9,6 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
@@ -25,8 +24,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceProfiles
 import com.trueflywood.ligmaraquilum.ligmar.advice.ProfileSelection
-import com.trueflywood.ligmaraquilum.llm.LlmSettings
-import com.trueflywood.ligmaraquilum.llm.OpenAiCompatibleLlmClient
 import kotlinx.coroutines.withContext
 
 class SettingsFragment : Fragment() {
@@ -116,7 +113,6 @@ class SettingsFragment : Fragment() {
             setSuppress = { suppressStashCallback = it },
         )
 
-        bindLlmSettings(view)
         buildAdviceProfileRows()
         buildCharacterRows()
 
@@ -146,56 +142,6 @@ class SettingsFragment : Fragment() {
         ensureReadyThen {
             loadWorkspaces()
             loadNoteOptions()
-        }
-    }
-
-    private fun bindLlmSettings(view: View) {
-        val settings = LlmSettings(requireContext())
-        val rulesOnly = view.findViewById<CheckBox>(R.id.llmRulesOnly)
-        val apiKey = view.findViewById<EditText>(R.id.llmApiKey)
-        val baseUrl = view.findViewById<EditText>(R.id.llmBaseUrl)
-        val model = view.findViewById<EditText>(R.id.llmModel)
-        val keyState = view.findViewById<TextView>(R.id.llmKeyState)
-        val clearKey = view.findViewById<Button>(R.id.llmClearKey)
-
-        fun showKeyState(prefix: Int? = null) {
-            val saved = settings.apiKey() != null
-            val state = getString(if (saved) R.string.llm_key_saved else R.string.llm_key_missing)
-            keyState.text = if (prefix == null) state else "${getString(prefix)}\n$state"
-            clearKey.visibility = if (saved) View.VISIBLE else View.GONE
-        }
-
-        rulesOnly.isChecked = settings.rulesOnly
-        rulesOnly.setOnCheckedChangeListener { _, checked -> settings.rulesOnly = checked }
-        baseUrl.setText(settings.baseUrl)
-        model.setText(settings.model)
-        showKeyState()
-
-        view.findViewById<Button>(R.id.llmSave).setOnClickListener {
-            val url = baseUrl.text.toString().trim().ifEmpty { OpenAiCompatibleLlmClient.DEFAULT_BASE_URL }
-            if (OpenAiCompatibleLlmClient.endpoint(url) == null) {
-                showKeyState(R.string.llm_bad_url)
-                return@setOnClickListener
-            }
-            val key = apiKey.text.toString().trim()
-            if (key.isNotEmpty()) {
-                val stored = runCatching { settings.setApiKey(key) }.isSuccess
-                if (!stored) {
-                    showKeyState(R.string.llm_key_save_failed)
-                    return@setOnClickListener
-                }
-                apiKey.text.clear()
-            }
-            settings.baseUrl = url
-            settings.model = model.text.toString()
-            baseUrl.setText(settings.baseUrl)
-            model.setText(settings.model)
-            showKeyState(R.string.llm_saved)
-        }
-        clearKey.setOnClickListener {
-            settings.setApiKey(null)
-            apiKey.text.clear()
-            showKeyState(R.string.llm_key_cleared)
         }
     }
 
@@ -509,7 +455,7 @@ class SettingsFragment : Fragment() {
         val baseRight = root.paddingRight
         val baseBottom = root.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(
                 baseLeft + bars.left,
                 baseTop,
