@@ -26,6 +26,8 @@ class SharedScreenshotRecognizer(
         val item: ParsedItem,
         val iconBitmap: Bitmap?,
         val summary: String,
+        /** Распознанное со скрина, без полей, подставленных из базы. */
+        val recognized: ParsedItem = item,
     )
 
     suspend fun recognize(items: List<SharedImageStore.Item>): List<Card> {

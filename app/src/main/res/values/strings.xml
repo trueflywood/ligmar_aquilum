@@ -39,6 +39,14 @@
     <string name="refresh_workspaces">Базы</string>
     <string name="workspace_default">Активная база Aquilum</string>
     <string name="permission_why">Ligmar Advisor читает вашу базу Ligmar Online в Aquilum. Разрешите доступ к Aquilum и включите в его настройках «Доступ для приложений».</string>
+    <string name="save_item">Сохранить в базу</string>
+    <string name="save_item_checking">Проверяю, есть ли предмет в базе…</string>
+    <string name="save_item_writing">Записываю предмет в базу…</string>
+    <string name="save_item_confirm">Записать</string>
+    <string name="save_item_cancel">Отмена</string>
+    <string name="save_item_cancelled">Запись отменена. База не изменена.</string>
+    <string name="save_item_no_access">Чтобы сохранить предмет, нужен доступ к Aquilum.</string>
+    <string name="save_item_failed">Не удалось сохранить предмет: %1$s</string>
     <string name="recognition_weak">Предмет распознан не полностью, поэтому совет может быть неточным. Сделайте снимок, на котором карточка предмета видна целиком, или нажмите «Распознать» ещё раз.</string>
     <string name="recognition_none">На скриншоте не удалось найти карточку предмета. Откройте предмет в игре и сделайте новый снимок.</string>
     <string name="state_no_aquilum">Aquilum не найден. Установите Aquilum на этот телефон и откройте в нём базу Ligmar Online. Без неё совет не учитывает ваших персонажей и тайник.</string>
@@ -67,7 +75,7 @@
     <string name="refresh_character_notes">Обновить заметки персонажей</string>
     <string name="character_note_none">Не выбрано</string>
     <string name="about_version_line">Версия %1$s (%2$d)</string>
-    <string name="about_purpose">Android-помощник по Ligmar Online: скриншот → распознавание → детерминированный совет по экипировке на основе базы Aquilum. Совет работает на устройстве, без сети.</string>
+    <string name="about_purpose">Android-помощник по Ligmar Online: скриншот → распознавание → детерминированный совет по экипировке на основе базы Aquilum. Совет работает на устройстве, без сети. Распознанный предмет можно сохранить в базу после подтверждения.</string>
     <string name="about_package">Пакет: %1$s</string>
     <string name="about_min_sdk">Минимум Android: 8.0 (API 26)</string>
     <string name="about_aquilum">Требуется Aquilum с External API и включённым «Доступом для приложений».</string>

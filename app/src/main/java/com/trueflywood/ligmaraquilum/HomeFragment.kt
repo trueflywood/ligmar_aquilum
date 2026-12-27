@@ -18,12 +18,14 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
@@ -34,6 +36,8 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceTrigger
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
+import com.trueflywood.ligmaraquilum.ligmar.write.ItemNoteWriter
+import com.trueflywood.ligmaraquilum.ligmar.write.ItemSaveText
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,6 +82,8 @@ class HomeFragment : Fragment() {
     private val iconBitmaps = ArrayList<Bitmap>()
     private val thumbBitmaps = ArrayList<Bitmap>()
     private val adviceService = AdviceService()
+    private var savingItem = false
+    private var saveDialog: AlertDialog? = null
 
     private val requestAccess = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -143,6 +149,7 @@ class HomeFragment : Fragment() {
         aquilumBannerAction = view.findViewById(R.id.aquilumBannerAction)
         aquilumBannerAction.setOnClickListener { onReadinessAction() }
         recognizing = false
+        savingItem = false
         rerunAfterCurrent = false
         lastRecognizedCards = emptyList()
         bindCharacterSpinner()
@@ -556,11 +563,87 @@ class HomeFragment : Fragment() {
             summary.text = card.summary
             row.findViewById<TextView>(R.id.resultWarning).visibility =
                 if (SharedScreenshotRecognizer.isWeakRecognition(card.item)) View.VISIBLE else View.GONE
+            val saveButton = row.findViewById<Button>(R.id.saveItem)
+            val saveStatus = row.findViewById<TextView>(R.id.saveItemStatus)
+            val writable = ItemNoteWriter.writableItem(card.recognized, card.item)
+            saveButton.setOnClickListener { requestSaveItem(writable, saveStatus) }
             recognitionResults.addView(row)
         }
     }
 
+    /** Только проверка базы. Запись начинается лишь по кнопке «Записать» в диалоге. */
+    private fun requestSaveItem(item: ParsedItem, status: TextView) {
+        if (savingItem || saveDialog != null) return
+        if (!api.discover().found || !api.hasAccessPermission()) {
+            showSaveStatus(status, getString(R.string.save_item_no_access))
+            return
+        }
+        val workspace = AdvisorSettings.workspace(requireContext())
+        val writer = ItemNoteWriter { method, arguments -> api.call(method, arguments, workspace) }
+        val generation = runGeneration
+        savingItem = true
+        showSaveStatus(status, getString(R.string.save_item_checking))
+        viewLifecycleOwner.lifecycleScope.launch {
+            val prepared = withContext(Dispatchers.IO) { runCatching { writer.prepare(item) } }
+            savingItem = false
+            if (!isAdded || generation != runGeneration) return@launch
+            prepared.onSuccess { result ->
+                when (result) {
+                    is ItemNoteWriter.Preparation.Ready -> confirmSaveItem(writer, result.plan, status)
+                    is ItemNoteWriter.Preparation.AlreadySaved ->
+                        showSaveStatus(status, ItemSaveText.alreadySaved(result.path))
+                    is ItemNoteWriter.Preparation.Refused -> showSaveStatus(status, result.message)
+                }
+            }.onFailure { error ->
+                showSaveStatus(status, getString(R.string.save_item_failed, error.message ?: error.toString()))
+            }
+        }
+    }
+
+    private fun confirmSaveItem(writer: ItemNoteWriter, plan: ItemNoteWriter.Plan, status: TextView) {
+        var confirmed = false
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(ItemSaveText.title(plan))
+            .setMessage(ItemSaveText.message(plan))
+            .setNegativeButton(R.string.save_item_cancel, null)
+            .setPositiveButton(R.string.save_item_confirm) { _, _ ->
+                confirmed = true
+                writeItem(writer, plan, status)
+            }
+            .setOnDismissListener {
+                saveDialog = null
+                if (!confirmed && isAdded && view != null) {
+                    showSaveStatus(status, getString(R.string.save_item_cancelled))
+                }
+            }
+            .create()
+        saveDialog = dialog
+        dialog.show()
+    }
+
+    private fun writeItem(writer: ItemNoteWriter, plan: ItemNoteWriter.Plan, status: TextView) {
+        if (!isAdded || view == null || savingItem) return
+        savingItem = true
+        showSaveStatus(status, getString(R.string.save_item_writing))
+        viewLifecycleOwner.lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.IO) { runCatching { writer.commit(plan) } }
+            savingItem = false
+            if (!isAdded) return@launch
+            outcome.onSuccess { showSaveStatus(status, ItemSaveText.outcome(it)) }
+                .onFailure { error ->
+                    showSaveStatus(status, getString(R.string.save_item_failed, error.message ?: error.toString()))
+                }
+        }
+    }
+
+    private fun showSaveStatus(status: TextView, text: String) {
+        status.text = text
+        status.visibility = View.VISIBLE
+    }
+
     private fun clearRecognitionResults() {
+        saveDialog?.dismiss()
+        saveDialog = null
         recognitionResults.removeAllViews()
         recognitionHeader.visibility = View.GONE
         recognitionResults.visibility = View.GONE

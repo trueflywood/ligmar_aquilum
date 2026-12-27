@@ -40,4 +40,21 @@
         android:text="@string/recognition_weak"
         android:textAppearance="?attr/textAppearanceBody2"
         android:visibility="gone" />
+
+    <Button
+        android:id="@+id/saveItem"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/save_item" />
+
+    <TextView
+        android:id="@+id/saveItemStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textAppearance="?attr/textAppearanceBody2"
+        android:textIsSelectable="true"
+        android:visibility="gone" />
 </LinearLayout>
