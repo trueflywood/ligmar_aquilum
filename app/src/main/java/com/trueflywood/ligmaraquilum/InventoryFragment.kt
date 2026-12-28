@@ -23,6 +23,7 @@ import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshot
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
 import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
 import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
+import com.trueflywood.ligmaraquilum.ligmar.persist.ScreenStateStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,14 +43,32 @@ class InventoryFragment : Fragment() {
     private var selected: String? = null
     private var loading = false
 
+    private var lastStatus: String? = null
+    private var lastReview: StatsReview? = null
+    private val stateRoot: java.io.File get() = requireContext().applicationContext.filesDir
+
     private val host = object : InventoryFlow.Host {
         override fun status(text: String) {
+            lastStatus = text.ifEmpty { null }
+            saveState()
             status.text = text
             status.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             if (text.isNotEmpty()) scroll.smoothScrollTo(0, 0)
         }
 
         override fun review(review: StatsReview?) {
+            lastReview = review
+            saveState()
+            showReview(review)
+        }
+
+        override fun written(outcome: InventoryWriter.Outcome) {
+            review(null)
+            load(keepStatus = true)
+        }
+    }
+
+    private fun showReview(review: StatsReview?) {
             reviewBox.removeAllViews()
             if (review == null) {
                 reviewBox.visibility = View.GONE
@@ -59,13 +78,23 @@ class InventoryFragment : Fragment() {
             reviewBox.addView(label(getString(R.string.inventory_review_note), bold = true))
             val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
             reviewBox.addView(body)
-            flow.renderReview(body, review, this)
-        }
+            flow.renderReview(body, review, host)
+    }
 
-        override fun written(outcome: InventoryWriter.Outcome) {
-            review(null)
-            load(keepStatus = true)
+    private fun saveState() {
+        ScreenStateStore.saveInventory(stateRoot, ScreenStateStore.InventoryState(lastStatus, lastReview))
+    }
+
+    /** Возвращает итог и советы после последнего перемещения. */
+    private fun restoreSavedState() {
+        val saved = ScreenStateStore.loadInventory(stateRoot) ?: return
+        saved.status?.let {
+            status.text = it
+            status.visibility = View.VISIBLE
         }
+        lastStatus = saved.status
+        lastReview = saved.review
+        showReview(saved.review)
     }
 
     private val requestAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -111,7 +140,8 @@ class InventoryFragment : Fragment() {
                 load()
             }
         }
-        load()
+        restoreSavedState()
+        load(keepStatus = lastStatus != null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

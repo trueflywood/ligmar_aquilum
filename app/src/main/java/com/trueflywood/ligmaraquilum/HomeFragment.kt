@@ -38,6 +38,7 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.persist.ScreenStateStore
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
 import com.trueflywood.ligmaraquilum.ligmar.write.ItemNoteWriter
 import com.trueflywood.ligmaraquilum.ligmar.write.ItemSaveText
@@ -89,6 +90,11 @@ class HomeFragment : Fragment() {
     private var saveDialog: AlertDialog? = null
     private lateinit var inventory: InventoryFlow
     private var lastAdvice: List<Pair<ParsedItem, AdviceOutcome>> = emptyList()
+    /** Ход и итог «Добавить в инвентарь» по карточкам; сохраняется вместе с распознаванием. */
+    private var cardStates: MutableList<ScreenStateStore.HomeCardState> = mutableListOf()
+    /** Советы после перемещения по карточкам, которые нужно показать после пересоздания экрана. */
+    private var pendingCardReviews: List<StatsReview?> = emptyList()
+    private val stateRoot: File get() = requireContext().applicationContext.filesDir
 
     private val requestAccess = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -168,6 +174,7 @@ class HomeFragment : Fragment() {
             clearRecognitionResults()
             clearAdviceResults()
             AdviceRunLogStore.clear(requireContext().filesDir)
+            ScreenStateStore.clearHome(stateRoot)
             refreshExportAdviceLogButton()
             renderScreenshots(emptyList())
             setStatus(getString(R.string.screenshots_cleared))
@@ -190,7 +197,43 @@ class HomeFragment : Fragment() {
         ensureReady()
         if (share != null && isShareIntent(share)) {
             handleShareIntent(share)
+        } else {
+            restoreSavedState()
         }
+    }
+
+    /** Возвращает на экран распознавание и совет прошлого запуска, если скриншоты те же. */
+    private fun restoreSavedState() {
+        val saved = ScreenStateStore.loadHome(stateRoot) ?: return
+        if (screenshots.isEmpty() || saved.cards.isEmpty() || saved.screenshotIds != screenshots.map { it.id }) {
+            ScreenStateStore.clearHome(stateRoot)
+            return
+        }
+        val root = stateRoot
+        val cards = saved.cards.map { c ->
+            SharedScreenshotRecognizer.Card(
+                sourceIds = c.sourceIds,
+                multiFrame = c.multiFrame,
+                item = c.item,
+                iconBitmap = c.iconFile?.let { ScreenStateStore.loadIcon(root, it) },
+                summary = c.summary,
+                recognized = c.recognized,
+            )
+        }
+        lastRecognizedCards = cards
+        cardStates = MutableList(cards.size) { saved.cardStates.getOrElse(it) { ScreenStateStore.HomeCardState() } }
+        pendingCardReviews = cardStates.map { it.review }
+        renderRecognitionResults(cards)
+        pendingCardReviews = emptyList()
+        if (saved.advice.isNotEmpty()) {
+            renderAdviceResults(saved.advice)
+            renderDismantleWhy(saved.advice)
+        }
+    }
+
+    private fun saveCardStates() {
+        if (lastRecognizedCards.isEmpty()) return
+        ScreenStateStore.saveHomeCardStates(stateRoot, screenshots.map { it.id }, cardStates)
     }
 
     override fun onResume() {
@@ -312,6 +355,7 @@ class HomeFragment : Fragment() {
                     lastRecognizedCards = emptyList()
                     clearRecognitionResults()
                     clearAdviceResults()
+                    ScreenStateStore.clearHome(stateRoot)
                 }
                 renderScreenshots(remaining)
                 setStatus(getString(R.string.screenshot_removed))
@@ -372,6 +416,7 @@ class HomeFragment : Fragment() {
         recognizing = true
         recognizeShare.isEnabled = false
         lastRecognizedCards = emptyList()
+        cardStates = mutableListOf()
         clearRecognitionResults()
         clearAdviceResults()
         setStatus(getString(R.string.recognize_running))
@@ -403,7 +448,9 @@ class HomeFragment : Fragment() {
             }
             result.onSuccess { cards ->
                 lastRecognizedCards = cards
+                cardStates = MutableList(cards.size) { ScreenStateStore.HomeCardState() }
                 renderRecognitionResults(cards)
+                persistHome(cards, emptyList())
                 if (cards.isEmpty()) {
                     setStatus(getString(R.string.recognition_none))
                     return@onSuccess
@@ -414,6 +461,7 @@ class HomeFragment : Fragment() {
                 lastRecognizedCards = emptyList()
                 clearRecognitionResults()
                 clearAdviceResults()
+                ScreenStateStore.clearHome(stateRoot)
                 setStatus(
                     getString(
                         R.string.recognize_failed,
@@ -506,6 +554,7 @@ class HomeFragment : Fragment() {
             outcome.onSuccess { (rows, characterCount, state) ->
                 renderAdviceResults(rows)
                 renderDismantleWhy(rows)
+                if (lastRecognizedCards.isNotEmpty()) persistHome(lastRecognizedCards, rows)
                 refreshExportAdviceLogButton()
                 showReadiness(state)
                 if (state == AquilumReadiness.READY && characterCount == 0) {
@@ -516,9 +565,23 @@ class HomeFragment : Fragment() {
             }.onFailure { error ->
                 clearAdviceResults()
                 AdviceRunLogStore.clear(requireContext().filesDir)
+                if (lastRecognizedCards.isNotEmpty()) persistHome(lastRecognizedCards, emptyList())
                 refreshExportAdviceLogButton()
                 setStatus(getString(R.string.advice_failed, error.message ?: error.toString()))
             }
+        }
+    }
+
+    /** Новое распознавание заменяет сохранённое прежнее. */
+    private fun persistHome(cards: List<SharedScreenshotRecognizer.Card>, rows: List<Pair<ParsedItem, AdviceOutcome>>) {
+        val root = stateRoot
+        val ids = screenshots.map { it.id }
+        val input = cards.map {
+            ScreenStateStore.SavedCardInput(it.sourceIds, it.multiFrame, it.item, it.recognized, it.summary, it.iconBitmap)
+        }
+        val states = cardStates.toList()
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { ScreenStateStore.saveHome(root, ids, input, rows, states) }
         }
     }
 
@@ -555,7 +618,7 @@ class HomeFragment : Fragment() {
         recognitionHeader.visibility = View.VISIBLE
         recognitionResults.visibility = View.VISIBLE
         val inflater = LayoutInflater.from(requireContext())
-        for (card in cards) {
+        for ((cardIndex, card) in cards.withIndex()) {
             val row = inflater.inflate(R.layout.item_recognition_result, recognitionResults, false)
             val icon = row.findViewById<ImageView>(R.id.resultIcon)
             val summary = row.findViewById<TextView>(R.id.resultSummary)
@@ -577,14 +640,22 @@ class HomeFragment : Fragment() {
             val reviewList = row.findViewById<LinearLayout>(R.id.inventoryReview)
             if (InventoryWriter.isGear(writable) && InventoryWriter.isGear(card.item)) {
                 addButton.visibility = View.VISIBLE
+                fun remember(change: (ScreenStateStore.HomeCardState) -> ScreenStateStore.HomeCardState) {
+                    if (cardIndex < cardStates.size) {
+                        cardStates[cardIndex] = change(cardStates[cardIndex])
+                        saveCardStates()
+                    }
+                }
                 val host = object : InventoryFlow.Host {
                     override fun status(text: String) {
                         saveStatus.text = text
                         saveStatus.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+                        remember { it.copy(status = text.ifEmpty { null }) }
                     }
 
                     override fun review(review: StatsReview?) {
                         reviewList.removeAllViews()
+                        remember { it.copy(review = review) }
                         if (review == null) {
                             reviewList.visibility = View.GONE
                             return
@@ -603,11 +674,21 @@ class HomeFragment : Fragment() {
                     override fun written(outcome: InventoryWriter.Outcome) {
                         reviewList.removeAllViews()
                         reviewList.visibility = View.GONE
+                        remember { it.copy(review = null) }
                         if (outcome.ok || outcome.done.isNotEmpty()) {
                             addButton.isEnabled = false
                             addButton.setText(R.string.inventory_added)
+                            remember { it.copy(added = true) }
                         }
                     }
+                }
+                cardStates.getOrNull(cardIndex)?.let { saved ->
+                    saved.status?.let { showSaveStatus(saveStatus, it) }
+                    if (saved.added) {
+                        addButton.isEnabled = false
+                        addButton.setText(R.string.inventory_added)
+                    }
+                    pendingCardReviews.getOrNull(cardIndex)?.let { host.review(it) }
                 }
                 addButton.setOnClickListener {
                     if (savingItem || saveDialog != null) return@setOnClickListener

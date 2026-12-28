@@ -22,6 +22,7 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.StatsBefore
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsChangeAdvisor
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
+import com.trueflywood.ligmaraquilum.ligmar.persist.ScreenStateStore
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStat
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsDraft
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsFormat
@@ -181,6 +182,7 @@ class CharacterStatsFragment : Fragment() {
             loaded.onSuccess { cards ->
                 pageProblem = null
                 cards.forEach { (role, card) -> state[role] = Tab(card) }
+                restoreSavedReviews()
             }.onFailure { error ->
                 pageProblem = error.message ?: error.toString()
             }
@@ -211,6 +213,29 @@ class CharacterStatsFragment : Fragment() {
             state[role] = Tab(loaded.getOrElse { CharacterStatsWriter.Loaded.Unavailable(it.message ?: it.toString()) })
             render()
         }
+    }
+
+    private val stateRoot: java.io.File get() = requireContext().applicationContext.filesDir
+
+    /** Советы после сохранения и перемещения прошлого запуска — по вкладкам персонажей. */
+    private fun restoreSavedReviews() {
+        val saved = ScreenStateStore.loadCharacterStats(stateRoot)
+        for ((role, tab) in state) {
+            val s = saved[role.id] ?: continue
+            tab.status = s.status
+            tab.review = s.review
+            tab.advice = s.advice
+        }
+    }
+
+    private fun saveReviews() {
+        if (state.isEmpty()) return
+        ScreenStateStore.saveCharacterStats(
+            stateRoot,
+            state.mapKeys { it.key.id }.mapValues { (_, tab) ->
+                ScreenStateStore.CharacterStatsTabState(tab.status, tab.review, tab.advice)
+            },
+        )
     }
 
     private fun showPageProblem(text: String) {
@@ -321,6 +346,7 @@ class CharacterStatsFragment : Fragment() {
         }
         reviewList.visibility = if (advice == null) View.GONE else View.VISIBLE
         refreshTabTitles()
+        if (!busy) saveReviews()
     }
 
     private fun refreshTabTitles() {

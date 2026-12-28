@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.91/LigmarAdvisor_0.1.91.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.92/LigmarAdvisor_0.1.92.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -91,6 +91,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Последние изменения
 
+- **v0.1.92** — после перезапуска приложения сохраняются скриншоты, распознавание, совет по предмету, советы после перемещения и вырезанные иконки; новое распознавание заменяет прежнее.
 - **v0.1.91** — отказ или пустой план инвентаря показывается в диалоге; совет про вытесненную вещь называет пункт с заменой и предлагает добавить его в выбор.
 - **v0.1.90** — добавление экипировки со скриншота и перемещения между надетым, рюкзаком и тайником после подтверждения плана.
 - **v0.1.89** — вещь своего сета при нехватке характеристики сохраняется на вырост.
