@@ -184,7 +184,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
         val context: AdviceContext,
         val scope: List<Slot> = ReviewItems.GEAR_SLOTS,
     ) {
-        val displacedIds = HashSet<Int>()
+        val displacedBy = HashMap<Int, ReviewItem>()
         val heroes = context.characters.map { Hero(it, AdviceProfiles.resolve(it, context.profileByClass)) }
         val a = heroes.first { it.card === card }
         val items = ReviewItems.collect(context)
@@ -331,7 +331,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 if (item.id in taken) continue
                 leftover(item, prefix = "")
             }
-            displaced.forEach { displacedIds += it.id }
+            if (pick != null) displaced.forEach { displacedBy[it.id] = pick }
             for (item in displaced) leftover(item, prefix = "После замены на ${pick?.label} вещь окажется в рюкзаке. ")
             if (removed != null) {
                 val f = fit(a, removed)
@@ -576,14 +576,17 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
             if (item.flask != null) return null
             val ref = item.ref ?: return null
             val target = h?.card?.notePath
-            val later = item.id in displacedIds
+            val by = displacedBy[item.id]
+            val later = by != null
+            val next = by?.ref
             return when {
                 action == "Снять" -> Move(MoveKind.UNEQUIP, ref)
                 action.startsWith("Достать из тайника в рюкзак") -> Move(MoveKind.TAKE, ref, target)
                 verdict == Verdict.EQUIP -> Move(MoveKind.EQUIP, ref, target)
-                verdict == Verdict.GIVE -> Move(MoveKind.GIVE, ref, target, thenEquip = action.endsWith("и надеть"), afterReplacement = later)
-                verdict == Verdict.STASH -> Move(MoveKind.STASH, ref, afterReplacement = later)
-                verdict == Verdict.SELL -> Move(MoveKind.SELL, ref, a.card.notePath, afterReplacement = later)
+                verdict == Verdict.GIVE -> Move(MoveKind.GIVE, ref, target, thenEquip = action.endsWith("и надеть"),
+                    afterReplacement = later, replacement = next)
+                verdict == Verdict.STASH -> Move(MoveKind.STASH, ref, afterReplacement = later, replacement = next)
+                verdict == Verdict.SELL -> Move(MoveKind.SELL, ref, a.card.notePath, afterReplacement = later, replacement = next)
                 else -> null
             }
         }

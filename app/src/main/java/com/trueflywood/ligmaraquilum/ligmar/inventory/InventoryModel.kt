@@ -37,6 +37,8 @@ data class Move(
     val afterReplacement: Boolean = false,
     /** Номер совета в списке. */
     val number: Int? = null,
+    /** Вещь, которая должна заменить вытесненную. */
+    val replacement: ItemRef? = null,
 )
 
 enum class Placement(val label: String) {

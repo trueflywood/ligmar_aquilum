@@ -9,6 +9,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -81,11 +82,23 @@ class InventoryFlow(
             val result = withContext(Dispatchers.IO) { runCatching(work) }
             setRunning(false)
             if (fragment.view == null) return@launch
-            result.onSuccess(done).onFailure { host.status(failure(it)) }
+            result.onSuccess(done).onFailure { notice(host, InventoryText.REFUSED, failure(it)) }
         }
     }
 
     private fun failure(e: Throwable) = "Не удалось выполнить действие с инвентарём: ${e.message ?: e}"
+
+    /** Итог без плана: строка статуса и диалог, чтобы повторный отказ тоже был заметен. */
+    private fun notice(host: Host, title: String, message: String) {
+        val text = message.ifBlank { "Действие с инвентарём не выполнено." }
+        host.status(text)
+        show(
+            MaterialAlertDialogBuilder(context)
+                .setTitle(title)
+                .setMessage(text)
+                .setPositiveButton("Понятно", null),
+        )
+    }
 
     private fun show(builder: MaterialAlertDialogBuilder, onCancel: (() -> Unit)? = null): AlertDialog {
         val d = builder.create()
@@ -101,9 +114,12 @@ class InventoryFlow(
     }
 
     private fun available(host: Host): Boolean {
-        if (busy) return false
+        if (busy) {
+            Toast.makeText(context, "Предыдущее действие с инвентарём ещё выполняется.", Toast.LENGTH_SHORT).show()
+            return false
+        }
         if (!api.discover().found || !api.hasAccessPermission()) {
-            host.status("Для изменения инвентаря нужен доступ к Aquilum.")
+            notice(host, InventoryText.REFUSED, "Для изменения инвентаря нужен доступ к Aquilum.")
             return false
         }
         return true
@@ -119,8 +135,8 @@ class InventoryFlow(
         background(host, "Готовлю план изменений…", work) { prep ->
             when (prep) {
                 is InventoryWriter.Preparation.Ready -> confirm(w, prep.plan, host)
-                is InventoryWriter.Preparation.Nothing -> host.status(prep.message)
-                is InventoryWriter.Preparation.Refused -> host.status(prep.message)
+                is InventoryWriter.Preparation.Nothing -> notice(host, InventoryText.NOTHING, prep.message)
+                is InventoryWriter.Preparation.Refused -> notice(host, InventoryText.REFUSED, prep.message)
             }
         }
     }
@@ -157,7 +173,7 @@ class InventoryFlow(
             if (outcome.touched) host.written(outcome)
             if (!outcome.ok) {
                 setRunning(false)
-                host.status(text)
+                if (fragment.view != null) notice(host, InventoryText.REFUSED, text) else host.status(text)
                 return@launch
             }
             host.status("$text\n\nПересчитываю советы…")
@@ -203,7 +219,8 @@ class InventoryFlow(
     ) {
         val owners = snapshot.owners.filter { it.problem == null }
         if (owners.isEmpty()) {
-            host.status(snapshot.owners.firstNotNullOfOrNull { it.problem } ?: "Нет карточек персонажей и тайника.")
+            notice(host, InventoryText.REFUSED,
+                snapshot.owners.firstNotNullOfOrNull { it.problem } ?: "Нет карточек персонажей и тайника.")
             return
         }
         val preset = InventoryText.defaultRecipient(advice, snapshot, fallback)
@@ -255,7 +272,7 @@ class InventoryFlow(
         fun go(kind: MoveKind, target: String? = null) = moves(listOf(Move(kind, ref, target)), host)
         fun pick(title: String, kind: MoveKind) {
             if (others.isEmpty()) {
-                host.status("Нет другого персонажа.")
+                notice(host, InventoryText.REFUSED, "Нет другого персонажа.")
                 return
             }
             choose(title, others.map { "${it.name} (${it.used}/${InventoryFormat.CAPACITY})" }) { go(kind, others[it].path) }
@@ -324,7 +341,32 @@ class InventoryFlow(
         if (checks.isNotEmpty()) {
             run.setOnClickListener {
                 val chosen = checks.filter { it.first.isChecked }.map { it.second }
-                if (chosen.isNotEmpty()) moves(chosen, host)
+                if (chosen.isEmpty()) {
+                    notice(host, InventoryText.REFUSED, "Не выбрано ни одного действия.")
+                    return@setOnClickListener
+                }
+                val missing = InventoryText.missingReplacements(review, chosen.mapNotNull { it.number })
+                if (missing.isEmpty()) {
+                    moves(chosen, host)
+                    return@setOnClickListener
+                }
+                if (!available(host)) return@setOnClickListener
+                val text = InventoryText.replacementNotice(review, missing)
+                host.status(text)
+                var add = false
+                show(
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(InventoryText.NEEDS_REPLACEMENT)
+                        .setMessage(text)
+                        .setNegativeButton(R.string.save_item_cancel, null)
+                        .setPositiveButton(InventoryText.addReplacementLabel(missing)) { _, _ -> add = true },
+                ) {
+                    if (add && fragment.view != null) {
+                        val extra = missing.map { it.replacement }.toSet()
+                        checks.filter { it.second.number in extra }.forEach { it.first.isChecked = true }
+                        moves(checks.filter { it.first.isChecked }.map { it.second }, host)
+                    }
+                }
             }
             container.addView(run, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

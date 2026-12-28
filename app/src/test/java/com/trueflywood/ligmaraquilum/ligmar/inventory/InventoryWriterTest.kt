@@ -3,6 +3,7 @@ package com.trueflywood.ligmaraquilum.ligmar.inventory
 import com.trueflywood.ligmaraquilum.AquilumApi
 import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
+import com.trueflywood.ligmaraquilum.ligmar.advice.PeerNoteTrace
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsBefore
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsChangeAdvisor
 import com.trueflywood.ligmaraquilum.ligmar.advice.Verdict
@@ -470,6 +471,45 @@ class InventoryWriterTest {
         val p = run(w, Move(MoveKind.EQUIP, new, warrior, number = 1), sell)
         assertNull(p.stopped)
         assertEquals(13, card(api, warrior).capacityUsed)
+    }
+
+    @Test
+    fun displaced_sale_points_to_replacement_advice() {
+        val api = api()
+        val w = writer(api)
+        val fists = PeerNoteTrace(
+            place = "equipped",
+            itemName = "Кастеты",
+            noteFound = true,
+            notePath = "$items/Оружие/Кастеты.md",
+            noteMarkdown = "# Кастеты\n\n## Варианты\n| Качество | Параметры | Требования |\n| --- | --- | --- |\n" +
+                "| Обычный II | Мощь: 8, Физ. атака: 24-28, 1.43 удар/с | Мир: I, Класс: Воин, Уровень: 1 |",
+        )
+        val review = StatsChangeAdvisor().reviewAfterMove(
+            ReviewScope(setOf(Slot.WEAPON), emptyMap()),
+            context(api).copy(peerNoteTraces = listOf(fists)),
+        )
+        val sale = review.advice.indexOfFirst { it.item == "Кастеты (Обычный II)" } + 1
+        assertTrue(review.format(), sale > 0)
+        val advice = review.advice[sale - 1]
+        assertEquals(review.format(), Verdict.SELL, advice.verdict)
+        assertEquals("Меч (Редкий II)", advice.current)
+        assertTrue(advice.why.startsWith("После замены на Меч (Редкий II)"))
+
+        val missing = InventoryText.missingReplacements(review, listOf(sale))
+        assertEquals(1, missing.size)
+        val swap = missing.single().replacement
+        assertEquals("Меч (Редкий II)", review.advice[swap - 1].item)
+        assertTrue(InventoryText.replacementNotice(review, missing).contains("пункт $swap"))
+        assertEquals("Добавить пункт $swap", InventoryText.addReplacementLabel(missing))
+        assertTrue(InventoryText.missingReplacements(review, listOf(swap, sale)).isEmpty())
+
+        val sell = advice.move!!.copy(number = sale)
+        assertTrue(refused(w.prepareMoves(listOf(sell))).contains("Меч (Редкий II)"))
+        val p = run(w, review.advice[swap - 1].move!!.copy(number = swap), sell)
+        assertNull(p.stopped)
+        assertEquals("Меч", worn(api, warrior, Slot.WEAPON)?.name)
+        assertTrue(pack(api, warrior).none { it.name == "Кастеты" })
     }
 
     private fun context(api: Fake) = AdviceContext(

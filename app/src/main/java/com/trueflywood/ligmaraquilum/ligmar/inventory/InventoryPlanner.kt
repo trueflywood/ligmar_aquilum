@@ -208,8 +208,13 @@ internal class InventoryPlanner(
                 if (!seen.add(inst.id)) refuse("Вещь «${inst.label}» выбрана дважды.")
                 if (inst.slot == null) refuse("«${inst.cells.name}» не экипировка: перемещения доступны только для экипировки.")
                 if (move.afterReplacement) {
-                    if (inst.place != Place.BACKPACK || inst.owner != move.item.path) {
-                        refuse("Сначала наденьте замену: «${inst.label}» ещё надета.")
+                    if (inst.place == Place.EQUIPPED && inst.owner == move.item.path) {
+                        val next = move.replacement?.let { "«${InventoryText.label(it)}»" } ?: "замену"
+                        refuse("Сначала наденьте $next: «${inst.label}» ещё надета. " +
+                            "Этот совет действует после замены, когда вещь окажется в рюкзаке.")
+                    }
+                    if (inst.place != Place.BACKPACK || inst.owner != move.item.path || inst.gone) {
+                        refuse("«${inst.label}» уже перемещена предыдущим действием.")
                     }
                 } else if (inst.moved || inst.gone) {
                     refuse("«${inst.label}» уже перемещена предыдущим действием.")
