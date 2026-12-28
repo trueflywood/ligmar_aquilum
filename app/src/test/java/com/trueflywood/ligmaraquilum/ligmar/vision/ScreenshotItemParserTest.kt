@@ -340,6 +340,41 @@ class ScreenshotItemParserTest {
         assertEquals("легкая-броня-обыкновенный-iv.png", IconFilename.from(item))
     }
 
+    @Test
+    fun heavy_armor_rereads_broken_strength_from_bottom_frame() = runBlocking {
+        val dir = "screenshots/items/тяжелая-броня/эпический-iv-a2"
+        val top = FixtureImages.loadArgb("$dir/top.jpg")
+        val bottom = FixtureImages.loadArgb("$dir/bottom.jpg")
+        val topText = FixtureImages.loadText("$dir/ocr.txt").substringBefore("Сила: 54")
+        val bottomRoi = TextRegionCropper.forItemCard(bottom, null)
+        val recognizer = object : TextRecognizer {
+            override suspend fun recognize(image: ArgbImage): RecognitionResult {
+                val text = when {
+                    image.width == bottomRoi.width && image.height == bottomRoi.height -> {
+                        val gray = image.pixels.all { p ->
+                            (p shr 16 and 0xFF) == (p shr 8 and 0xFF) && (p shr 8 and 0xFF) == (p and 0xFF)
+                        }
+                        "Требования\nМир: I\nУровень: 21\nСила: ${if (gray) "54" else "5^"}\nЛовкость: 15"
+                    }
+                    image.width > 600 -> topText
+                    else -> ""
+                }
+                return RecognitionResult(lines = text.lines(), fullText = text)
+            }
+        }
+        val item = ScreenshotItemParser(textRecognizer = recognizer).parse(
+            listOf(
+                ScreenshotItemParser.Frame(top, ScreenshotItemParser.Frame.Role.TOP),
+                ScreenshotItemParser.Frame(bottom, ScreenshotItemParser.Frame.Role.BOTTOM),
+            ),
+        )
+        assertEquals("Тяжелая броня", item.name)
+        assertEquals(54, item.requirements.strength)
+        assertEquals(15, item.requirements.agility)
+        assertEquals(21, item.requirements.level)
+        assertNull(item.enchant)
+    }
+
     /**
      * Отдаёт отдельный текст для кропов бейджей иконки
      * ([TextRegionCropper.iconEnchantBadge] / preprocess tier badge).

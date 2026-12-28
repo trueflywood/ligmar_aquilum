@@ -38,6 +38,14 @@ object ReserveItemFields {
         return reqLevelFromRaw(raw)
     }
 
+    /** Уровень из колонки «Требования»: `Мир: I, Уровень: 13, Сила: 29`. */
+    fun reqLevelFromRequirements(cell: String): Int? {
+        val match = REQUIREMENT_LEVEL.find(cell.lowercase()) ?: return null
+        return match.groupValues[1].toIntOrNull()?.takeIf { it in 1..200 }
+    }
+
+    private val REQUIREMENT_LEVEL = Regex("""уровень\s*[:\-–]?\s*(\d+)""")
+
     fun reqLevelFromRaw(raw: Map<String, String>): Int? {
         for ((header, value) in raw) {
             if (isReqLevelHeader(header)) {

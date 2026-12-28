@@ -1,0 +1,54 @@
+{
+  "id": "тяжелая-броня/эпический-iv-a2",
+  "phase": "2b",
+  "singleFrame": false,
+  "note": "Регрессия v0.1.81: красная «Сила: 54» читалась как «Сила: 5^» и попадала в требования как 5. Требования обрезаны на top.jpg и целиком видны на bottom.jpg. Инвентарь, compare-дельты. Без заточки; одна пустая ячейка.",
+  "frames": [
+    {
+      "file": "top.jpg",
+      "role": "top",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_socket", "inventory_chrome", "compare_deltas", "requirements_partial"]
+    },
+    {
+      "file": "bottom.jpg",
+      "role": "bottom",
+      "covers": ["requirements"]
+    }
+  ],
+  "icon": {
+    "file": "тяжелая-броня-эпический-iv.png",
+    "source": "top.jpg",
+    "bbox": { "x": 771, "y": 143, "width": 172, "height": 194 },
+    "tierBadge": "IV",
+    "note": "Иконка справа ровно по фиолетовой рамке; IV; зелёная стрелка апгрейда; без заточки."
+  },
+  "expected": {
+    "name": "Тяжелая броня",
+    "power": 196,
+    "slot": "Грудь",
+    "tier": "IV",
+    "quality": "Эпический",
+    "equipped": false,
+    "ui": {
+      "context": "inventory",
+      "primaryAction": "Надеть",
+      "chrome": ["trash", "favorite_star", "dismantle"],
+      "compareDeltas": true
+    },
+    "stats": {
+      "defense": { "value": 325, "compareDelta": 289 },
+      "resistance": { "value": 136, "compareDelta": -186 },
+      "defenseAffix": { "value": 54, "range": [22, 69] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "I",
+      "level": 21,
+      "strength": 54,
+      "agility": 15,
+      "unmet": ["strength", "agility"]
+    }
+  }
+}

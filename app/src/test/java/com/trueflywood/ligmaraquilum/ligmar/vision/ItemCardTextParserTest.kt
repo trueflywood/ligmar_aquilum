@@ -232,6 +232,25 @@ class ItemCardTextParserTest {
     }
 
     @Test
+    fun heavy_armor_strength_54_survives_ocr_fragment() {
+        val ocr = FixtureImages.loadText("screenshots/items/тяжелая-броня/эпический-iv-a2/ocr.txt")
+        assertTrue(ocr.contains("Сила: 5^"))
+        val parser = ItemCardTextParser()
+        val item = parser.parse(ocr)
+        assertEquals("Тяжелая броня", item.name)
+        assertEquals(196, item.power)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(54, item.requirements.strength)
+        assertEquals(15, item.requirements.agility)
+        assertEquals(54, parser.parse(OcrTextNormalizer.normalize(ocr)).requirements.strength)
+
+        val head = "Тяжелая броня\n196 Мощь предмета\nГрудь\nIV уровень — Эпический\nТребования\n"
+        for (tail in listOf("Сила: 54\nСила: 5", "Сила: 5\nСила: 54", "Сила: 5^\nСила: 54", "Сила: 54\nСила:")) {
+            assertEquals(tail, 54, parser.parse(head + tail).requirements.strength)
+        }
+    }
+
+    @Test
     fun heavy_gauntlets_common_iv_strips_name_slot_and_stat_junk() {
         // Live dump: «[65 Тяжелые рукавицы», «Руки * 8», «140 Защита ы».
         val ocr = FixtureImages.loadText(

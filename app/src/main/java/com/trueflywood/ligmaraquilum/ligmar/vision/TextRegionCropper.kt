@@ -62,6 +62,17 @@ object TextRegionCropper {
         )
     }
 
+    /** Серое изображение по самому яркому каналу: красный текст не теряется на тёмном фоне. */
+    fun brightestChannel(image: ArgbImage): ArgbImage {
+        val out = IntArray(image.width * image.height)
+        for (i in out.indices) {
+            val p = image.pixels[i]
+            val v = maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF)
+            out[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        return ArgbImage(image.width, image.height, out)
+    }
+
     /** Бейдж tier в левом верхнем углу иконки (римская цифра). */
     fun iconTierBadge(icon: ArgbImage): ArgbImage {
         val w = (icon.width * 0.42f).toInt().coerceAtLeast(16)

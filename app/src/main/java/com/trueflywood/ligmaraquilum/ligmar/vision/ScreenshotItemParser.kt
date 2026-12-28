@@ -36,12 +36,16 @@ class ScreenshotItemParser(
                 Frame.Role.BOTTOM -> null
             }
             val roi = TextRegionCropper.forItemCard(frame.image, frameIcon)
-            appendOcr(ocrChunks, textRecognizer.recognize(roi).fullText)
+            val roiText = textRecognizer.recognize(roi).fullText
+            appendOcr(ocrChunks, roiText)
+            retryBrokenRequirementStats(ocrChunks, roi, roiText)
 
             // Нижняя полоса: только строки требований, без повторных статов.
             if (frame.role != Frame.Role.TOP) {
                 val band = TextRegionCropper.requirementsBand(frame.image, frameIcon)
-                appendRequirementsOcr(ocrChunks, textRecognizer.recognize(band).fullText)
+                val bandText = textRecognizer.recognize(band).fullText
+                appendRequirementsOcr(ocrChunks, bandText)
+                retryBrokenRequirementStats(ocrChunks, band, bandText)
             }
         }
 
@@ -144,6 +148,22 @@ class ScreenshotItemParser(
         val block = picked.joinToString("\n")
         if (chunks.any { it.equals(block, ignoreCase = true) }) return
         chunks += block
+    }
+
+    /**
+     * Красные цифры невыполненного требования OCR читает обрывком (`Сила: 5^`).
+     * Перечитываем ту же область по самому яркому каналу и дописываем чистые строки.
+     */
+    private suspend fun retryBrokenRequirementStats(
+        chunks: MutableList<String>,
+        region: ArgbImage,
+        text: String,
+    ) {
+        if (text.lineSequence().none { ItemCardTextParser.isBrokenRequirementStat(it) }) return
+        val retry = textRecognizer.recognize(TextRegionCropper.brightestChannel(region)).fullText
+        val clean = ItemCardTextParser.cleanRequirementStats(retry)
+        if (clean.isEmpty()) return
+        chunks += (listOf("Требования") + clean).joinToString("\n")
     }
 
     private fun isStatNoiseLine(line: String): Boolean {

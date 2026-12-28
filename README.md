@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.83/LigmarAdvisor_0.1.83.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.84/LigmarAdvisor_0.1.84.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -76,6 +76,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Последние изменения
 
+- **v0.1.84** — статы персонажа читаются из колонки «Значение», роль не берётся из требований вещей, у вещей персонажа учитываются пустые ячейки и уровень требований, обрывок OCR не затирает требование Силы.
 - **v0.1.83** — Маг PvE учитывает Ману и Защиту по паре сравнения капюшонов.
 - **v0.1.82** — мощь и заточка одинаково учитываются у кандидата и у вещей персонажа; Волшебная сумка допускается вместо лёгкого пояса у профилей, которые её предпочитают.
 - **v0.1.81** — сохранение распознанного предмета в базу Aquilum после подтверждения.

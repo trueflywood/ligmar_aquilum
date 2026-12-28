@@ -45,9 +45,9 @@ class ItemCardTextParser {
         var level: Int? = null
         /** Качество строки уровня: выше = надёжнее (`Уровень: 17` > обрывок). */
         var levelQuality = -1
-        var strength: Int? = null
-        var agility: Int? = null
-        var intellect: Int? = null
+        val strength = RequirementStat()
+        val agility = RequirementStat()
+        val intellect = RequirementStat()
         val classes = ArrayList<String>()
         var healthPowder: Int? = null
         var manaPowder: Int? = null
@@ -182,11 +182,11 @@ class ItemCardTextParser {
                         levelQuality = chosen.second
                     }
                     line.startsWith("Сила", ignoreCase = true) ->
-                        strength = INT.find(line)?.value?.toIntOrNull()
+                        strength.offer(line)
                     line.startsWith("Ловкость", ignoreCase = true) ->
-                        agility = INT.find(line)?.value?.toIntOrNull()
+                        agility.offer(line)
                     line.startsWith("Интеллект", ignoreCase = true) ->
-                        intellect = INT.find(line)?.value?.toIntOrNull()
+                        intellect.offer(line)
                     line.startsWith("Класс", ignoreCase = true) -> {
                         classes += parseClassBody(line)
                     }
@@ -475,9 +475,9 @@ class ItemCardTextParser {
             requirements = ParsedRequirements(
                 world = world,
                 level = level,
-                strength = strength,
-                agility = agility,
-                intellect = intellect,
+                strength = strength.value,
+                agility = agility.value,
+                intellect = intellect.value,
                 classes = reqClasses,
                 healthPowder = healthPowder,
                 manaPowder = manaPowder,
@@ -524,6 +524,33 @@ class ItemCardTextParser {
             return candidate to quality
         }
         return current to currentQuality
+    }
+
+    /**
+     * Требование Силы/Ловкости/Интеллекта. Чистая строка `Сила: 54` важнее обрывка `Сила: 5^`,
+     * а при равной чистоте двузначное значение важнее однозначного.
+     */
+    private class RequirementStat {
+        var value: Int? = null
+            private set
+        private var clean = false
+
+        fun offer(line: String) {
+            val candidate = INT.find(line)?.value?.toIntOrNull() ?: return
+            val candidateClean = REQ_STAT_CLEAN.matches(line.trim())
+            val current = value
+            val replace = when {
+                current == null -> true
+                candidateClean != clean -> candidateClean
+                current >= 10 && candidate < 10 -> false
+                current < 10 && candidate >= 10 -> true
+                else -> false
+            }
+            if (replace) {
+                value = candidate
+                clean = candidateClean
+            }
+        }
     }
 
     /**
@@ -760,6 +787,28 @@ class ItemCardTextParser {
         private val REQ_LEVEL = cyr("""^уровень\s*:""")
         /** Чистое требование: `Уровень: 17` без хвоста `/` или мусора. */
         private val REQ_LEVEL_CLEAN = cyr("""^уровень\s*:\s*\d+\s*$""")
+        /** Чистое требование стата: `Сила: 54` / `Сила 54` без хвоста OCR. */
+        private val REQ_STAT_CLEAN = cyr("""(?:сила|ловкость|интеллект)\s*:?\s*\d+""")
+
+        /** Обрывок требования стата вроде `Сила: 5^`. */
+        internal fun isBrokenRequirementStat(line: String): Boolean {
+            val text = line.trim()
+            return REQ_STAT_START.containsMatchIn(text) && !REQ_STAT_CLEAN.matches(text)
+        }
+
+        private val REQ_STAT_START = cyr("""^(?:сила|ловкость|интеллект)\s*:""")
+
+        /** Чистые строки требований статов из повторного прохода OCR. */
+        internal fun cleanRequirementStats(text: String): List<String> {
+            val lines = text.lines().map { it.trim() }
+            val start = lines.indexOfFirst {
+                val l = it.lowercase()
+                l == "требования" || REQ_WORLD.containsMatchIn(it) || REQ_LEVEL.containsMatchIn(it)
+            }
+            if (start < 0) return emptyList()
+            return lines.drop(start).filter { REQ_STAT_CLEAN.matches(it) }
+        }
+
         private val AFFIX_PREFIX = Regex("""^[+\-]\d""")
         private val PLUS_AFFIX = Regex(
             // `+5 Меткость [4-8]` / `-1% Получаемый физ. урон [1-1]`

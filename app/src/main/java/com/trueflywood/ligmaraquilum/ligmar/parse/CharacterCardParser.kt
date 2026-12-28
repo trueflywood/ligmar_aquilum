@@ -6,6 +6,7 @@ import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
+import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import com.trueflywood.ligmaraquilum.ligmar.model.StatLine
 import com.trueflywood.ligmaraquilum.ligmar.model.Stats
@@ -25,8 +26,7 @@ object CharacterCardParser {
         val description = MarkdownTables.findSection(cleaned, "Описание")
         val state = MarkdownTables.findSection(cleaned, "Текущее состояние", "Состояние")
 
-        val role = extractLabeled(description?.body.orEmpty(), "роль", "класс")
-            ?: extractLabeled(cleaned, "роль", "класс")
+        val role = extractRole(cleaned, description?.body.orEmpty())
         val build = extractLabeled(
             description?.body.orEmpty(),
             "сборка",
@@ -57,6 +57,32 @@ object CharacterCardParser {
             descriptionExcerpt = description?.body?.take(400)?.trim()?.ifBlank { null },
         )
     }
+
+    /**
+     * Роль персонажа: строка «Роль: …» / «Класс: …» вне таблиц или раздел «## Роль».
+     * «Класс: Воин, Страж» в требованиях вещей рюкзака ролью не считается.
+     */
+    private fun extractRole(markdown: String, description: String): String? {
+        extractLabeled(withoutTables(description), "роль", "класс")?.let { return it }
+        val sections = MarkdownTables.splitSections(markdown)
+        sections.firstOrNull { it.title.trim().trimEnd(':').lowercase() in ROLE_TITLES }
+            ?.let { section ->
+                val first = withoutTables(section.body).lineSequence()
+                    .map { MarkdownTables.normalizeCell(it).replace("*", "").trim() }
+                    .firstOrNull { it.isNotEmpty() }
+                first?.let { LigmarClassMatcher.normalizeClassToken(it) }?.let { return it }
+            }
+        val outsideItems = sections
+            .filterNot { section -> ITEM_SECTIONS.any { section.title.lowercase().contains(it) } }
+            .joinToString("\n") { withoutTables(it.body) }
+        return extractLabeled(outsideItems, "роль", "класс")
+    }
+
+    private fun withoutTables(text: String): String =
+        text.lineSequence().filterNot { it.trimStart().startsWith("|") }.joinToString("\n")
+
+    private val ROLE_TITLES = setOf("роль", "класс")
+    private val ITEM_SECTIONS = listOf("рюкзак", "инвентарь", "надетое", "экипировка", "обмундирование")
 
     private fun extractLevel(text: String): Int? {
         Regex("""уровень\s*[:\-]?\s*(\d+)""", RegexOption.IGNORE_CASE)
@@ -93,12 +119,13 @@ object CharacterCardParser {
         val table = section?.let { MarkdownTables.firstTable(it.body) }
             ?: MarkdownTables.parseTables(scope).firstOrNull { table ->
                 table.columnIndex("характеристик", "параметр", "стат", "название") >= 0 &&
-                    table.columnIndex("база", "итого", "всего", "снаряжен") >= 0
+                    table.columnIndex("база", "итого", "всего", "снаряжен", "значение") >= 0
             }
             ?: return Stats()
 
         val nameIdx = table.columnIndex("характеристик", "параметр", "стат", "название", "имя")
-        val baseIdx = table.columnIndex("база", "базов")
+        // В карточках базы колонка базового значения называется «Значение».
+        val baseIdx = table.columnIndex("база", "базов", "значение")
         val gearIdx = table.columnIndex("снаряжен", "бонус", "от вещей", "экип")
         val totalIdx = table.columnIndex("итого", "всего", "сумма")
         if (nameIdx < 0) return Stats()
@@ -158,7 +185,7 @@ object CharacterCardParser {
                 rank = ItemRank.firstParsed(rankCell, qualityCell)
                     .takeIf { it != ItemRank.UNKNOWN }
                     ?: ItemRank.fromTableRaw(raw, name),
-                sockets = GemSockets.parse(table.cell(row, socketIdx)),
+                sockets = itemSockets(table.cell(row, socketIdx), statsCell),
                 raw = raw,
                 power = columnPower ?: fromCell.power,
                 enchant = ReserveItemFields.enchant(table, row, name),
@@ -187,6 +214,7 @@ object CharacterCardParser {
         val slotIdx = table.columnIndex("слот", "тип")
         val statsIdx = table.columnIndex("характеристик", "стат", "свойств", "параметр")
         val powerIdx = table.columnIndex("мощь")
+        val reqIdx = table.columnIndex("требован")
         if (nameIdx < 0) return emptyList()
 
         return table.rows.mapNotNull { row ->
@@ -207,9 +235,10 @@ object CharacterCardParser {
                     .takeIf { it != ItemRank.UNKNOWN }
                     ?: ItemRank.fromTableRaw(raw, name),
                 quantity = qty.coerceAtLeast(1),
-                sockets = GemSockets.parse(table.cell(row, socketIdx)),
+                sockets = itemSockets(table.cell(row, socketIdx), statsCell),
                 slotHint = table.cell(row, slotIdx).takeIf { it.isNotBlank() }?.let { Slot.parse(it) },
-                reqLevel = ReserveItemFields.reqLevel(table, row, raw),
+                reqLevel = ReserveItemFields.reqLevel(table, row, raw)
+                    ?: ReserveItemFields.reqLevelFromRequirements(table.cell(row, reqIdx)),
                 itemType = ReserveItemFields.itemType(name),
                 raw = raw,
                 stats = fromCell.stats,
@@ -284,6 +313,31 @@ object CharacterCardParser {
         }
         return ""
     }
+
+    /** Ячейки из отдельной колонки, иначе `◆ ◆ Пустые ячейки` внутри «Параметры». */
+    private fun itemSockets(socketCell: String, statsCell: String): GemSockets {
+        val fromColumn = GemSockets.parse(socketCell)
+        if (fromColumn.total > 0) return fromColumn
+        var total = 0
+        var empty = 0
+        for (token in statsCell.replace(HTML_BREAK, ",").split(',', '\n')) {
+            val piece = token.trim()
+            val lower = piece.lowercase()
+            if (!lower.contains("ячейк") && !piece.any { it in SOCKET_MARKS }) continue
+            val parsed = GemSockets.parse(piece)
+            if (parsed.total > 0) {
+                total += parsed.total
+                empty += parsed.empty
+            } else if (lower.contains("пустая ячейка")) {
+                total++
+                empty++
+            }
+        }
+        return GemSockets.of(total = total, empty = empty)
+    }
+
+    private val HTML_BREAK = Regex("""(?i)<br\s*/?>""")
+    private const val SOCKET_MARKS = "◆◇●"
 
     /** Мощь из колонки «Мощь» / raw, если индекс не поймал заголовок. */
     private fun powerFromRaw(raw: Map<String, String>): Int? {
