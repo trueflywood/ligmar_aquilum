@@ -3,6 +3,7 @@ package com.trueflywood.ligmaraquilum.ligmar.advice
 import com.trueflywood.ligmaraquilum.ligmar.model.BackpackItem
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
@@ -138,6 +139,53 @@ class SymmetricScoreAndBagTest {
         val top = advise(upper, card("Убийца", lower))
         assertTrue(
             "верхняя подвеска не должна быть улучшением для Убийцы, got ${top.verdict}: ${top.why}",
+            top.verdict == Verdict.SELL || top.verdict == Verdict.DISASSEMBLE,
+        )
+    }
+
+    @Test
+    fun mage_pve_keeps_equipped_hood_with_mana_and_defense() {
+        val sockets = GemSockets.of(2, 2)
+        val base = stat("mana", "Мана", 78.0, StatKind.BASE)
+        val upper = ParsedItem(
+            name = "Волшебный капюшон",
+            slot = Slot.HELMET,
+            slotLabel = "Голова",
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            power = 196,
+            gemSockets = sockets,
+            stats = listOf(
+                base,
+                stat("evasion", "Уклонение", 14.0),
+                stat("resistance", "Сопротивление", 85.0),
+                stat("stealth", "Скрытность", 1.0),
+            ),
+        )
+        val lower = EquippedItem(
+            slot = Slot.HELMET,
+            name = "Волшебный капюшон",
+            quality = ItemQuality.EPIC,
+            rank = ItemRank.IV,
+            sockets = sockets,
+            power = 201,
+            stats = listOf(
+                base,
+                stat("defense", "Защита", 33.0),
+                stat("mana", "Мана", 47.0),
+                stat("resistance", "Сопротивление", 68.0),
+            ),
+        )
+        val scores = StatBlend.scores(
+            ItemScore.of(upper), upper.stats, ItemScore.of(lower), lower.stats, AdviceProfiles.MAGE_PVE,
+        )
+        assertTrue(
+            "нижний капюшон должен быть выше верхнего, got ${scores.candidate} / ${scores.peer}",
+            scores.peer > scores.candidate,
+        )
+        val top = advise(upper, card("Маг", lower), AdviceProfileId.MAGE_PVE)
+        assertTrue(
+            "верхний капюшон не должен быть улучшением для Мага PvE, got ${top.verdict}: ${top.why}",
             top.verdict == Verdict.SELL || top.verdict == Verdict.DISASSEMBLE,
         )
     }

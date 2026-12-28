@@ -178,6 +178,9 @@ object AdviceProfiles {
             "magicDamage" to 9,
             "vitality" to 5,
             "requirementsReduction" to 3,
+            // Калибровка по паре капюшонов Эпический IV: нижний с Маной и Защитой лучше.
+            "mana" to 2,
+            "defense" to 2,
         ),
         preferredNeck = listOf("кулон сопротивления", "сопротивлен"),
         preferredBelt = listOf("волшебн", "сумк"),
