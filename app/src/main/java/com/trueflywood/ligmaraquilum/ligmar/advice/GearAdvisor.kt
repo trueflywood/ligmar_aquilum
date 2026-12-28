@@ -70,10 +70,15 @@ class GearAdvisor {
         }
         // Мягкое окно роста: свой сет/тип, класс и сила ок, не хватает только уровня
         // (или мира от уровня); keep-better среди того же req-уровня, слота и типа.
+        // Если такого нет — вырост при нехватке известной характеристики своего сета.
         val growthFit = candidates
             .filter { isSoftGrowthCandidate(it) }
             .filter { !growthReserveDominates(item, slot, it.character, contextResolved) }
             .maxByOrNull { it.itemScore - it.equippedScore + it.roleBonus }
+            ?: candidates
+                .filter { isStatGrowthCandidate(item, it) }
+                .filter { !growthReserveDominates(item, slot, it.character, contextResolved) }
+                .maxByOrNull { it.itemScore - it.equippedScore + it.roleBonus }
 
         val advice = mutableListOf<Advice>()
 
@@ -366,7 +371,7 @@ class GearAdvisor {
             val have = card.stats.totalOrBase(label)
             if (have == null) {
                 // Требование силы/ловкости/интеллекта есть, а стат персонажа неизвестен:
-                // рост и выдача не открываются — нельзя считать требование выполненным.
+                // рост и выдача не открываются — нехватку нельзя оценить.
                 failed += "$label (нужно $need, у персонажа нет данных)"
                 return
             }
@@ -725,6 +730,37 @@ class GearAdvisor {
         return isFutureUpgrade(fit)
     }
 
+    /**
+     * Свой сет/тип и класс проходят, вещь лучше надетого, но не хватает известной
+     * характеристики (вместе с уровнем или без него). Неизвестный стат рост не открывает.
+     */
+    private fun isStatGrowthCandidate(item: ParsedItem, fit: CharacterFit): Boolean {
+        if (fit.meetsRequirements) return false
+        if (fit.slot == Slot.UNKNOWN || fit.slot == Slot.OTHER || fit.slot == Slot.POTION) return false
+        val req = item.requirements
+        if (req.level != null && fit.character.level == null) return false
+        val missing = missingStats(req, fit.character) ?: return false
+        if (missing.isEmpty()) return false
+        val other = fit.failedRequirements.filterNot { reason ->
+            missing.any { reason.startsWith("${it.label} (") }
+        }
+        if (other.isNotEmpty() && (!failsOnlyLevelOrWorld(other) || fit.levelShortfall == null)) return false
+        return isFutureUpgrade(fit)
+    }
+
+    private data class MissingStat(val label: String, val need: Int, val have: Int)
+
+    /** Недостающие характеристики; null, если хотя бы одна требуемая неизвестна. */
+    private fun missingStats(req: ParsedRequirements, card: CharacterCard): List<MissingStat>? {
+        val out = ArrayList<MissingStat>()
+        for ((label, need) in listOf("Сила" to req.strength, "Ловкость" to req.agility, "Интеллект" to req.intellect)) {
+            if (need == null) continue
+            val have = card.stats.totalOrBase(label) ?: return null
+            if (have < need) out += MissingStat(label, need, have)
+        }
+        return out
+    }
+
     private fun failsOnlyLevelOrWorld(failed: List<String>): Boolean =
         failed.isNotEmpty() &&
             failed.all { it.startsWith("уровень") || it.startsWith("мир") }
@@ -947,6 +983,23 @@ class GearAdvisor {
         fit: CharacterFit,
         selected: String?,
     ): Advice {
+        val missing = missingStats(item.requirements, fit.character).orEmpty()
+            .joinToString(", ") { "${it.label} ${it.have} из ${it.need}" }
+        if (fit.levelShortfall == null && missing.isNotEmpty()) {
+            return destinationAdvice(
+                selected = selected,
+                recipient = fit.character,
+                fallbackVerdict = Verdict.KEEP,
+                fallbackTitle = "${Verdict.KEEP.displayName} → рюкзак ${fit.character.name}",
+                why = "У ${fit.character.name} уровень подходит, но не хватает характеристик: $missing; " +
+                    "положите в рюкзак «на вырост». " +
+                    describeItem(item) + "." +
+                    growthStatSuffix(item, fit),
+                itemName = name,
+                priority = 55,
+            )
+        }
+        val statNote = if (missing.isEmpty()) "" else " После уровня ещё понадобится: $missing."
         val shortfall = fit.levelShortfall ?: (GROWTH_BACKPACK_MAX_SHORTFALL + 1)
         val haveLevel = fit.character.level?.toString() ?: "?"
         val reqLevel = fit.character.level?.let { it + shortfall }?.toString() ?: "?"
@@ -958,7 +1011,8 @@ class GearAdvisor {
                 fallbackTitle = "${Verdict.KEEP.displayName} → рюкзак ${fit.character.name}",
                 why = "До уровня $reqLevel не хватает $shortfall " +
                     "(у ${fit.character.name} сейчас $haveLevel); " +
-                    "по классу/статам подходит — положите в рюкзак «на вырост». " +
+                    (if (missing.isEmpty()) "по классу/статам подходит — " else "") +
+                    "положите в рюкзак «на вырост».$statNote " +
                     describeItem(item) + "." +
                     growthStatSuffix(item, fit),
                 itemName = name,
@@ -970,7 +1024,7 @@ class GearAdvisor {
                 title = Verdict.STASH.displayName,
                 why = "До уровня $reqLevel не хватает $shortfall " +
                     "(лучший fit: ${fit.character.name}, ур. $haveLevel); " +
-                    "в рюкзак рано — положите в тайник «на вырост». " +
+                    "в рюкзак рано — положите в тайник «на вырост».$statNote " +
                     describeItem(item) + "." +
                     growthStatSuffix(item, fit),
                 whomOrWhere = "Тайник",
