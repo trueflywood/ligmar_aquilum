@@ -211,7 +211,7 @@ object AdviceRunLog {
                     name = bp.name,
                     quality = bp.quality,
                     rank = bp.rank,
-                    power = null,
+                    power = bp.power,
                     stats = bp.stats,
                     trace = PeerNoteTrace.find(
                         context.peerNoteTraces,
@@ -239,7 +239,7 @@ object AdviceRunLog {
                     name = st.name,
                     quality = st.quality,
                     rank = st.rank,
-                    power = null,
+                    power = st.power,
                     stats = st.stats,
                     trace = PeerNoteTrace.find(
                         context.peerNoteTraces,

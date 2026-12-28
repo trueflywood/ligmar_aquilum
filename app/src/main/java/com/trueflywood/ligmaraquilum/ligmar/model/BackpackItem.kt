@@ -14,4 +14,6 @@ data class BackpackItem(
     val raw: Map<String, String> = emptyMap(),
     /** Характеристики из таблицы «Рюкзак» на странице персонажа; пусто → сравнение только по quality/rank. */
     val stats: List<ParsedStat> = emptyList(),
+    val power: Int? = null,
+    val enchant: Int? = null,
 )

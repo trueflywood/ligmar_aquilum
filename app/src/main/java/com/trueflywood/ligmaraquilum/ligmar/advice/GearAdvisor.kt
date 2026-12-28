@@ -207,7 +207,7 @@ class GearAdvisor {
             val equippedStats = equipped?.stats.orEmpty()
             val better = pool
                 .filter { sameSlot(it.slot, slot) }
-                .filter { GearSetFit.fits(card, slot, it.name, null) }
+                .filter { GearSetFit.fits(card, slot, it.name, null, allowsMagicBag(profile)) }
                 .map { poolItem ->
                     val compared = if (equipped == null) {
                         StatBlend.Scores(
@@ -314,12 +314,12 @@ class GearAdvisor {
         slot: Slot,
         context: AdviceContext,
     ): CharacterFit? {
-        val failed = listFailedRequirements(item, slot, card)
+        val profile = AdviceProfiles.resolve(card, context.profileByClass)
+        val failed = listFailedRequirements(item, slot, card, profile)
         val equipped = when (slot) {
             Slot.UNKNOWN, Slot.OTHER, Slot.POTION -> null
             else -> card.equipped.firstOrNull { sameSlot(it.slot, slot) }
         }
-        val profile = AdviceProfiles.resolve(card, context.profileByClass)
         val compared = compareCandidateToEquipped(item, slot, equipped, profile)
         val itemScore = compared.candidate
         val equippedScore = compared.peer
@@ -358,6 +358,7 @@ class GearAdvisor {
         item: ParsedItem,
         slot: Slot,
         card: CharacterCard,
+        profile: AdviceProfile,
     ): List<String> {
         val req = item.requirements
         val failed = ArrayList<String>()
@@ -365,7 +366,7 @@ class GearAdvisor {
             val who = LigmarClassMatcher.characterClass(card) ?: card.role ?: card.name
             failed += "класс (нужен ${req.classes.joinToString("/")}, у персонажа $who)"
         }
-        GearSetFit.mismatchReason(card, slot, item.name, item.kind)?.let { failed += it }
+        GearSetFit.mismatchReason(card, slot, item.name, item.kind, allowsMagicBag(profile))?.let { failed += it }
         val level = card.level
         if (req.level != null && level != null && level < req.level) {
             failed += "уровень (нужен ${req.level}, у персонажа $level)"
@@ -395,6 +396,11 @@ class GearAdvisor {
         checkStat("Интеллект", req.intellect)
         return failed
     }
+
+    /** Сумку вместо лёгкого пояса допускают профили, которые её предпочитают. */
+    private fun allowsMagicBag(profile: AdviceProfile): Boolean =
+        profile.characterClass in MAGIC_BAG_CLASSES &&
+            AdviceProfiles.matchesAny("волшебная сумка", profile.preferredBelt)
 
     private fun withResolvedRequirements(item: ParsedItem): ParsedItem {
         val req = LigmarClassMatcher.resolveRequirements(item.requirements, item.rawOcrText)
@@ -1024,6 +1030,8 @@ class GearAdvisor {
     companion object {
         /** Δlevel 1–2 → рюкзак; больше → тайник (мягкий keep, не разбор). */
         const val GROWTH_BACKPACK_MAX_SHORTFALL = 2
+
+        private val MAGIC_BAG_CLASSES = setOf("Жрец", "Маг", "Лучник", "Убийца")
     }
 
     private fun compareCandidateToEquipped(

@@ -161,6 +161,7 @@ object CharacterCardParser {
                 sockets = GemSockets.parse(table.cell(row, socketIdx)),
                 raw = raw,
                 power = columnPower ?: fromCell.power,
+                enchant = ReserveItemFields.enchant(table, row, name),
                 stats = fromCell.stats,
             )
         }
@@ -212,6 +213,8 @@ object CharacterCardParser {
                 itemType = ReserveItemFields.itemType(name),
                 raw = raw,
                 stats = fromCell.stats,
+                power = ReserveItemFields.power(table, row, powerIdx, fromCell.power),
+                enchant = ReserveItemFields.enchant(table, row, name),
             )
         }
     }

@@ -81,6 +81,8 @@ internal object ItemScore {
         rank = item.rank.takeIf { it != ItemRank.UNKNOWN }
             ?: ItemRank.fromTableRaw(item.raw, item.name),
         sockets = item.sockets,
+        enchant = item.enchant,
+        power = item.power,
     )
 
     fun of(item: BackpackItem): Int = breakdown(item).total
@@ -89,6 +91,8 @@ internal object ItemScore {
         quality = item.quality,
         rank = item.rank,
         sockets = item.sockets,
+        enchant = item.enchant,
+        power = item.power,
     )
 
     fun of(item: StashItem): Int = breakdown(item).total
@@ -97,6 +101,8 @@ internal object ItemScore {
         quality = item.quality,
         rank = item.rank,
         sockets = item.sockets,
+        enchant = item.enchant,
+        power = item.power,
     )
 
     /** Значимое улучшение относительно текущего. */

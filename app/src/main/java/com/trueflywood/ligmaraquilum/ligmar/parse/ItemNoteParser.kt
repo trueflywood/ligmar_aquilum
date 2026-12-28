@@ -403,7 +403,7 @@ object ItemNoteParser {
             for (token in tokens) {
                 val piece = stripCompareDeltas(token)
                 if (piece.isEmpty()) continue
-                val powerMatch = POWER_TOKEN.find(piece)
+                val powerMatch = POWER_TOKEN.find(piece.lowercase())
                 if (powerMatch != null) {
                     if (power == null) {
                         power = powerMatch.groupValues[1].toIntOrNull()

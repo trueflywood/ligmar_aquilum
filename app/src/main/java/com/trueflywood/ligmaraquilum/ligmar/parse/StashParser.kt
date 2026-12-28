@@ -47,6 +47,7 @@ object StashParser {
             val statsCell = stashStatsCell(
                 table, row, statsIdx, nameIdx, qualityIdx, rankIdx, qtyIdx, socketIdx, slotIdx, powerIdx,
             )
+            val fromCell = ItemNoteParser.parseStatCell(statsCell)
             StashItem(
                 name = name,
                 quality = ItemQuality.parse(qualityCell),
@@ -59,7 +60,9 @@ object StashParser {
                 reqLevel = ReserveItemFields.reqLevel(table, row, raw),
                 itemType = ReserveItemFields.itemType(name),
                 raw = raw,
-                stats = ItemNoteParser.parseStatCell(statsCell).stats,
+                stats = fromCell.stats,
+                power = ReserveItemFields.power(table, row, powerIdx, fromCell.power),
+                enchant = ReserveItemFields.enchant(table, row, name),
             )
         }
         return Stash(

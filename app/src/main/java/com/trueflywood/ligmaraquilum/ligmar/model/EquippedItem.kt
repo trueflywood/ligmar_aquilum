@@ -9,6 +9,8 @@ data class EquippedItem(
     val raw: Map<String, String> = emptyMap(),
     /** Мощь предмета из колонки или ячейки таблицы «Надетое» на странице персонажа. */
     val power: Int? = null,
+    /** Заточка `+N` из таблицы «Надетое». */
+    val enchant: Int? = null,
     /** Характеристики из ячейки «Надетое» на странице персонажа; пусто → сравнение только по quality/rank. */
     val stats: List<ParsedStat> = emptyList(),
 )

@@ -14,6 +14,8 @@ data class StashItem(
     val raw: Map<String, String> = emptyMap(),
     /** Характеристики из таблицы заметки тайника, выбранной в Настройках; пусто → сравнение только по quality/rank. */
     val stats: List<ParsedStat> = emptyList(),
+    val power: Int? = null,
+    val enchant: Int? = null,
 )
 
 data class Stash(

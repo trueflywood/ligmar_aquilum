@@ -230,7 +230,7 @@ class LigmarRepository(
                 itemName = filled.name,
                 quality = filled.quality,
                 rank = filled.rank,
-                appliedPower = null,
+                appliedPower = filled.power,
                 appliedStats = filled.stats,
                 statsAlreadyOnItem = statsAlready,
             )
@@ -277,7 +277,7 @@ class LigmarRepository(
                 itemName = filled.name,
                 quality = filled.quality,
                 rank = filled.rank,
-                appliedPower = null,
+                appliedPower = filled.power,
                 appliedStats = filled.stats,
                 statsAlreadyOnItem = statsAlready,
             )

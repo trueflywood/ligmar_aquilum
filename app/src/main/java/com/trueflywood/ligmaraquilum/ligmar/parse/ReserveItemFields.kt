@@ -7,6 +7,26 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemType
  * Колонка «Уровень» в таблицах Aquilum — тир I–VIII, не требование персонажа.
  */
 object ReserveItemFields {
+    /** Мощь пира: колонка «Мощь» или `Мощь: N` в ячейке характеристик. */
+    fun power(table: MarkdownTables.MdTable, row: List<String>, powerIdx: Int, cellPower: Int?): Int? {
+        if (powerIdx >= 0) MarkdownTables.parseIntLoose(table.cell(row, powerIdx))?.let { return it }
+        return cellPower
+    }
+
+    /** Заточка пира: колонка «Заточка», `Заточка: +N` в строке или `+N` в конце имени. */
+    fun enchant(table: MarkdownTables.MdTable, row: List<String>, name: String): Int? {
+        val idx = table.columnIndex("заточк")
+        if (idx >= 0) MarkdownTables.parseIntLoose(table.cell(row, idx))?.let { return it }
+        for (index in row.indices) {
+            val cell = table.cell(row, index).lowercase()
+            ENCHANT_TOKEN.find(cell)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        }
+        return NAME_ENCHANT.find(name.trim())?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    private val ENCHANT_TOKEN = Regex("""заточка\s*[:\-–]?\s*\+?(\d+)""")
+    private val NAME_ENCHANT = Regex("""\s\+(\d{1,2})$""")
+
     fun itemType(name: String, kindCell: String? = null): String? =
         ItemType.key(name, kindCell)
 

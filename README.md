@@ -28,7 +28,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.81/LigmarAdvisor_0.1.81.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.82/LigmarAdvisor_0.1.82.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -76,6 +76,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Последние изменения
 
+- **v0.1.82** — мощь и заточка одинаково учитываются у кандидата и у вещей персонажа; Волшебная сумка допускается вместо лёгкого пояса у профилей, которые её предпочитают.
 - **v0.1.81** — сохранение распознанного предмета в базу Aquilum после подтверждения.
 - **v0.1.80** — откат к коду v0.1.78 без языковой модели.
 - **v0.1.79** — локальная языковая модель (откачено в v0.1.80).

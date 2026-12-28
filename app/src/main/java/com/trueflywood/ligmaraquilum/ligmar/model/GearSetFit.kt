@@ -42,23 +42,34 @@ object GearSetFit {
         slot: Slot,
         itemName: String?,
         itemKind: String? = null,
-    ): Boolean = mismatchReason(card, slot, itemName, itemKind) == null
+        allowMagicBag: Boolean = false,
+    ): Boolean = mismatchReason(card, slot, itemName, itemKind, allowMagicBag) == null
 
     /**
      * null — подходит или сет/тип нельзя уверенно сравнить.
      * Иначе короткая причина для аудита требований.
+     * [allowMagicBag] — профиль персонажа предпочитает Волшебную сумку:
+     * её не отклоняет надетый лёгкий пояс или ожидаемый лёгкий сет.
      */
     fun mismatchReason(
         card: CharacterCard,
         slot: Slot,
         itemName: String?,
         itemKind: String? = null,
+        allowMagicBag: Boolean = false,
     ): String? {
         if (!isArmorSlot(slot)) return null
         val candidateType = ItemType.key(itemName, itemKind)
         val candidateLine = lineOf(itemName, itemKind)
         val expectedType = expectedType(card, slot)
         val expectedLine = expectedLine(card, slot)
+        if (allowMagicBag && slot == Slot.BELT &&
+            candidateType == "сумка" && candidateLine == ArmorLine.MAGIC &&
+            expectedLine == ArmorLine.LIGHT &&
+            (expectedType == null || expectedType == "пояс" || expectedType == "сумка")
+        ) {
+            return null
+        }
         if (candidateType != null && expectedType != null &&
             !ItemType.same(candidateType, expectedType)
         ) {
