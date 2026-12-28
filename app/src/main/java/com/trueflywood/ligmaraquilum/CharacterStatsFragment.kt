@@ -1,0 +1,399 @@
+package com.trueflywood.ligmaraquilum
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.tabs.TabLayout
+import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStat
+import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsDraft
+import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsFormat
+import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsText
+import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Страница правки уровня и характеристик персонажей. */
+class CharacterStatsFragment : Fragment() {
+    private lateinit var api: AquilumApi
+    private lateinit var tabs: TabLayout
+    private lateinit var cardPath: TextView
+    private lateinit var message: TextView
+    private lateinit var rows: LinearLayout
+    private lateinit var actions: View
+    private lateinit var save: Button
+    private lateinit var reset: Button
+    private lateinit var status: TextView
+    private lateinit var reload: Button
+
+    private class Tab(loaded: CharacterStatsWriter.Loaded) {
+        val draft = (loaded as? CharacterStatsWriter.Loaded.Card)?.let(::CharacterStatsDraft)
+        val problem = (loaded as? CharacterStatsWriter.Loaded.Unavailable)?.message
+        var status: String? = null
+    }
+
+    private class Row(
+        val stat: CharacterStat,
+        val minus: Button,
+        val value: EditText,
+        val plus: Button,
+        val note: TextView,
+    )
+
+    private val state = mutableMapOf<CharacterRole, Tab>()
+    private val rowViews = mutableListOf<Row>()
+    private var selected = CharacterRole.WARRIOR
+    private var writer: CharacterStatsWriter? = null
+    private var pageProblem: String? = null
+    private var busy = false
+    private var binding = false
+    private var dialog: AlertDialog? = null
+
+    private val requestAccess = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!isAdded || view == null) return@registerForActivityResult
+        if (granted) loadAll() else showPageProblem(getString(R.string.permission_why))
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View = inflater.inflate(R.layout.fragment_character_stats, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        applyInsets(view.findViewById(R.id.characterStatsRoot))
+        api = AquilumApi(requireContext().applicationContext)
+        tabs = view.findViewById(R.id.characterTabs)
+        cardPath = view.findViewById(R.id.characterCardPath)
+        message = view.findViewById(R.id.characterStatsMessage)
+        rows = view.findViewById(R.id.characterStatRows)
+        actions = view.findViewById(R.id.characterStatsActions)
+        save = view.findViewById(R.id.saveCharacterStats)
+        reset = view.findViewById(R.id.resetCharacterStats)
+        status = view.findViewById(R.id.characterStatsStatus)
+        reload = view.findViewById(R.id.reloadCharacterStats)
+
+        state.clear()
+        busy = false
+        selected = CharacterRole.fromId(savedInstanceState?.getString(KEY_SELECTED))
+            ?: AdvisorSettings.selectedCharacter(requireContext())
+
+        tabs.removeAllTabs()
+        for (role in CharacterRole.entries) {
+            tabs.addTab(tabs.newTab().setText(role.displayName).setTag(role), role == selected)
+        }
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                selected = tab.tag as CharacterRole
+                render()
+            }
+
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+        })
+
+        save.setOnClickListener { requestSave() }
+        reset.setOnClickListener {
+            val tab = state[selected] ?: return@setOnClickListener
+            tab.draft?.reset()
+            tab.status = null
+            render()
+        }
+        reload.setOnClickListener { reloadSelected() }
+        loadAll()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_SELECTED, selected.id)
+    }
+
+    override fun onDestroyView() {
+        dialog?.setOnDismissListener(null)
+        dialog?.dismiss()
+        dialog = null
+        rowViews.clear()
+        super.onDestroyView()
+    }
+
+    private fun loadAll() {
+        if (busy) return
+        if (!api.discover().found) {
+            showPageProblem(getString(R.string.character_stats_no_aquilum))
+            return
+        }
+        if (!api.hasAccessPermission()) {
+            showPageProblem(getString(R.string.permission_why))
+            requestAccess.launch(AquilumApi.PERMISSION)
+            return
+        }
+        val context = requireContext()
+        val workspace = AdvisorSettings.workspace(context)
+        val configured = CharacterRole.entries.associateWith { AdvisorSettings.characterNotePath(context, it) }
+        val client = api
+        val current = CharacterStatsWriter { method, arguments -> client.call(method, arguments, workspace) }
+        writer = current
+        state.clear()
+        pageProblem = getString(R.string.character_stats_loading)
+        busy = true
+        render()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) { runCatching { current.load(configured) } }
+            busy = false
+            loaded.onSuccess { cards ->
+                pageProblem = null
+                cards.forEach { (role, card) -> state[role] = Tab(card) }
+            }.onFailure { error ->
+                pageProblem = error.message ?: error.toString()
+            }
+            render()
+        }
+    }
+
+    private fun reloadSelected() {
+        if (busy || dialog != null) return
+        val role = selected
+        val current = writer
+        if (current == null || state.isEmpty()) {
+            loadAll()
+            return
+        }
+        val path = state[role]?.draft?.card?.path
+        val context = requireContext()
+        val configured = CharacterRole.entries.associateWith { AdvisorSettings.characterNotePath(context, it) }
+        busy = true
+        refreshControls()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (path != null) current.loadCard(path) else current.load(configured).getValue(role)
+                }
+            }
+            busy = false
+            state[role] = Tab(loaded.getOrElse { CharacterStatsWriter.Loaded.Unavailable(it.message ?: it.toString()) })
+            render()
+        }
+    }
+
+    private fun showPageProblem(text: String) {
+        state.clear()
+        pageProblem = text
+        render()
+    }
+
+    private fun render() {
+        refreshTabTitles()
+        rows.removeAllViews()
+        rowViews.clear()
+        val tab = state[selected]
+        val draft = tab?.draft
+        show(cardPath, draft?.card?.path)
+        show(message, if (tab == null) pageProblem else tab.problem)
+        actions.visibility = if (draft == null) View.GONE else View.VISIBLE
+        if (draft != null) {
+            val inflater = LayoutInflater.from(requireContext())
+            for (stat in CharacterStat.entries) {
+                val view = inflater.inflate(R.layout.item_character_stat, rows, false)
+                view.findViewById<TextView>(R.id.statLabel).text = stat.label
+                val row = Row(
+                    stat,
+                    view.findViewById(R.id.statMinus),
+                    view.findViewById(R.id.statValue),
+                    view.findViewById(R.id.statPlus),
+                    view.findViewById(R.id.statNote),
+                )
+                row.minus.contentDescription = getString(R.string.character_stats_decrease, stat.label)
+                row.plus.contentDescription = getString(R.string.character_stats_increase, stat.label)
+                row.value.contentDescription = stat.label
+                setValue(row, draft.value(stat)?.toString().orEmpty())
+                row.minus.setOnClickListener { step(draft, row, -1) }
+                row.plus.setOnClickListener { step(draft, row, 1) }
+                row.value.doAfterTextChanged { text ->
+                    if (binding) return@doAfterTextChanged
+                    draft.type(stat, text?.toString().orEmpty())
+                    refreshControls()
+                }
+                rows.addView(view)
+                rowViews += row
+            }
+        }
+        refreshControls()
+    }
+
+    private fun step(draft: CharacterStatsDraft, row: Row, delta: Int) {
+        draft.step(row.stat, delta)
+        setValue(row, draft.value(row.stat)?.toString().orEmpty())
+        refreshControls()
+    }
+
+    private fun setValue(row: Row, text: String) {
+        binding = true
+        row.value.setText(text)
+        row.value.setSelection(text.length)
+        binding = false
+    }
+
+    private fun refreshControls() {
+        val tab = state[selected]
+        val draft = tab?.draft
+        val locked = busy || dialog != null
+        if (draft != null) {
+            for (row in rowViews) {
+                val stat = row.stat
+                val field = draft.card.fields.byStat[stat]
+                val value = draft.value(stat)
+                val editable = value != null && !locked
+                row.value.isEnabled = editable
+                row.minus.isEnabled = editable && value!! > stat.min
+                row.plus.isEnabled = editable && value!! < stat.max
+                val original = draft.original[stat]
+                show(
+                    row.note,
+                    when {
+                        field is CharacterStatsFormat.Field.Unavailable -> field.reason
+                        draft.isInvalid(stat) -> getString(R.string.character_stats_range, stat.min, stat.max)
+                        original != null && value != original -> getString(R.string.character_stats_was, original)
+                        else -> null
+                    },
+                )
+            }
+            save.isEnabled = !locked && draft.canSave
+            reset.isEnabled = !locked && (draft.hasChanges || draft.hasInvalid)
+        }
+        reload.isEnabled = !locked
+        show(status, tab?.status)
+        refreshTabTitles()
+    }
+
+    private fun refreshTabTitles() {
+        for (i in 0 until tabs.tabCount) {
+            val tab = tabs.getTabAt(i) ?: continue
+            val role = tab.tag as CharacterRole
+            val dirty = state[role]?.draft?.hasChanges == true
+            val title = if (dirty) "${role.displayName} •" else role.displayName
+            if (tab.text != title) tab.text = title
+        }
+    }
+
+    /** Только проверка карточки. Запись начинается лишь по кнопке «Записать» в диалоге. */
+    private fun requestSave() {
+        if (busy || dialog != null) return
+        val role = selected
+        val tab = state[role] ?: return
+        val draft = tab.draft ?: return
+        val current = writer ?: return
+        if (!draft.canSave) return
+        val wanted = draft.values
+        busy = true
+        tab.status = getString(R.string.character_stats_checking)
+        refreshControls()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val prepared = withContext(Dispatchers.IO) {
+                runCatching { current.prepare(role.displayName, draft.card.path, draft.original, wanted) }
+            }
+            busy = false
+            prepared.onSuccess { result ->
+                when (result) {
+                    is CharacterStatsWriter.Preparation.Ready -> confirmSave(current, role, tab, result.plan)
+                    is CharacterStatsWriter.Preparation.Refused -> tab.status = result.message
+                }
+            }.onFailure { error ->
+                tab.status = getString(R.string.character_stats_failed, error.message ?: error.toString())
+            }
+            refreshControls()
+        }
+    }
+
+    private fun confirmSave(
+        current: CharacterStatsWriter,
+        role: CharacterRole,
+        tab: Tab,
+        plan: CharacterStatsWriter.Plan,
+    ) {
+        var confirmed = false
+        val created = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(CharacterStatsText.TITLE)
+            .setMessage(CharacterStatsText.message(plan))
+            .setNegativeButton(R.string.save_item_cancel, null)
+            .setPositiveButton(R.string.save_item_confirm) { _, _ ->
+                confirmed = true
+                write(current, role, tab, plan)
+            }
+            .setOnDismissListener {
+                dialog = null
+                if (!confirmed) tab.status = getString(R.string.save_item_cancelled)
+                if (view != null) refreshControls()
+            }
+            .create()
+        dialog = created
+        created.show()
+    }
+
+    private fun write(
+        current: CharacterStatsWriter,
+        role: CharacterRole,
+        tab: Tab,
+        plan: CharacterStatsWriter.Plan,
+    ) {
+        if (!isAdded || view == null || busy) return
+        busy = true
+        tab.status = getString(R.string.character_stats_writing)
+        refreshControls()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val (outcome, reloaded) = withContext(Dispatchers.IO) {
+                val result = runCatching { current.commit(plan) }
+                val again = if (result.getOrNull() is CharacterStatsWriter.Outcome.Saved) {
+                    runCatching { current.loadCard(plan.path) }.getOrElse {
+                        CharacterStatsWriter.Loaded.Unavailable(it.message ?: it.toString())
+                    }
+                } else {
+                    null
+                }
+                result to again
+            }
+            busy = false
+            val text = outcome.fold(
+                onSuccess = CharacterStatsText::outcome,
+                onFailure = { getString(R.string.character_stats_failed, it.message ?: it.toString()) },
+            )
+            val next = reloaded?.let(::Tab) ?: tab
+            next.status = text
+            state[role] = next
+            render()
+        }
+    }
+
+    private fun show(target: TextView, text: String?) {
+        target.text = text.orEmpty()
+        target.visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+    }
+
+    private fun applyInsets(root: View) {
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, 0, bars.right, bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
+    }
+
+    private companion object {
+        const val KEY_SELECTED = "selected_character"
+    }
+}
