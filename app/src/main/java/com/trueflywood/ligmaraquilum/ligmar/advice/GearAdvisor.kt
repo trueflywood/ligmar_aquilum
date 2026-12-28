@@ -29,6 +29,17 @@ class GearAdvisor {
                 AdviceOutcome(evaluateForCharacter(trigger.characterName, context))
         }
 
+    /** Сравнение кандидата с надетым для обзора после смены характеристик. */
+    internal fun reviewScores(item: ParsedItem, equipped: EquippedItem?, profile: AdviceProfile): StatBlend.Scores =
+        compareCandidateToEquipped(item, equipped, profile)
+
+    /** Правило разбора IV для обзора после смены характеристик. */
+    internal fun reviewDisassemble(item: ParsedItem, context: AdviceContext): Advice? =
+        shouldDisassemble(item, context)
+
+    internal fun reviewRoleBonus(item: ParsedItem, card: CharacterCard, slot: Slot, profile: AdviceProfile): Int =
+        roleFitBonus(item, card, slot) + AdviceProfiles.fitBonus(item, slot, profile)
+
     private fun evaluateNewItem(rawItem: ParsedItem, context: AdviceContext): List<Advice> =
         evaluateNewItemOutcome(rawItem, context).advice
 

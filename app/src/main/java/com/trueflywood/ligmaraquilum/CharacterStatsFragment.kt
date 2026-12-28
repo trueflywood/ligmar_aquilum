@@ -17,6 +17,9 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
+import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
+import com.trueflywood.ligmaraquilum.ligmar.advice.StatsBefore
+import com.trueflywood.ligmaraquilum.ligmar.advice.StatsChangeAdvisor
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStat
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsDraft
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsFormat
@@ -39,11 +42,14 @@ class CharacterStatsFragment : Fragment() {
     private lateinit var reset: Button
     private lateinit var status: TextView
     private lateinit var reload: Button
+    private lateinit var reviewTitle: TextView
+    private lateinit var review: TextView
 
     private class Tab(loaded: CharacterStatsWriter.Loaded) {
         val draft = (loaded as? CharacterStatsWriter.Loaded.Card)?.let(::CharacterStatsDraft)
         val problem = (loaded as? CharacterStatsWriter.Loaded.Unavailable)?.message
         var status: String? = null
+        var review: String? = null
     }
 
     private class Row(
@@ -91,6 +97,8 @@ class CharacterStatsFragment : Fragment() {
         reset = view.findViewById(R.id.resetCharacterStats)
         status = view.findViewById(R.id.characterStatsStatus)
         reload = view.findViewById(R.id.reloadCharacterStats)
+        reviewTitle = view.findViewById(R.id.characterReviewTitle)
+        review = view.findViewById(R.id.characterReview)
 
         state.clear()
         busy = false
@@ -292,6 +300,8 @@ class CharacterStatsFragment : Fragment() {
         }
         reload.isEnabled = !locked
         show(status, tab?.status)
+        reviewTitle.visibility = if (tab?.review == null) View.GONE else View.VISIBLE
+        show(review, tab?.review)
         refreshTabTitles()
     }
 
@@ -390,6 +400,42 @@ class CharacterStatsFragment : Fragment() {
             next.status = text
             state[role] = next
             render()
+            if (outcome.getOrNull() is CharacterStatsWriter.Outcome.Saved) showReview(role, next, plan)
+        }
+    }
+
+    /** Советы после сохранения. Читает базу и ничего в неё не пишет. */
+    private fun showReview(role: CharacterRole, tab: Tab, plan: CharacterStatsWriter.Plan) {
+        val app = requireContext().applicationContext
+        val client = api
+        tab.review = getString(R.string.character_review_loading)
+        refreshControls()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val paths = CharacterRole.entries.map { AdvisorSettings.characterNotePath(app, it) }
+                    val loaded = LigmarRepository(client).loadAdviceContext(LigmarRepository.stashPathFromSettings(app), paths)
+                    val context = loaded.value ?: error(loaded.error ?: "нет данных")
+                    val card = context.characters.firstOrNull { it.notePath == plan.path }
+                        ?: context.characters.firstOrNull { it.name == plan.path.substringAfterLast('/').removeSuffix(".md") }
+                        ?: error("карточка ${plan.path} не прочитана")
+                    val before = StatsBefore(
+                        level = plan.original[CharacterStat.LEVEL],
+                        base = plan.original.filterKeys { it != CharacterStat.LEVEL }.mapKeys { it.key.label },
+                    )
+                    StatsChangeAdvisor().review(
+                        card.name,
+                        before,
+                        context.copy(profileByClass = AdvisorSettings.adviceProfileByClass(app)),
+                    )?.format() ?: error("персонаж не найден")
+                }
+            }
+            if (state[role] !== tab) return@launch
+            tab.review = result.fold(
+                onSuccess = { "${getString(R.string.character_review_note)}\n\n$it" },
+                onFailure = { getString(R.string.character_review_failed, it.message ?: it.toString()) },
+            )
+            refreshControls()
         }
     }
 
