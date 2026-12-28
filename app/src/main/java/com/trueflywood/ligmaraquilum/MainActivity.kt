@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_home -> showFragment(HomeFragment(), R.string.nav_home, item.itemId)
                 R.id.nav_character_stats ->
                     showFragment(CharacterStatsFragment(), R.string.nav_character_stats, item.itemId)
+                R.id.nav_inventory -> showFragment(InventoryFragment(), R.string.nav_inventory, item.itemId)
                 R.id.nav_settings -> showFragment(SettingsFragment(), R.string.nav_settings, item.itemId)
                 R.id.nav_about -> showFragment(AboutFragment(), R.string.nav_about, item.itemId)
             }

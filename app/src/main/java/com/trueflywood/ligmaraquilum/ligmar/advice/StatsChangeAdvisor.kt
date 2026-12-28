@@ -1,5 +1,8 @@
 package com.trueflywood.ligmaraquilum.ligmar.advice
 
+import com.trueflywood.ligmaraquilum.ligmar.inventory.Move
+import com.trueflywood.ligmaraquilum.ligmar.inventory.MoveKind
+import com.trueflywood.ligmaraquilum.ligmar.inventory.ReviewScope
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.GearSetFit
 import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
@@ -22,7 +25,20 @@ data class ReviewAdvice(
     val access: String?,
     val why: String,
     val warning: Boolean = false,
-)
+    /** Команда исполнения совета; null, если записывать нечего. */
+    val move: Move? = null,
+    /** Ключ экземпляра, чтобы не повторять совет про одну вещь. */
+    val instance: String? = null,
+) {
+    fun format(): String = buildString {
+        appendLine("$action: $item")
+        appendLine("Кому: ${whom ?: "никому"} · Слот: $slot")
+        appendLine("Где лежит: $where")
+        current?.let { appendLine("В слоте: $it") }
+        access?.let { appendLine("Допуск: $it") }
+        append("Почему: $why")
+    }
+}
 
 data class StatsReview(
     val character: String,
@@ -30,7 +46,10 @@ data class StatsReview(
     val advice: List<ReviewAdvice>,
     val waiting: List<String>,
     val flasksReviewed: Boolean,
+    val empty: String = EMPTY,
 ) {
+    val hasActions: Boolean get() = advice.any { it.verdict != Verdict.KEEP || it.warning }
+
     fun format(): String = buildString {
         if (changes.isNotEmpty()) {
             appendLine("Изменено: ${changes.joinToString(", ")}.")
@@ -38,7 +57,7 @@ data class StatsReview(
         }
         val actions = advice.filter { it.verdict != Verdict.KEEP || it.warning }
         if (actions.isEmpty()) {
-            appendLine(EMPTY)
+            appendLine(empty)
             if (waiting.isNotEmpty()) {
                 appendLine()
                 appendLine("Ещё ждут уровня или характеристик:")
@@ -92,6 +111,45 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
         return Run(card, before.applyTo(card), context).review()
     }
 
+    /**
+     * Пересмотр после мутации инвентаря: затронутый слот у всех персонажей,
+     * а у персонажа с изменившимся бонусом от снаряжения — все слоты.
+     */
+    fun reviewAfterMove(scope: ReviewScope, context: AdviceContext): StatsReview {
+        val changes = ArrayList<String>()
+        val picked = LinkedHashMap<String, ReviewAdvice>()
+        val waiting = LinkedHashSet<String>()
+        for (card in context.characters) {
+            val was = scope.bonusBefore[card.notePath]
+            val old = if (was == null) card else card.copy(
+                stats = Stats(card.stats.lines.map { line ->
+                    val prev = was.entries.firstOrNull { it.key.equals(line.name, ignoreCase = true) }?.value
+                    if (prev == null) line else line.copy(fromGear = prev)
+                }),
+            )
+            val slots = if (was == null) ReviewItems.GEAR_SLOTS.filter { it in scope.slots } else ReviewItems.GEAR_SLOTS
+            if (slots.isEmpty()) continue
+            val review = Run(card, old, context, slots).review()
+            if (review.changes.isNotEmpty()) changes += "${card.name}: ${review.changes.joinToString(", ")}"
+            waiting += review.waiting
+            for (a in review.advice) {
+                if (a.verdict == Verdict.KEEP && !a.warning) continue
+                val key = a.instance ?: "${a.item}|${a.where}"
+                val prev = picked[key]
+                if (prev == null || order(a) < order(prev)) picked[key] = a
+            }
+        }
+        val names = ReviewItems.GEAR_SLOTS.filter { it in scope.slots }.joinToString(", ") { ReviewItems.slotLabel(it) }
+        return StatsReview(
+            character = names,
+            changes = changes,
+            advice = picked.values.sortedBy { order(it) },
+            waiting = waiting.toList(),
+            flasksReviewed = false,
+            empty = "После перемещения улучшений и лишнего не найдено",
+        )
+    }
+
     private data class Fit(
         val access: Access,
         val gap: Int = 0,
@@ -120,7 +178,13 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
         val label: String get() = card.level?.let { "$name (ур. $it)" } ?: name
     }
 
-    private inner class Run(val card: CharacterCard, val old: CharacterCard, val context: AdviceContext) {
+    private inner class Run(
+        val card: CharacterCard,
+        val old: CharacterCard,
+        val context: AdviceContext,
+        val scope: List<Slot> = ReviewItems.GEAR_SLOTS,
+    ) {
+        val displacedIds = HashSet<Int>()
         val heroes = context.characters.map { Hero(it, AdviceProfiles.resolve(it, context.profileByClass)) }
         val a = heroes.first { it.card === card }
         val items = ReviewItems.collect(context)
@@ -149,7 +213,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
             }
             val removed = ArrayList<ReviewItem>()
             if (dropped) {
-                for (slot in ReviewItems.GEAR_SLOTS) {
+                for (slot in scope) {
                     val worn = a.slots[slot] ?: continue
                     val fit = fit(a, worn)
                     if (fit.access in setOf(Access.GROW_LEVEL, Access.BLOCKED_STATS, Access.BLOCKED_WORLD)) {
@@ -158,7 +222,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                     }
                 }
             }
-            for (slot in ReviewItems.GEAR_SLOTS) reviewSlot(slot, removed.firstOrNull { it.slot == slot })
+            for (slot in scope) reviewSlot(slot, removed.firstOrNull { it.slot == slot })
 
             val flasks = items.filter { it.flask != null }
             val flasksReviewed = levelChanged && flasks.any { it.owner == a.name || it.place == ReviewPlace.STASH }
@@ -267,6 +331,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 if (item.id in taken) continue
                 leftover(item, prefix = "")
             }
+            displaced.forEach { displacedIds += it.id }
             for (item in displaced) leftover(item, prefix = "После замены на ${pick?.label} вещь окажется в рюкзаке. ")
             if (removed != null) {
                 val f = fit(a, removed)
@@ -502,7 +567,25 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 access = fit(who, item).label(),
                 why = why.trim(),
                 warning = warning,
+                move = moveFor(item, verdict, action, h),
+                instance = item.ref?.let { "${it.key}#${item.id}" },
             )
+        }
+
+        fun moveFor(item: ReviewItem, verdict: Verdict, action: String, h: Hero?): Move? {
+            if (item.flask != null) return null
+            val ref = item.ref ?: return null
+            val target = h?.card?.notePath
+            val later = item.id in displacedIds
+            return when {
+                action == "Снять" -> Move(MoveKind.UNEQUIP, ref)
+                action.startsWith("Достать из тайника в рюкзак") -> Move(MoveKind.TAKE, ref, target)
+                verdict == Verdict.EQUIP -> Move(MoveKind.EQUIP, ref, target)
+                verdict == Verdict.GIVE -> Move(MoveKind.GIVE, ref, target, thenEquip = action.endsWith("и надеть"), afterReplacement = later)
+                verdict == Verdict.STASH -> Move(MoveKind.STASH, ref, afterReplacement = later)
+                verdict == Verdict.SELL -> Move(MoveKind.SELL, ref, a.card.notePath, afterReplacement = later)
+                else -> null
+            }
         }
 
         // Флаконы
@@ -616,8 +699,10 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
         }
     }
 
-    private fun access(card: CharacterCard, item: ReviewItem): Fit {
-        val req = item.requirements ?: return Fit(Access.UNKNOWN, note = "требования неизвестны")
+    private fun access(card: CharacterCard, item: ReviewItem): Fit = access(card, item.requirements, item.flask != null)
+
+    private fun access(card: CharacterCard, requirements: ReviewRequirements?, flask: Boolean): Fit {
+        val req = requirements ?: return Fit(Access.UNKNOWN, note = "требования неизвестны")
         if (req.base.classes.isNotEmpty() && !LigmarClassMatcher.characterMatches(req.base.classes, card)) {
             return Fit(Access.BLOCKED_CLASS)
         }
@@ -631,7 +716,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
         }
         val missing = ArrayList<Triple<String, Int, Int>>()
         var unknown = false
-        if (item.flask == null) {
+        if (!flask) {
             for ((stat, need) in req.stats()) {
                 val line = card.stats.byName(stat)
                 val have = if (line?.base == null && line?.total == null) null else card.stats.totalOrBase(stat)
@@ -692,7 +777,14 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
         else -> 7
     }
 
-    private companion object {
+    companion object {
+        /** null, если вещь можно надеть сейчас; иначе причина отказа. */
+        internal fun equipProblem(card: CharacterCard, requirements: ReviewRequirements?): String? {
+            val fit = StatsChangeAdvisor().access(card, requirements, false)
+            return if (fit.access == Access.READY) null else fit.label()
+        }
+
+
         val STATS = listOf("Сила", "Ловкость", "Живучесть", "Интеллект")
         const val CLOSE = 15
         const val CAPACITY = 40

@@ -27,6 +27,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
+import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLog
@@ -34,6 +35,8 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLogStore
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceService
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceTrigger
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
+import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.vision.SharedScreenshotRecognizer
 import com.trueflywood.ligmaraquilum.ligmar.write.ItemNoteWriter
@@ -84,6 +87,8 @@ class HomeFragment : Fragment() {
     private val adviceService = AdviceService()
     private var savingItem = false
     private var saveDialog: AlertDialog? = null
+    private lateinit var inventory: InventoryFlow
+    private var lastAdvice: List<Pair<ParsedItem, AdviceOutcome>> = emptyList()
 
     private val requestAccess = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -127,6 +132,7 @@ class HomeFragment : Fragment() {
         applyBottomInset(view.findViewById(R.id.homeRoot))
 
         api = AquilumApi(requireContext())
+        inventory = InventoryFlow(this, api)
         output = view.findViewById(R.id.output)
         screenshotCount = view.findViewById(R.id.screenshotCount)
         screenshotScroll = view.findViewById(R.id.screenshotScroll)
@@ -567,13 +573,64 @@ class HomeFragment : Fragment() {
             val saveStatus = row.findViewById<TextView>(R.id.saveItemStatus)
             val writable = ItemNoteWriter.writableItem(card.recognized, card.item)
             saveButton.setOnClickListener { requestSaveItem(writable, saveStatus) }
+            val addButton = row.findViewById<Button>(R.id.addItemToInventory)
+            val reviewList = row.findViewById<LinearLayout>(R.id.inventoryReview)
+            if (InventoryWriter.isGear(writable) && InventoryWriter.isGear(card.item)) {
+                addButton.visibility = View.VISIBLE
+                val host = object : InventoryFlow.Host {
+                    override fun status(text: String) {
+                        saveStatus.text = text
+                        saveStatus.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+                    }
+
+                    override fun review(review: StatsReview?) {
+                        reviewList.removeAllViews()
+                        if (review == null) {
+                            reviewList.visibility = View.GONE
+                            return
+                        }
+                        reviewList.visibility = View.VISIBLE
+                        val title = TextView(requireContext()).apply {
+                            setText(R.string.inventory_review_note)
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        }
+                        val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+                        reviewList.addView(title)
+                        reviewList.addView(body)
+                        inventory.renderReview(body, review, this)
+                    }
+
+                    override fun written(outcome: InventoryWriter.Outcome) {
+                        reviewList.removeAllViews()
+                        reviewList.visibility = View.GONE
+                        if (outcome.ok || outcome.done.isNotEmpty()) {
+                            addButton.isEnabled = false
+                            addButton.setText(R.string.inventory_added)
+                        }
+                    }
+                }
+                addButton.setOnClickListener {
+                    if (savingItem || saveDialog != null) return@setOnClickListener
+                    if (adviceJob?.isActive == true) {
+                        showSaveStatus(saveStatus, getString(R.string.inventory_wait_advice))
+                        return@setOnClickListener
+                    }
+                    val advice: Advice? = lastAdvice.firstOrNull { it.first === card.item }?.second?.advice?.firstOrNull()
+                    val item = if (InventoryWriter.needsSlot(writable) && !InventoryWriter.needsSlot(card.item)) {
+                        writable.copy(slot = card.item.slot, slotLabel = card.item.slotLabel)
+                    } else {
+                        writable
+                    }
+                    inventory.add(item, advice, host)
+                }
+            }
             recognitionResults.addView(row)
         }
     }
 
     /** Только проверка базы. Запись начинается лишь по кнопке «Записать» в диалоге. */
     private fun requestSaveItem(item: ParsedItem, status: TextView) {
-        if (savingItem || saveDialog != null) return
+        if (savingItem || saveDialog != null || inventory.busy) return
         if (!api.discover().found || !api.hasAccessPermission()) {
             showSaveStatus(status, getString(R.string.save_item_no_access))
             return
@@ -644,6 +701,7 @@ class HomeFragment : Fragment() {
     private fun clearRecognitionResults() {
         saveDialog?.dismiss()
         saveDialog = null
+        if (::inventory.isInitialized) inventory.destroy()
         recognitionResults.removeAllViews()
         recognitionHeader.visibility = View.GONE
         recognitionResults.visibility = View.GONE
@@ -656,6 +714,7 @@ class HomeFragment : Fragment() {
     private fun renderAdviceResults(rows: List<Pair<ParsedItem, AdviceOutcome>>) {
         if (!::adviceResults.isInitialized) return
         adviceResults.removeAllViews()
+        lastAdvice = rows
         val advice = rows.flatMap { it.second.advice }
         if (advice.isEmpty()) {
             adviceHeader.visibility = View.VISIBLE
@@ -760,6 +819,7 @@ class HomeFragment : Fragment() {
 
     private fun clearAdviceResults() {
         if (!::adviceResults.isInitialized) return
+        lastAdvice = emptyList()
         adviceResults.removeAllViews()
         adviceHeader.visibility = View.GONE
         adviceResults.visibility = View.GONE

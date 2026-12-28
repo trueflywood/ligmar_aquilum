@@ -1,0 +1,226 @@
+package com.trueflywood.ligmaraquilum
+
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.NestedScrollView
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.tabs.TabLayout
+import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryEntry
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryFormat
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryOwner
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshot
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
+import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
+import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Список вещей персонажей и тайника с ручными перемещениями. */
+class InventoryFragment : Fragment() {
+    private lateinit var api: AquilumApi
+    private lateinit var flow: InventoryFlow
+    private lateinit var tabs: TabLayout
+    private lateinit var scroll: NestedScrollView
+    private lateinit var status: TextView
+    private lateinit var reviewBox: LinearLayout
+    private lateinit var items: LinearLayout
+    private lateinit var reload: Button
+
+    private var snapshot: InventorySnapshot? = null
+    private var selected: String? = null
+    private var loading = false
+
+    private val host = object : InventoryFlow.Host {
+        override fun status(text: String) {
+            status.text = text
+            status.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+            if (text.isNotEmpty()) scroll.smoothScrollTo(0, 0)
+        }
+
+        override fun review(review: StatsReview?) {
+            reviewBox.removeAllViews()
+            if (review == null) {
+                reviewBox.visibility = View.GONE
+                return
+            }
+            reviewBox.visibility = View.VISIBLE
+            reviewBox.addView(label(getString(R.string.inventory_review_note), bold = true))
+            val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+            reviewBox.addView(body)
+            flow.renderReview(body, review, this)
+        }
+
+        override fun written(outcome: InventoryWriter.Outcome) {
+            review(null)
+            load(keepStatus = true)
+        }
+    }
+
+    private val requestAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!isAdded || view == null) return@registerForActivityResult
+        if (granted) load() else host.status(getString(R.string.permission_why))
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(R.layout.fragment_inventory, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val root = view.findViewById<View>(R.id.inventoryRoot)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, 0, bars.right, bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
+        api = AquilumApi(requireContext().applicationContext)
+        tabs = view.findViewById(R.id.inventoryTabs)
+        scroll = view.findViewById(R.id.inventoryScroll)
+        status = view.findViewById(R.id.inventoryStatus)
+        reviewBox = view.findViewById(R.id.inventoryPageReview)
+        items = view.findViewById(R.id.inventoryItems)
+        reload = view.findViewById(R.id.reloadInventory)
+        flow = InventoryFlow(this, api) { reload.isEnabled = !loading && !flow.busy }
+        selected = savedInstanceState?.getString(KEY_SELECTED)
+        snapshot = null
+        loading = false
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                selected = tab.tag as String
+                render()
+            }
+
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+        })
+        reload.setOnClickListener {
+            if (!flow.busy) {
+                host.review(null)
+                load()
+            }
+        }
+        load()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_SELECTED, selected)
+    }
+
+    override fun onDestroyView() {
+        flow.destroy()
+        super.onDestroyView()
+    }
+
+    private fun load(keepStatus: Boolean = false) {
+        if (loading) return
+        if (!api.discover().found) {
+            host.status(getString(R.string.character_stats_no_aquilum))
+            return
+        }
+        if (!api.hasAccessPermission()) {
+            host.status(getString(R.string.permission_why))
+            requestAccess.launch(AquilumApi.PERMISSION)
+            return
+        }
+        val writer = flow.writer()
+        loading = true
+        reload.isEnabled = false
+        if (!keepStatus) host.status(getString(R.string.inventory_loading))
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { writer.load() } }
+            loading = false
+            reload.isEnabled = !flow.busy
+            result.onSuccess { snap ->
+                snapshot = snap
+                if (!keepStatus) host.status("")
+                bindTabs(snap)
+            }.onFailure { host.status(it.message ?: it.toString()) }
+        }
+    }
+
+    private fun bindTabs(snap: InventorySnapshot) {
+        val owners = snap.owners
+        val wanted = owners.firstOrNull { it.path == selected }
+            ?: owners.firstOrNull {
+                !it.stash && LigmarClassMatcher.normalizeClassToken(it.name) ==
+                    AdvisorSettings.selectedCharacter(requireContext()).displayName
+            }
+            ?: owners.firstOrNull()
+        selected = wanted?.path
+        tabs.removeAllTabs()
+        for (o in owners) tabs.addTab(tabs.newTab().setText(o.name).setTag(o.path), o === wanted)
+        render()
+    }
+
+    private fun render() {
+        items.removeAllViews()
+        val snap = snapshot ?: return
+        val owner = snap.owners.firstOrNull { it.path == selected } ?: return
+        items.addView(label(owner.path))
+        if (owner.problem == null) items.addView(label(getString(R.string.inventory_hint)))
+        owner.problem?.let {
+            items.addView(label("${getString(R.string.inventory_unsupported)} $it"))
+            return
+        }
+        if (owner.stash) {
+            section(snap, owner, "Содержимое (${owner.entries.size})", owner.entries)
+        } else {
+            items.addView(label("Вместимость: ${owner.used}/${InventoryFormat.CAPACITY}", bold = true))
+            section(snap, owner, "Надетое", owner.entries.filter { it.ref.place == Place.EQUIPPED })
+            section(snap, owner, "Рюкзак", owner.entries.filter { it.ref.place == Place.BACKPACK })
+        }
+    }
+
+    private fun section(snap: InventorySnapshot, owner: InventoryOwner, title: String, entries: List<InventoryEntry>) {
+        items.addView(label(title, bold = true).apply { setPadding(0, dp(12), 0, dp(4)) })
+        if (entries.isEmpty()) items.addView(label("Пусто"))
+        for (e in entries) {
+            val row = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setBackgroundColor(0x12000000)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(4) }
+            }
+            val head = if (e.slotLabel.isEmpty()) e.cells.label else "${e.slotLabel}: ${e.cells.label}"
+            row.addView(label(head, bold = true))
+            val params = InventoryFormat.plain(e.cells.params)
+            if (params.isNotEmpty()) row.addView(label(params))
+            val req = InventoryFormat.plain(e.cells.requirements)
+            if (req.isNotEmpty()) row.addView(label("Требования: $req"))
+            if (e.movable) {
+                row.isClickable = true
+                row.isFocusable = true
+                row.setOnClickListener { if (!loading) flow.manual(snap, owner, e, host) }
+            } else {
+                row.alpha = 0.5f
+            }
+            items.addView(row)
+        }
+    }
+
+    private fun label(text: String, bold: Boolean = false) = TextView(requireContext()).apply {
+        this.text = text
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val KEY_SELECTED = "selected_owner"
+    }
+}

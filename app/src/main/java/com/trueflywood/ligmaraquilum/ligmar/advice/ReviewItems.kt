@@ -1,5 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.advice
 
+import com.trueflywood.ligmaraquilum.ligmar.inventory.ItemRef
+import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
 import com.trueflywood.ligmaraquilum.ligmar.model.BackpackItem
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
@@ -99,6 +101,7 @@ internal data class ReviewItem(
     val place: ReviewPlace,
     val owner: String?,
     val flask: FlaskEffect? = null,
+    val ref: ItemRef? = null,
 ) {
     fun asEquipped(): EquippedItem = EquippedItem(
         slot = slot,
@@ -219,6 +222,7 @@ internal object ReviewItems {
             raw: Map<String, String>,
             place: ReviewPlace,
             owner: String?,
+            path: String,
         ) {
             val note = notes[fold(name)]
             val slot = slotOf(name, hint, note?.path) ?: return
@@ -250,21 +254,32 @@ internal object ReviewItems {
                 place = place,
                 owner = owner,
                 flask = kind?.let { flaskEffect(it, params.ifEmpty { raw.values.joinToString(", ") }) },
+                ref = ItemRef(
+                    place = when (place) {
+                        ReviewPlace.EQUIPPED -> Place.EQUIPPED
+                        ReviewPlace.BACKPACK -> Place.BACKPACK
+                        ReviewPlace.STASH -> Place.STASH
+                    },
+                    path = path,
+                    name = name,
+                    quality = cell(raw, "качество", "редкость"),
+                    params = params,
+                ),
             )
         }
         for (card in context.characters) {
             for (e: EquippedItem in card.equipped) {
                 add(e.name, e.slot, e.quality, e.rank, e.sockets, e.power, e.enchant, e.stats, e.raw,
-                    ReviewPlace.EQUIPPED, card.name)
+                    ReviewPlace.EQUIPPED, card.name, card.notePath)
             }
             for (b: BackpackItem in card.backpack) {
                 add(b.name, b.slotHint, b.quality, b.rank, b.sockets, b.power, b.enchant, b.stats, b.raw,
-                    ReviewPlace.BACKPACK, card.name)
+                    ReviewPlace.BACKPACK, card.name, card.notePath)
             }
         }
         for (s: StashItem in context.stash.items) {
             add(s.name, s.slotHint, s.quality, s.rank, s.sockets, s.power, s.enchant, s.stats, s.raw,
-                ReviewPlace.STASH, null)
+                ReviewPlace.STASH, null, context.stash.notePath)
         }
         return out
     }

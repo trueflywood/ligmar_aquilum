@@ -41,7 +41,8 @@ object CharacterCardParser {
         val stats = parseStats(cleaned)
         val equipped = parseEquipped(cleaned)
         val backpack = parseBackpack(cleaned)
-        val (backpackUsed, backpackCapacity) = parseBackpackOccupancy(cleaned, backpack.size)
+        val (backpackUsed, backpackCapacity) = capacityComment(markdown)
+            ?: parseBackpackOccupancy(cleaned, backpack.size)
 
         return CharacterCard(
             name = name,
@@ -247,6 +248,17 @@ object CharacterCardParser {
             )
         }
     }
+
+    /** Живая карточка: `<!-- Вместимость: N/40 -->` над таблицей рюкзака. */
+    private fun capacityComment(markdown: String): Pair<Int?, Int?>? {
+        val m = CAPACITY_COMMENT.find(markdown) ?: return null
+        val used = m.groupValues[1].toIntOrNull() ?: return null
+        val capacity = m.groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return used to capacity
+    }
+
+    private val CAPACITY_COMMENT =
+        Regex("""<!--\s*Вместимость\s*:\s*(\d+)\s*/\s*(\d+)\s*-->""", RegexOption.IGNORE_CASE)
 
     /**
      * «## Рюкзак (12/20)», «Рюкзак: 12/20», «занято 12 из 20».

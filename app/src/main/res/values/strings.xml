@@ -69,7 +69,15 @@
     <string name="character_review_title">Советы после изменения</string>
     <string name="character_review_loading">Подбираю советы по экипировке…</string>
     <string name="character_review_failed">Не удалось подготовить советы: %1$s</string>
-    <string name="character_review_note">Только советы: перемещения вещей в карточки не записываются.</string>
+    <string name="character_review_note">Отметьте советы, которые нужно выполнить. Запись в Aquilum начнётся только после подтверждения плана.</string>
+    <string name="nav_inventory">Инвентарь</string>
+    <string name="inventory_add">Добавить в инвентарь</string>
+    <string name="inventory_added">Добавлено в инвентарь</string>
+    <string name="inventory_wait_advice">Дождитесь совета, чтобы выбрать получателя.</string>
+    <string name="inventory_loading">Читаю инвентарь…</string>
+    <string name="inventory_hint">Нажмите на вещь, чтобы выбрать действие.</string>
+    <string name="inventory_unsupported">Эту заметку нельзя безопасно изменить.</string>
+    <string name="inventory_review_note">Советы после перемещения</string>
     <string name="character_stats_minus">−</string>
     <string name="character_stats_plus">+</string>
     <string name="character_stats_decrease">Уменьшить: %1$s</string>

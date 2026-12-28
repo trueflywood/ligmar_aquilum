@@ -20,6 +20,8 @@ import com.google.android.material.tabs.TabLayout
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsBefore
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsChangeAdvisor
+import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStat
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsDraft
 import com.trueflywood.ligmaraquilum.ligmar.write.CharacterStatsFormat
@@ -44,12 +46,16 @@ class CharacterStatsFragment : Fragment() {
     private lateinit var reload: Button
     private lateinit var reviewTitle: TextView
     private lateinit var review: TextView
+    private lateinit var reviewList: LinearLayout
+    private lateinit var flow: InventoryFlow
+    private var shownReview: StatsReview? = null
 
     private class Tab(loaded: CharacterStatsWriter.Loaded) {
         val draft = (loaded as? CharacterStatsWriter.Loaded.Card)?.let(::CharacterStatsDraft)
         val problem = (loaded as? CharacterStatsWriter.Loaded.Unavailable)?.message
         var status: String? = null
         var review: String? = null
+        var advice: StatsReview? = null
     }
 
     private class Row(
@@ -99,6 +105,9 @@ class CharacterStatsFragment : Fragment() {
         reload = view.findViewById(R.id.reloadCharacterStats)
         reviewTitle = view.findViewById(R.id.characterReviewTitle)
         review = view.findViewById(R.id.characterReview)
+        reviewList = view.findViewById(R.id.characterReviewList)
+        shownReview = null
+        flow = InventoryFlow(this, api) { if (view != null) refreshControls() }
 
         state.clear()
         busy = false
@@ -139,6 +148,8 @@ class CharacterStatsFragment : Fragment() {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
         dialog = null
+        flow.destroy()
+        shownReview = null
         rowViews.clear()
         super.onDestroyView()
     }
@@ -178,7 +189,7 @@ class CharacterStatsFragment : Fragment() {
     }
 
     private fun reloadSelected() {
-        if (busy || dialog != null) return
+        if (busy || dialog != null || flow.busy) return
         val role = selected
         val current = writer
         if (current == null || state.isEmpty()) {
@@ -265,7 +276,7 @@ class CharacterStatsFragment : Fragment() {
     private fun refreshControls() {
         val tab = state[selected]
         val draft = tab?.draft
-        val locked = busy || dialog != null
+        val locked = busy || dialog != null || flow.busy
         if (draft != null) {
             for (row in rowViews) {
                 val stat = row.stat
@@ -302,6 +313,13 @@ class CharacterStatsFragment : Fragment() {
         show(status, tab?.status)
         reviewTitle.visibility = if (tab?.review == null) View.GONE else View.VISIBLE
         show(review, tab?.review)
+        val advice = tab?.advice
+        if (advice !== shownReview) {
+            shownReview = advice
+            reviewList.removeAllViews()
+            if (advice != null) flow.renderReview(reviewList, advice, host(selected))
+        }
+        reviewList.visibility = if (advice == null) View.GONE else View.VISIBLE
         refreshTabTitles()
     }
 
@@ -317,7 +335,7 @@ class CharacterStatsFragment : Fragment() {
 
     /** Только проверка карточки. Запись начинается лишь по кнопке «Записать» в диалоге. */
     private fun requestSave() {
-        if (busy || dialog != null) return
+        if (busy || dialog != null || flow.busy) return
         val role = selected
         val tab = state[role] ?: return
         val draft = tab.draft ?: return
@@ -427,15 +445,63 @@ class CharacterStatsFragment : Fragment() {
                         card.name,
                         before,
                         context.copy(profileByClass = AdvisorSettings.adviceProfileByClass(app)),
-                    )?.format() ?: error("персонаж не найден")
+                    ) ?: error("персонаж не найден")
                 }
             }
             if (state[role] !== tab) return@launch
-            tab.review = result.fold(
-                onSuccess = { "${getString(R.string.character_review_note)}\n\n$it" },
-                onFailure = { getString(R.string.character_review_failed, it.message ?: it.toString()) },
-            )
+            result.onSuccess {
+                if (it.hasActions) {
+                    tab.review = getString(R.string.character_review_note)
+                    tab.advice = it
+                } else {
+                    tab.review = it.format()
+                }
+            }.onFailure {
+                tab.review = getString(R.string.character_review_failed, it.message ?: it.toString())
+            }
             refreshControls()
+        }
+    }
+
+    private fun host(role: CharacterRole) = object : InventoryFlow.Host {
+        override fun status(text: String) {
+            val tab = state[role] ?: return
+            tab.status = text.ifEmpty { null }
+            refreshControls()
+        }
+
+        override fun review(review: StatsReview?) {
+            val tab = state[role] ?: return
+            tab.review = getString(R.string.inventory_review_note)
+            tab.advice = review
+            refreshControls()
+        }
+
+        override fun written(outcome: InventoryWriter.Outcome) {
+            val current = writer ?: return
+            for (tab in state.values) {
+                tab.review = null
+                tab.advice = null
+            }
+            refreshControls()
+            val paths = state.mapNotNull { (r, t) -> t.draft?.card?.path?.let { r to it } }
+            viewLifecycleOwner.lifecycleScope.launch {
+                val loaded = withContext(Dispatchers.IO) {
+                    paths.map { (r, p) ->
+                        r to runCatching { current.loadCard(p) }
+                            .getOrElse { CharacterStatsWriter.Loaded.Unavailable(it.message ?: it.toString()) }
+                    }
+                }
+                for ((r, card) in loaded) {
+                    val old = state[r] ?: continue
+                    state[r] = Tab(card).also {
+                        it.status = old.status
+                        it.review = old.review
+                        it.advice = old.advice
+                    }
+                }
+                render()
+            }
         }
     }
 
