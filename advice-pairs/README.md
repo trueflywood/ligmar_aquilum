@@ -1,6 +1,6 @@
 # Библиотека пар для калибровки весов
 
-Попарные сравнения предметов и вердикты владельца. Калибровка весов `AdviceProfiles` — по скиллу [`.cursor/skills/ligmar-weight-calibration/SKILL.md`](../.cursor/skills/ligmar-weight-calibration/SKILL.md), и только после новых сравнений или явной просьбы владельца. Текущий скоринг `GearAdvisor` эту библиотеку **не читает**. Регрессия правила Заметности читает пару `podveska-zaschity-redkiy-iii-strazh` в unit-тестах.
+Попарные сравнения предметов и вердикты владельца. Калибровка весов `AdviceProfiles` — по скиллу [`.cursor/skills/ligmar-weight-calibration/SKILL.md`](../.cursor/skills/ligmar-weight-calibration/SKILL.md), и только после новых сравнений или явной просьбы владельца. Текущий скоринг `GearAdvisor` эту библиотеку **не читает**. Регрессия Заметности в unit-тестах читает пары `podveska-zaschity-redkiy-iii-strazh` и `tyazhelaya-bronya-epicheskiy-iv-voin`.
 
 OCR-фикстуры карточек живут отдельно: `app/src/test/resources/screenshots/items/`. Сюда кладём только сравнение «какая из двух вещей кому лучше».
 

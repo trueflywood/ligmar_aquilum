@@ -18,7 +18,6 @@ import com.trueflywood.ligmaraquilum.ligmar.model.StatKind
  * и сравнение ещё может подкрутить веса: базы различаются, либо аффиксы различаются.
  * Одинаковые базы и одинаковые или отсутствующие аффиксы — подсказку не показываем.
  * Пустые статы одной стороны — не «аффиксов нет».
- * Если у одной из двух вещей есть Заметность, а у другой нет — победитель уже ясен, подсказку не показываем.
  */
 internal object WeightComparisonHint {
     fun build(
@@ -28,8 +27,6 @@ internal object WeightComparisonHint {
         preferredCharacter: String?,
     ): String? {
         val chosen = chosenPeer(item, slot, context, preferredCharacter) ?: return null
-        // Заметность уже решает пару: веса характеристик не нужны.
-        if (VisibilityCompare.visibilityDiffers(item.stats, chosen.stats)) return null
         if (sameKnownRoll(item.stats, chosen.stats)) return null
         return "Сравните эту вещь с «${chosen.name}» (${chosen.location}) " +
             "и пришлите скрин сравнения — так можно подкрутить веса характеристик."

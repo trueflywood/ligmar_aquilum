@@ -64,12 +64,15 @@ object AdviceProfiles {
         characterClass = "Воин",
         shortLabel = "Меч",
         valuedStats = mapOf(
+            // Калибровка 2026-12-28: основа Защита + Сопротивление, доп Сила/Ловкость/Крит/Меткость.
             "strength" to 10,
-            "defense" to 8,
-            "resistance" to 8,
+            "defense" to 11,
+            "resistance" to 11,
             "health" to 7,
             "physicalAttack" to 8,
             "accuracy" to 8,
+            "agility" to 8,
+            "critChance" to 8,
             "maxDamage" to 7,
             "vitality" to 3,
         ),
@@ -89,10 +92,14 @@ object AdviceProfiles {
             "maxDamage" to 8,
             "physicalAttack" to 8,
             // Лёгкий пояс: Уклонение 25 не хуже Сопротивления 38 сумки того же качества и уровня.
-            // Вес 10 даёт вклад 11 против 10.
-            "evasion" to 10,
-            "defense" to 6,
-            "resistance" to 6,
+            // Вес 12 даёт вклад 14 против 14 при Сопротивлении 8.
+            "evasion" to 12,
+            // Калибровка 2026-12-28: основа Защита + Сопротивление, доп Сила/Ловкость/Крит/Меткость.
+            "defense" to 8,
+            "resistance" to 8,
+            "agility" to 7,
+            "critChance" to 7,
+            "accuracy" to 7,
             "health" to 6,
             "vitality" to 3,
         ),
@@ -107,12 +114,15 @@ object AdviceProfiles {
         characterClass = "Воин",
         shortLabel = "Топор",
         valuedStats = mapOf(
+            // Калибровка 2026-12-28: основа Защита + Сопротивление, доп Сила/Ловкость/Крит/Меткость.
             "strength" to 10,
-            "defense" to 8,
-            "resistance" to 8,
+            "defense" to 11,
+            "resistance" to 11,
             "health" to 7,
             "physicalAttack" to 8,
             "accuracy" to 9,
+            "agility" to 8,
+            "critChance" to 8,
             "maxDamage" to 7,
             "vitality" to 3,
         ),
@@ -180,7 +190,8 @@ object AdviceProfiles {
             "requirementsReduction" to 3,
             // Калибровка по паре капюшонов Эпический IV: нижний с Маной и Защитой лучше.
             "mana" to 2,
-            "defense" to 2,
+            // Калибровка по подвескам Редкий III: нижняя с Защитой и Сопротивлением лучше.
+            "defense" to 3,
         ),
         preferredNeck = listOf("кулон сопротивления", "сопротивлен"),
         preferredBelt = listOf("волшебн", "сумк"),
@@ -224,6 +235,8 @@ object AdviceProfiles {
             "maxDamage" to 7,
             "vitality" to 6,
             "requirementsReduction" to 3,
+            // Калибровка по подвескам Редкий III: нижняя с Защитой и Сопротивлением лучше.
+            "defense" to 4,
         ),
         preferredNeck = listOf("кулон сопротивления", "сопротивлен"),
         preferredBelt = listOf("волшебн", "сумк"),

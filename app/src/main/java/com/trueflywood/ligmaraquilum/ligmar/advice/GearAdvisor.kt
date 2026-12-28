@@ -216,19 +216,9 @@ class GearAdvisor {
                             blended = false,
                         )
                     } else {
-                        compareWithVisibility(
-                            candidateName = poolItem.name,
-                            candidateKind = null,
-                            candidateSlot = poolItem.slot,
-                            candidateRank = poolItem.rank,
-                            candidateQuality = poolItem.quality,
+                        StatBlend.scores(
                             candidateLadder = poolItem.ladder,
                             candidateStats = poolItem.stats,
-                            peerName = equipped.name,
-                            peerKindType = ItemType.key(equipped.name),
-                            peerSlot = equipped.slot,
-                            peerRank = equipped.rank,
-                            peerQuality = equipped.quality,
                             peerLadder = equippedLadder,
                             peerStats = equippedStats,
                             profile = profile,
@@ -271,24 +261,6 @@ class GearAdvisor {
                             append(" ")
                             append(statWhy)
                         }
-                        val visWhy = visibilityWhy(
-                            candidateName = better.name,
-                            candidateKind = null,
-                            candidateSlot = better.slot,
-                            candidateRank = better.rank,
-                            candidateQuality = better.quality,
-                            candidateStats = better.stats,
-                            peerName = equipped.name,
-                            peerItemType = ItemType.key(equipped.name),
-                            peerSlot = equipped.slot,
-                            peerRank = equipped.rank,
-                            peerQuality = equipped.quality,
-                            peerStats = equipped.stats,
-                        )
-                        if (visWhy.isNotEmpty()) {
-                            append(" ")
-                            append(visWhy)
-                        }
                     }
                 },
                 whomOrWhere = better.sourceLabel,
@@ -320,7 +292,7 @@ class GearAdvisor {
             Slot.UNKNOWN, Slot.OTHER, Slot.POTION -> null
             else -> card.equipped.firstOrNull { sameSlot(it.slot, slot) }
         }
-        val compared = compareCandidateToEquipped(item, slot, equipped, profile)
+        val compared = compareCandidateToEquipped(item, equipped, profile)
         val itemScore = compared.candidate
         val equippedScore = compared.peer
         val roleBonus = roleFitBonus(item, card, slot) +
@@ -769,12 +741,6 @@ class GearAdvisor {
             .any { bp ->
                 peerDominatesCandidate(
                     item = item,
-                    slot = slot,
-                    peerName = bp.name,
-                    peerSlot = bp.slotHint ?: Slot.parse(bp.name),
-                    peerItemType = bp.itemType,
-                    peerRank = bp.rank,
-                    peerQuality = bp.quality,
                     peerLadder = ItemScore.of(bp),
                     peerStats = bp.stats,
                     profile = profile,
@@ -785,12 +751,6 @@ class GearAdvisor {
             .any { st ->
                 peerDominatesCandidate(
                     item = item,
-                    slot = slot,
-                    peerName = st.name,
-                    peerSlot = st.slotHint ?: Slot.parse(st.name),
-                    peerItemType = st.itemType,
-                    peerRank = st.rank,
-                    peerQuality = st.quality,
                     peerLadder = ItemScore.of(st),
                     peerStats = st.stats,
                     profile = profile,
@@ -819,12 +779,6 @@ class GearAdvisor {
                     .any { bp ->
                         peerDominatesCandidate(
                             item = item,
-                            slot = slot,
-                            peerName = bp.name,
-                            peerSlot = bp.slotHint ?: Slot.parse(bp.name),
-                            peerItemType = bp.itemType,
-                            peerRank = bp.rank,
-                            peerQuality = bp.quality,
                             peerLadder = ItemScore.of(bp),
                             peerStats = bp.stats,
                             profile = profile,
@@ -914,12 +868,6 @@ class GearAdvisor {
             .any { bp ->
                 peerDominatesCandidate(
                     item = item,
-                    slot = slot,
-                    peerName = bp.name,
-                    peerSlot = bp.slotHint ?: Slot.parse(bp.name),
-                    peerItemType = bp.itemType,
-                    peerRank = bp.rank,
-                    peerQuality = bp.quality,
                     peerLadder = ItemScore.of(bp),
                     peerStats = bp.stats,
                     profile = profile,
@@ -939,12 +887,6 @@ class GearAdvisor {
             .any { st ->
                 peerDominatesCandidate(
                     item = item,
-                    slot = slot,
-                    peerName = st.name,
-                    peerSlot = st.slotHint ?: Slot.parse(st.name),
-                    peerItemType = st.itemType,
-                    peerRank = st.rank,
-                    peerQuality = st.quality,
                     peerLadder = ItemScore.of(st),
                     peerStats = st.stats,
                     profile = profile,
@@ -1036,7 +978,6 @@ class GearAdvisor {
 
     private fun compareCandidateToEquipped(
         item: ParsedItem,
-        slot: Slot,
         equipped: EquippedItem?,
         profile: AdviceProfile,
     ): StatBlend.Scores {
@@ -1047,19 +988,9 @@ class GearAdvisor {
                 blended = false,
             )
         }
-        return compareWithVisibility(
-            candidateName = item.name,
-            candidateKind = item.kind,
-            candidateSlot = slot,
-            candidateRank = resolveParsedRank(item),
-            candidateQuality = item.quality,
+        return StatBlend.scores(
             candidateLadder = ItemScore.of(item),
             candidateStats = item.stats,
-            peerName = equipped.name,
-            peerKindType = ItemType.key(equipped.name),
-            peerSlot = equipped.slot,
-            peerRank = equipped.rank,
-            peerQuality = equipped.quality,
             peerLadder = ItemScore.of(equipped),
             peerStats = equipped.stats,
             profile = profile,
@@ -1068,29 +999,13 @@ class GearAdvisor {
 
     private fun peerDominatesCandidate(
         item: ParsedItem,
-        slot: Slot,
-        peerName: String,
-        peerSlot: Slot,
-        peerItemType: String?,
-        peerRank: ItemRank,
-        peerQuality: ItemQuality,
         peerLadder: Int,
         peerStats: List<ParsedStat>,
         profile: AdviceProfile,
     ): Boolean {
-        val compared = compareWithVisibility(
-            candidateName = item.name,
-            candidateKind = item.kind,
-            candidateSlot = slot,
-            candidateRank = resolveParsedRank(item),
-            candidateQuality = item.quality,
+        val compared = StatBlend.scores(
             candidateLadder = ItemScore.of(item),
             candidateStats = item.stats,
-            peerName = peerName,
-            peerKindType = peerItemType,
-            peerSlot = peerSlot,
-            peerRank = peerRank,
-            peerQuality = peerQuality,
             peerLadder = peerLadder,
             peerStats = peerStats,
             profile = profile,
@@ -1104,95 +1019,12 @@ class GearAdvisor {
         profile: AdviceProfile?,
     ): String {
         if (equipped == null || profile == null) return ""
-        val statWhy = StatBlend.formatCompare(
+        return StatBlend.formatCompare(
             candidateStats = item.stats,
             peerStats = equipped.stats,
             profile = profile,
             peerLabel = equipped.name,
         )
-        val visWhy = visibilityWhy(
-            candidateName = item.name,
-            candidateKind = item.kind,
-            candidateSlot = resolveSlot(item),
-            candidateRank = resolveParsedRank(item),
-            candidateQuality = item.quality,
-            candidateStats = item.stats,
-            peerName = equipped.name,
-            peerItemType = ItemType.key(equipped.name),
-            peerSlot = equipped.slot,
-            peerRank = equipped.rank,
-            peerQuality = equipped.quality,
-            peerStats = equipped.stats,
-        )
-        return listOf(statWhy, visWhy).filter { it.isNotEmpty() }.joinToString(" ")
-    }
-
-    private fun compareWithVisibility(
-        candidateName: String?,
-        candidateKind: String?,
-        candidateSlot: Slot,
-        candidateRank: ItemRank,
-        candidateQuality: ItemQuality,
-        candidateLadder: Int,
-        candidateStats: List<ParsedStat>,
-        peerName: String,
-        peerKindType: String?,
-        peerSlot: Slot,
-        peerRank: ItemRank,
-        peerQuality: ItemQuality,
-        peerLadder: Int,
-        peerStats: List<ParsedStat>,
-        profile: AdviceProfile,
-    ): StatBlend.Scores {
-        val blended = StatBlend.scores(
-            candidateLadder = candidateLadder,
-            candidateStats = candidateStats,
-            peerLadder = peerLadder,
-            peerStats = peerStats,
-            profile = profile,
-        )
-        val comparable = VisibilityCompare.isComparable(
-            candidateSlot = candidateSlot,
-            candidateName = candidateName,
-            candidateKind = candidateKind,
-            candidateRank = candidateRank,
-            candidateQuality = candidateQuality,
-            peerSlot = peerSlot,
-            peerName = peerName,
-            peerItemType = peerKindType,
-            peerRank = peerRank,
-            peerQuality = peerQuality,
-        )
-        return VisibilityCompare.adjust(blended, candidateStats, peerStats, comparable)
-    }
-
-    private fun visibilityWhy(
-        candidateName: String?,
-        candidateKind: String?,
-        candidateSlot: Slot,
-        candidateRank: ItemRank,
-        candidateQuality: ItemQuality,
-        candidateStats: List<ParsedStat>,
-        peerName: String,
-        peerItemType: String?,
-        peerSlot: Slot,
-        peerRank: ItemRank,
-        peerQuality: ItemQuality,
-        peerStats: List<ParsedStat>,
-    ): String {
-        val comparable = VisibilityCompare.isComparable(
-            candidateSlot = candidateSlot,
-            candidateName = candidateName,
-            candidateKind = candidateKind,
-            candidateRank = candidateRank,
-            candidateQuality = candidateQuality,
-            peerSlot = peerSlot,
-            peerName = peerName,
-            peerItemType = peerItemType,
-            peerRank = peerRank,
-            peerQuality = peerQuality,
-        )
-        return VisibilityCompare.whyNote(candidateStats, peerStats, comparable)
     }
 
     private fun growthStatSuffix(item: ParsedItem, fit: CharacterFit): String {
@@ -1479,24 +1311,6 @@ class GearAdvisor {
                         append(" ")
                         append(statWhy)
                     }
-                    val visWhy = visibilityWhy(
-                        candidateName = item.name,
-                        candidateKind = item.kind,
-                        candidateSlot = slot,
-                        candidateRank = resolveParsedRank(item),
-                        candidateQuality = item.quality,
-                        candidateStats = item.stats,
-                        peerName = equipped.name,
-                        peerItemType = ItemType.key(equipped.name),
-                        peerSlot = equipped.slot,
-                        peerRank = equipped.rank,
-                        peerQuality = equipped.quality,
-                        peerStats = equipped.stats,
-                    )
-                    if (visWhy.isNotEmpty()) {
-                        append(" ")
-                        append(visWhy)
-                    }
                 }
             }
         }
@@ -1525,19 +1339,9 @@ class GearAdvisor {
         }
         val profile = AdviceProfiles.resolve(card, context.profileByClass)
         val ranked = peers.map { peer ->
-            peer to compareWithVisibility(
-                candidateName = item.name,
-                candidateKind = item.kind,
-                candidateSlot = slot,
-                candidateRank = resolveParsedRank(item),
-                candidateQuality = item.quality,
+            peer to StatBlend.scores(
                 candidateLadder = ItemScore.of(item),
                 candidateStats = item.stats,
-                peerName = peer.name,
-                peerKindType = peer.itemType,
-                peerSlot = peer.slotHint ?: Slot.parse(peer.name),
-                peerRank = peer.rank,
-                peerQuality = peer.quality,
                 peerLadder = ItemScore.of(peer),
                 peerStats = peer.stats,
                 profile = profile,
@@ -1579,24 +1383,6 @@ class GearAdvisor {
                 append(" ")
                 append(statWhy)
             }
-            val visWhy = visibilityWhy(
-                candidateName = item.name,
-                candidateKind = item.kind,
-                candidateSlot = slot,
-                candidateRank = resolveParsedRank(item),
-                candidateQuality = item.quality,
-                candidateStats = item.stats,
-                peerName = best.name,
-                peerItemType = best.itemType,
-                peerSlot = best.slotHint ?: Slot.parse(best.name),
-                peerRank = best.rank,
-                peerQuality = best.quality,
-                peerStats = best.stats,
-            )
-            if (visWhy.isNotEmpty()) {
-                append(" ")
-                append(visWhy)
-            }
         }
         return PackAudit(text, dominates)
     }
@@ -1636,19 +1422,9 @@ class GearAdvisor {
             }
             ?: AdviceProfiles.WARRIOR_SWORD
         val ranked = peers.map { peer ->
-            peer to compareWithVisibility(
-                candidateName = item.name,
-                candidateKind = item.kind,
-                candidateSlot = slot,
-                candidateRank = resolveParsedRank(item),
-                candidateQuality = item.quality,
+            peer to StatBlend.scores(
                 candidateLadder = ItemScore.of(item),
                 candidateStats = item.stats,
-                peerName = peer.name,
-                peerKindType = peer.itemType,
-                peerSlot = peer.slotHint ?: Slot.parse(peer.name),
-                peerRank = peer.rank,
-                peerQuality = peer.quality,
                 peerLadder = ItemScore.of(peer),
                 peerStats = peer.stats,
                 profile = profile,
@@ -1697,24 +1473,6 @@ class GearAdvisor {
             if (statWhy.isNotEmpty()) {
                 append(" ")
                 append(statWhy)
-            }
-            val visWhy = visibilityWhy(
-                candidateName = item.name,
-                candidateKind = item.kind,
-                candidateSlot = slot,
-                candidateRank = resolveParsedRank(item),
-                candidateQuality = item.quality,
-                candidateStats = item.stats,
-                peerName = best.name,
-                peerItemType = best.itemType,
-                peerSlot = best.slotHint ?: Slot.parse(best.name),
-                peerRank = best.rank,
-                peerQuality = best.quality,
-                peerStats = best.stats,
-            )
-            if (visWhy.isNotEmpty()) {
-                append(" ")
-                append(visWhy)
             }
         }
         return PlaceDecision(

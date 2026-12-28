@@ -2,6 +2,7 @@ package com.trueflywood.ligmaraquilum.ligmar.advice
 
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.EquippedItem
+import com.trueflywood.ligmaraquilum.ligmar.model.GemSockets
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
@@ -15,14 +16,14 @@ import com.trueflywood.ligmaraquilum.ligmar.model.Stash
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * Правило владельца 2026-12-20: Заметность проигрывает сравнимой вещи без неё.
- * Пара: advice-pairs/podveska-zaschity-redkiy-iii-strazh.
+ * Правило владельца 2026-12-28: Заметность и Скрытность почти бесполезны, вес 0.
+ * Жёсткого запрета нет; пары решают веса профилей.
+ * Пары: advice-pairs/podveska-zaschity-redkiy-iii-strazh и tyazhelaya-bronya-epicheskiy-iv-voin.
  */
 class VisibilityCompareTest {
     private val advisor = AdviceService()
@@ -45,9 +46,9 @@ class VisibilityCompareTest {
             "why should mention Заметность, got: ${top.why}",
             top.why.contains("Заметность"),
         )
-        assertNull(
-            "hint must hide when only one side has Заметность, got: ${outcome.comparisonHint}",
-            outcome.comparisonHint,
+        assertTrue(
+            "hint should show when only one side has Заметность, got: ${outcome.comparisonHint}",
+            outcome.comparisonHint?.contains("Подвеска защиты") == true,
         )
     }
 
@@ -68,14 +69,14 @@ class VisibilityCompareTest {
                 top.verdict == Verdict.KEEP,
         )
         assertEquals("Страж", top.whomOrWhere)
-        assertNull(
-            "hint must hide when only one side has Заметность, got: ${outcome.comparisonHint}",
-            outcome.comparisonHint,
+        assertTrue(
+            "hint should show when only one side has Заметность, got: ${outcome.comparisonHint}",
+            outcome.comparisonHint?.contains("Подвеска защиты") == true,
         )
     }
 
     @Test
-    fun recorded_pair_upper_loses_even_when_health_would_keep_for_mage_pve() {
+    fun recorded_pair_upper_loses_for_mage_pve_by_weights() {
         val pair = loadRecordedPair()
         val upper = pairItem(pair, "upper")
         val lower = pairEquipped(pair, "lower")
@@ -105,45 +106,109 @@ class VisibilityCompareTest {
     }
 
     @Test
-    fun both_or_neither_visibility_keeps_stat_blend() {
-        val profile = AdviceProfiles.GUARDIAN
-        val withVis = listOf(
-            ParsedStat("defense", "Защита", value = 34.0, kind = StatKind.BASE),
-            ParsedStat("visibility", "Заметность", value = 5.0, kind = StatKind.AFFIX),
+    fun recorded_pair_upper_loses_for_priest_pve_by_weights() {
+        val pair = loadRecordedPair()
+        val upper = pairItem(pair, "upper")
+        val lower = pairEquipped(pair, "lower")
+        val priest = CharacterCard(
+            name = "Жрец",
+            notePath = "Ligmar Online/Персонажи/Жрец.md",
+            role = "Жрец",
+            level = 40,
+            stats = Stats(listOf(StatLine("Интеллект", total = 90))),
+            equipped = listOf(lower),
         )
-        val alsoVis = listOf(
-            ParsedStat("defense", "Защита", value = 20.0, kind = StatKind.BASE),
-            ParsedStat("visibility", "Заметность", value = 2.0, kind = StatKind.AFFIX),
+        val top = advisor.evaluateNewItem(
+            upper,
+            AdviceContext(
+                characters = listOf(priest),
+                stash = Stash(notePath = ""),
+                profileByClass = mapOf(
+                    "Жрец" to ProfileSelection(profileId = AdviceProfileId.PRIEST_PVE),
+                ),
+            ),
+        ).first()
+        assertTrue(
+            "upper with Заметность must lose for Жрец PvE too, got ${top.verdict}: ${top.why}",
+            top.verdict == Verdict.SELL || top.verdict == Verdict.DISASSEMBLE,
         )
-        val noVis = listOf(
-            ParsedStat("defense", "Защита", value = 34.0, kind = StatKind.BASE),
-            ParsedStat("health", "Здоровье", value = 10.0, kind = StatKind.AFFIX),
-        )
-        val both = StatBlend.scores(300, withVis, 300, alsoVis, profile)
-        val adjustedBoth = VisibilityCompare.adjust(both, withVis, alsoVis, comparable = true)
-        assertEquals(both.candidate, adjustedBoth.candidate)
-        assertEquals(both.peer, adjustedBoth.peer)
-
-        val neitherLeft = listOf(
-            ParsedStat("defense", "Защита", value = 40.0, kind = StatKind.BASE),
-        )
-        val neither = StatBlend.scores(300, neitherLeft, 300, noVis, profile)
-        val adjustedNeither = VisibilityCompare.adjust(neither, neitherLeft, noVis, comparable = true)
-        assertEquals(neither.candidate, adjustedNeither.candidate)
-        assertEquals(neither.peer, adjustedNeither.peer)
     }
 
     @Test
-    fun different_rarity_does_not_apply_visibility_rule() {
-        val candidate = listOf(
-            ParsedStat("visibility", "Заметность", value = 5.0, kind = StatKind.AFFIX),
+    fun recorded_armor_with_visibility_and_more_sockets_wins_for_every_warrior() {
+        val pair = loadRecordedPair("tyazhelaya-bronya-epicheskiy-iv-voin")
+        val items = pair.getJSONObject("items")
+        val upperCard = items.getJSONObject("upper")
+        val lowerCard = items.getJSONObject("lower")
+        val upperSockets = upperCard.getInt("emptySockets")
+        val lowerSockets = lowerCard.getInt("emptySockets")
+        val upper = ParsedItem(
+            name = upperCard.getString("name"),
+            slot = Slot.ARMOR,
+            slotLabel = upperCard.getString("slot"),
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            power = upperCard.getInt("power"),
+            gemSockets = GemSockets.of(upperSockets, upperSockets),
+            stats = pairStats(upperCard.getJSONObject("stats")),
         )
-        val peer = listOf(
-            ParsedStat("defense", "Защита", value = 10.0, kind = StatKind.BASE),
+        val lower = EquippedItem(
+            slot = Slot.ARMOR,
+            name = lowerCard.getString("name"),
+            quality = ItemQuality.EPIC,
+            rank = ItemRank.IV,
+            power = lowerCard.getInt("power"),
+            sockets = GemSockets.of(lowerSockets, lowerSockets),
+            stats = pairStats(lowerCard.getJSONObject("stats")),
         )
-        val scores = StatBlend.Scores(candidate = 400, peer = 300, blended = true)
-        val adjusted = VisibilityCompare.adjust(scores, candidate, peer, comparable = false)
-        assertEquals(400, adjusted.candidate)
+        val warrior = CharacterCard(
+            name = "Воин",
+            notePath = "Ligmar Online/Персонажи/Воин.md",
+            role = "Воин",
+            level = 40,
+            stats = Stats(listOf(StatLine("Сила", total = 80))),
+            equipped = listOf(lower),
+        )
+        for (profile in AdviceProfiles.forClass("Воин")) {
+            val top = advisor.evaluateNewItem(
+                upper,
+                AdviceContext(
+                    characters = listOf(warrior),
+                    stash = Stash(notePath = ""),
+                    profileByClass = mapOf("Воин" to ProfileSelection(profileId = profile.id)),
+                ),
+            ).first()
+            assertTrue(
+                "upper armor must win for ${profile.id}, got ${top.verdict}: ${top.why}",
+                top.verdict == Verdict.GIVE || top.verdict == Verdict.EQUIP || top.verdict == Verdict.KEEP,
+            )
+            assertEquals("Воин", top.whomOrWhere)
+        }
+    }
+
+    @Test
+    fun visibility_and_stealth_have_zero_weight_in_every_profile() {
+        for (profile in AdviceProfiles.ALL) {
+            assertEquals("${profile.id} visibility", 0, profile.statWeight("visibility"))
+            assertEquals("${profile.id} stealth", 0, profile.statWeight("stealth"))
+        }
+    }
+
+    @Test
+    fun every_warrior_profile_values_defense_resistance_and_extras() {
+        for (profile in AdviceProfiles.forClass("Воин")) {
+            val defense = profile.statWeight("defense")
+            val resistance = profile.statWeight("resistance")
+            assertTrue("${profile.id} defense", defense > 0)
+            assertEquals("${profile.id} defense and resistance", defense, resistance)
+            for (key in listOf("strength", "agility", "critChance", "accuracy")) {
+                assertTrue("${profile.id} $key", profile.statWeight(key) > 0)
+            }
+        }
+    }
+
+    @Test
+    fun different_rarity_is_not_comparable() {
         assertFalse(
             VisibilityCompare.isComparable(
                 candidateSlot = Slot.AMULET,
@@ -161,7 +226,7 @@ class VisibilityCompareTest {
     }
 
     @Test
-    fun hint_hides_when_only_candidate_has_visibility() {
+    fun hint_shows_when_only_candidate_has_visibility() {
         val item = ParsedItem(
             name = "Подвеска защиты",
             slot = Slot.AMULET,
@@ -196,7 +261,7 @@ class VisibilityCompareTest {
             context = AdviceContext(characters = listOf(card), stash = Stash(notePath = "")),
             preferredCharacter = "Страж",
         )
-        assertNull(hint)
+        assertTrue(hint != null && hint.contains("Подвеска защиты"))
     }
 
     @Test
@@ -304,8 +369,8 @@ class VisibilityCompareTest {
         return out
     }
 
-    private fun loadRecordedPair(): JSONObject {
-        val relative = "advice-pairs/podveska-zaschity-redkiy-iii-strazh/pair.json"
+    private fun loadRecordedPair(id: String = "podveska-zaschity-redkiy-iii-strazh"): JSONObject {
+        val relative = "advice-pairs/$id/pair.json"
         val candidates = listOf(
             File(relative),
             File("..", relative),

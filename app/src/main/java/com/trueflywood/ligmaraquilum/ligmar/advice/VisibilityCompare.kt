@@ -7,9 +7,8 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ParsedStat
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 
 /**
- * Заметность — один из худших статов: сравнимая вещь с Заметностью проигрывает
- * сравнимой без неё. Сравнение то же, что у подсказки весов: слот, тип, уровень I–VIII, редкость.
- * Обе стороны или ни одна — скоринг без изменений. Нет строк статов — наличие неизвестно.
+ * Заметность почти бесполезна: её вес в профилях 0, оценку сравнения она не меняет.
+ * Здесь остаётся только распознавание стата и сравнимой пары для лога совета.
  */
 internal object VisibilityCompare {
     const val STAT_KEY = "visibility"
@@ -47,35 +46,6 @@ internal object VisibilityCompare {
             ?: ItemType.key(peerName)
             ?: return false
         return ItemType.same(candidateType, resolvedPeerType)
-    }
-
-    fun adjust(
-        scores: StatBlend.Scores,
-        candidateStats: List<ParsedStat>,
-        peerStats: List<ParsedStat>,
-        comparable: Boolean,
-    ): StatBlend.Scores {
-        if (!comparable || !visibilityDiffers(candidateStats, peerStats)) return scores
-        return if (hasVisibility(candidateStats)) {
-            // Кандидат с Заметностью проигрывает сравнимому пиру без неё.
-            if (scores.candidate > scores.peer) scores.copy(candidate = scores.peer) else scores
-        } else {
-            // Кандидат без Заметности выигрывает у сравнимого пира с нею.
-            if (scores.candidate <= scores.peer) scores.copy(candidate = scores.peer + 1) else scores
-        }
-    }
-
-    fun whyNote(
-        candidateStats: List<ParsedStat>,
-        peerStats: List<ParsedStat>,
-        comparable: Boolean,
-    ): String {
-        if (!comparable || !visibilityDiffers(candidateStats, peerStats)) return ""
-        return if (hasVisibility(candidateStats)) {
-            "Заметность: эта вещь проигрывает сравнимой без Заметности."
-        } else {
-            "Заметность: сравнимая вещь с Заметностью проигрывает этой."
-        }
     }
 
     private fun isVisibility(stat: ParsedStat): Boolean {

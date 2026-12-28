@@ -318,10 +318,8 @@ object AdviceRunLog {
                 !comparable -> append("пара не сравнима — правило не применялось")
                 !candidateKnown || !peerKnown ->
                     append("наличие Заметности неизвестно — правило не применялось")
-                VisibilityCompare.visibilityDiffers(item.stats, chosen.stats) && candidateVis ->
-                    append("кандидат с Заметностью проигрывает вещи без неё")
                 VisibilityCompare.visibilityDiffers(item.stats, chosen.stats) ->
-                    append("кандидат без Заметности выигрывает у вещи с нею")
+                    append("Заметность только у одной вещи — вес 0, оценку не меняет")
                 else -> append("обе с Заметностью или обе без неё — скоринг как раньше")
             }
         }
