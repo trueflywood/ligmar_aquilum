@@ -24,12 +24,20 @@ enum class CharacterStat(val label: String, val min: Int, val max: Int) {
  */
 object CharacterStatsFormat {
     sealed interface Field {
-        data class Value(val value: Int, internal val line: Int, internal val start: Int, internal val end: Int) : Field
+        data class Value(
+            val value: Int,
+            internal val line: Int,
+            internal val start: Int,
+            internal val end: Int,
+            /** Бонус от снаряжения из той же строки таблицы. Только для показа итога. */
+            val gearBonus: Int = 0,
+        ) : Field
         data class Unavailable(val reason: String) : Field
     }
 
     data class Fields(val byStat: Map<CharacterStat, Field>) {
         fun value(stat: CharacterStat): Int? = (byStat[stat] as? Field.Value)?.value
+        fun gearBonus(stat: CharacterStat): Int = (byStat[stat] as? Field.Value)?.gearBonus ?: 0
         val values: Map<CharacterStat, Int>
             get() = CharacterStat.entries.mapNotNull { stat -> value(stat)?.let { stat to it } }.toMap()
     }
@@ -213,7 +221,7 @@ object CharacterStatsFormat {
                         else -> {
                             val offset = cell.start + cell.text.indexOf(digits)
                             val start = all[index].start + offset
-                            Field.Value(value, index, start, start + digits.length)
+                            Field.Value(value, index, start, start + digits.length, gearBonus = parsed.fromGear ?: 0)
                         }
                     }
                 }

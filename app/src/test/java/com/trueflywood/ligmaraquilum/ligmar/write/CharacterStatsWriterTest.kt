@@ -230,6 +230,52 @@ class CharacterStatsWriterTest {
         assertFalse(draft.canSave)
     }
 
+    @Test
+    fun total_adds_gear_bonus_and_follows_edits_without_being_written() {
+        val api = base()
+        val writer = CharacterStatsWriter(api)
+        val draft = CharacterStatsDraft(card(writer, warriorPath))
+        assertEquals(null, draft.total(CharacterStat.LEVEL))
+        assertEquals(74, draft.total(CharacterStat.STRENGTH))
+        assertEquals(48, draft.total(CharacterStat.AGILITY))
+        assertEquals(14, draft.total(CharacterStat.VITALITY))
+        assertEquals(5, draft.total(CharacterStat.INTELLECT))
+
+        draft.step(CharacterStat.VITALITY, 1)
+        assertEquals(15, draft.total(CharacterStat.VITALITY))
+        draft.step(CharacterStat.AGILITY, -1)
+        assertEquals(47, draft.total(CharacterStat.AGILITY))
+        draft.type(CharacterStat.VITALITY, "20")
+        assertEquals(25, draft.total(CharacterStat.VITALITY))
+
+        val plan = (writer.prepare("Воин", warriorPath, draft.original, draft.values) as CharacterStatsWriter.Preparation.Ready).plan
+        writer.commit(plan)
+        val updated = api.notes.getValue(warriorPath)
+        assertEquals(
+            warrior.replace("| Ловкость | 47 | 1 |", "| Ловкость | 46 | 1 |")
+                .replace("| Живучесть | 9 | 5 |", "| Живучесть | 20 | 5 |"),
+            updated,
+        )
+        val advice = CharacterCardParser.parse(updated, warriorPath)
+        assertEquals(draft.total(CharacterStat.VITALITY), advice.stats.totalOrBase("Живучесть"))
+    }
+
+    @Test
+    fun total_without_bonus_column_equals_value() {
+        val note = """
+            # Текущее состояние
+            ## Уровень: 10
+            ## Характеристики
+            | Характеристика | Значение |
+            | --- | --- |
+            | Сила | 30 |
+        """.trimIndent()
+        val api = FakeAquilum().apply { notes[warriorPath] = note }
+        val draft = CharacterStatsDraft(card(CharacterStatsWriter(api), warriorPath))
+        assertEquals(30, draft.total(CharacterStat.STRENGTH))
+        assertEquals(null, draft.total(CharacterStat.AGILITY))
+    }
+
     private fun fixture(path: String): String =
         requireNotNull(javaClass.classLoader?.getResourceAsStream(path)).bufferedReader(Charsets.UTF_8).use { it.readText() }
 }

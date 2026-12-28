@@ -8,6 +8,12 @@ class CharacterStatsDraft(val card: CharacterStatsWriter.Loaded.Card) {
 
     fun value(stat: CharacterStat): Int? = current[stat]
 
+    /** Текущее значение плюс бонус от снаряжения. У уровня итога нет. В базу не пишется. */
+    fun total(stat: CharacterStat): Int? {
+        if (stat == CharacterStat.LEVEL || stat in invalid) return null
+        return current[stat]?.plus(card.fields.gearBonus(stat))
+    }
+
     fun step(stat: CharacterStat, delta: Int) {
         val now = current[stat] ?: return
         invalid -= stat

@@ -33,6 +33,7 @@ class CharacterStatsFragment : Fragment() {
     private lateinit var cardPath: TextView
     private lateinit var message: TextView
     private lateinit var rows: LinearLayout
+    private lateinit var header: View
     private lateinit var actions: View
     private lateinit var save: Button
     private lateinit var reset: Button
@@ -51,6 +52,7 @@ class CharacterStatsFragment : Fragment() {
         val value: EditText,
         val plus: Button,
         val note: TextView,
+        val total: TextView,
     )
 
     private val state = mutableMapOf<CharacterRole, Tab>()
@@ -83,6 +85,7 @@ class CharacterStatsFragment : Fragment() {
         cardPath = view.findViewById(R.id.characterCardPath)
         message = view.findViewById(R.id.characterStatsMessage)
         rows = view.findViewById(R.id.characterStatRows)
+        header = view.findViewById(R.id.characterStatsHeader)
         actions = view.findViewById(R.id.characterStatsActions)
         save = view.findViewById(R.id.saveCharacterStats)
         reset = view.findViewById(R.id.resetCharacterStats)
@@ -206,6 +209,7 @@ class CharacterStatsFragment : Fragment() {
         show(cardPath, draft?.card?.path)
         show(message, if (tab == null) pageProblem else tab.problem)
         actions.visibility = if (draft == null) View.GONE else View.VISIBLE
+        header.visibility = actions.visibility
         if (draft != null) {
             val inflater = LayoutInflater.from(requireContext())
             for (stat in CharacterStat.entries) {
@@ -217,6 +221,7 @@ class CharacterStatsFragment : Fragment() {
                     view.findViewById(R.id.statValue),
                     view.findViewById(R.id.statPlus),
                     view.findViewById(R.id.statNote),
+                    view.findViewById(R.id.statTotal),
                 )
                 row.minus.contentDescription = getString(R.string.character_stats_decrease, stat.label)
                 row.plus.contentDescription = getString(R.string.character_stats_increase, stat.label)
@@ -262,6 +267,15 @@ class CharacterStatsFragment : Fragment() {
                 row.value.isEnabled = editable
                 row.minus.isEnabled = editable && value!! > stat.min
                 row.plus.isEnabled = editable && value!! < stat.max
+                val total = draft.total(stat)
+                row.total.text = when {
+                    stat == CharacterStat.LEVEL -> ""
+                    total == null -> "—"
+                    else -> total.toString()
+                }
+                row.total.contentDescription = total?.let {
+                    getString(R.string.character_stats_total_description, stat.label, it)
+                }
                 val original = draft.original[stat]
                 show(
                     row.note,
