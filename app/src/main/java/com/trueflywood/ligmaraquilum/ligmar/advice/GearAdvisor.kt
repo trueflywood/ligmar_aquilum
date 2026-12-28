@@ -784,7 +784,9 @@ class GearAdvisor {
         if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) return false
         val profile = AdviceProfiles.resolve(card, context.profileByClass)
         val packDominates = card.backpack
-            .filter { bp -> reservePeerComparable(item, slot, bp.name, bp.slotHint, bp.itemType) }
+            .filter { bp ->
+                reservePeerComparable(item, slot, bp.name, bp.slotHint, bp.itemType, card, profile)
+            }
             .any { bp ->
                 peerDominatesCandidate(
                     item = item,
@@ -794,7 +796,9 @@ class GearAdvisor {
                 )
             }
         val stashDominates = context.stash.items
-            .filter { st -> reservePeerComparable(item, slot, st.name, st.slotHint, st.itemType) }
+            .filter { st ->
+                reservePeerComparable(item, slot, st.name, st.slotHint, st.itemType, card, profile)
+            }
             .any { st ->
                 peerDominatesCandidate(
                     item = item,
@@ -809,6 +813,7 @@ class GearAdvisor {
     /**
      * Запас уже не хуже кандидата: рюкзак этого героя, рюкзаки остальных и тайник.
      * Смотрим тот же слот и тот же тип вещи.
+     * Чужой сет и вещь, которую этот персонаж не наденет, улучшение не отменяют.
      */
     private fun accountReserveDominates(
         item: ParsedItem,
@@ -817,12 +822,17 @@ class GearAdvisor {
         context: AdviceContext,
     ): Boolean {
         if (sameSlotReserveDominates(item, slot, card, context)) return true
+        val wearerProfile = AdviceProfiles.resolve(card, context.profileByClass)
         return context.characters
             .filter { other -> !other.name.equals(card.name, ignoreCase = true) }
             .any { other ->
                 val profile = AdviceProfiles.resolve(other, context.profileByClass)
                 other.backpack
-                    .filter { bp -> reservePeerComparable(item, slot, bp.name, bp.slotHint, bp.itemType) }
+                    .filter { bp ->
+                        reservePeerComparable(
+                            item, slot, bp.name, bp.slotHint, bp.itemType, card, wearerProfile,
+                        )
+                    }
                     .any { bp ->
                         peerDominatesCandidate(
                             item = item,
@@ -840,13 +850,37 @@ class GearAdvisor {
         peerName: String,
         peerSlotHint: Slot?,
         peerItemType: String?,
+        card: CharacterCard,
+        profile: AdviceProfile,
     ): Boolean {
         if (!isSameSlotGearPeer(peerName, peerSlotHint, slot)) return false
-        val candidateType = ItemType.key(item.name, item.kind) ?: return true
-        val resolvedPeerType = peerItemType?.takeIf { it.isNotBlank() }
-            ?: ItemType.key(peerName)
-            ?: return true
-        return ItemType.same(candidateType, resolvedPeerType)
+        val candidateType = ItemType.key(item.name, item.kind)
+        val resolvedPeerType = peerItemType?.takeIf { it.isNotBlank() } ?: ItemType.key(peerName)
+        if (candidateType != null && resolvedPeerType != null &&
+            !ItemType.same(candidateType, resolvedPeerType)
+        ) {
+            return false
+        }
+        return reservePeerUsableBy(item, slot, peerName, resolvedPeerType ?: peerItemType, card, profile)
+    }
+
+    /**
+     * Запас сравниваем только с вещью того же сета, которую этот персонаж может надеть.
+     * Чужой сет (стальные брюки против волшебных) и ненадеваемая вещь пиром не считаются.
+     */
+    private fun reservePeerUsableBy(
+        item: ParsedItem,
+        slot: Slot,
+        peerName: String,
+        peerKind: String?,
+        card: CharacterCard,
+        profile: AdviceProfile,
+    ): Boolean {
+        if (!GearSetFit.fits(card, slot, peerName, peerKind, allowsMagicBag(profile))) return false
+        val candidateLine = GearSetFit.lineOf(item.name, item.kind)
+        val peerLine = GearSetFit.lineOf(peerName, peerKind)
+        if (candidateLine != null && peerLine != null && candidateLine != peerLine) return false
+        return true
     }
 
     private fun destinationAdvice(
@@ -910,6 +944,8 @@ class GearAdvisor {
                     peerSlotHint = bp.slotHint,
                     peerReqLevel = bp.reqLevel,
                     peerItemType = bp.itemType,
+                    card = card,
+                    profile = profile,
                 )
             }
             .any { bp ->
@@ -929,6 +965,8 @@ class GearAdvisor {
                     peerSlotHint = st.slotHint,
                     peerReqLevel = st.reqLevel,
                     peerItemType = st.itemType,
+                    card = card,
+                    profile = profile,
                 )
             }
             .any { st ->
@@ -949,6 +987,8 @@ class GearAdvisor {
         peerSlotHint: Slot?,
         peerReqLevel: Int?,
         peerItemType: String?,
+        card: CharacterCard,
+        profile: AdviceProfile,
     ): Boolean {
         if (!isSameSlotGearPeer(peerName, peerSlotHint, slot)) return false
         val candidateType = ItemType.key(candidate.name, candidate.kind) ?: return false
@@ -956,6 +996,7 @@ class GearAdvisor {
             ?: ItemType.key(peerName)
             ?: return false
         if (!ItemType.same(candidateType, resolvedPeerType)) return false
+        if (!reservePeerUsableBy(candidate, slot, peerName, resolvedPeerType, card, profile)) return false
         val candidateLevel = candidate.requirements.level
         // Нет req у пира — не KEEP-fallback: уровень обязателен, пробел не отменяет сравнение.
         if (peerReqLevel == null) return true

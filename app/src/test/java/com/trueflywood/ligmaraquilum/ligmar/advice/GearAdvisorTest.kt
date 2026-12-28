@@ -1813,6 +1813,134 @@ class GearAdvisorTest {
         )
     }
 
+    @Test
+    fun magic_pants_mild_upgrade_not_blocked_by_steel_reserve() {
+        // Лог 0.1.92: Волшебные брюки Эпический IV, маг, вклад +7.
+        // Стальные брюки в тайнике и в рюкзаке воина того же типа «брюки»,
+        // но маг их не наденет — запас чужого сета не должен слать верх в разбор.
+        val item = ParsedItem(
+            name = "Волшебные брюки",
+            slot = Slot.PANTS,
+            kind = "брюки",
+            quality = ItemQuality.EPIC,
+            tier = ItemRank.IV,
+            power = 199,
+            stats = listOf(
+                ParsedStat("defense", "Защита", value = 34.0, kind = StatKind.BASE),
+                ParsedStat("resistance", "Сопротивление", value = 322.0, kind = StatKind.BASE),
+                ParsedStat("health", "Здоровье", value = 14.0, kind = StatKind.AFFIX),
+                ParsedStat("physicalDamageTaken", "Получаемый физ. урон", value = -1.0, kind = StatKind.AFFIX),
+            ),
+            requirements = ParsedRequirements(
+                world = ItemRank.I,
+                level = 23,
+                strength = 17,
+                intellect = 40,
+            ),
+        )
+        val mage = CharacterCard(
+            name = "Маг(PvE)",
+            notePath = "Ligmar Online/Персонажи/Маг(PvE).md",
+            role = "Маг",
+            level = 23,
+            recommendedBuild = "волшебный сет",
+            stats = Stats(
+                listOf(
+                    StatLine("Сила", total = 17),
+                    StatLine("Интеллект", total = 40),
+                ),
+            ),
+            equipped = listOf(
+                EquippedItem(
+                    slot = Slot.PANTS,
+                    name = "Волшебные брюки",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.IV,
+                    power = 196,
+                    stats = listOf(
+                        ParsedStat("defense", "Защита", value = 34.0, kind = StatKind.BASE),
+                        ParsedStat("resistance", "Сопротивление", value = 322.0, kind = StatKind.BASE),
+                        ParsedStat("evasion", "Уклонение", value = 19.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+            ),
+        )
+        val warriorCard = CharacterCard(
+            name = "Воин",
+            notePath = "Ligmar Online/Персонажи/Воин.md",
+            role = "Воин",
+            level = 30,
+            stats = Stats(listOf(StatLine("Сила", total = 50))),
+            equipped = listOf(
+                EquippedItem(
+                    slot = Slot.PANTS,
+                    name = "Стальные брюки",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.III,
+                    power = 81,
+                    stats = listOf(
+                        ParsedStat("defense", "Защита", value = 206.0, kind = StatKind.BASE),
+                        ParsedStat("resistance", "Сопротивление", value = 88.0, kind = StatKind.BASE),
+                    ),
+                ),
+            ),
+            backpack = listOf(
+                BackpackItem(
+                    name = "Стальные брюки",
+                    quality = ItemQuality.EPIC,
+                    rank = ItemRank.IV,
+                    slotHint = Slot.PANTS,
+                    itemType = "брюки",
+                    power = 201,
+                    stats = listOf(
+                        ParsedStat("defense", "Защита", value = 321.0, kind = StatKind.BASE),
+                        ParsedStat("resistance", "Сопротивление", value = 136.0, kind = StatKind.BASE),
+                        ParsedStat("evasion", "Уклонение", value = 34.0, kind = StatKind.AFFIX),
+                        ParsedStat("resistance", "Сопротивление", value = 57.0, kind = StatKind.AFFIX),
+                    ),
+                ),
+            ),
+        )
+        val advice = advisor.evaluateNewItem(
+            item,
+            AdviceContext(
+                characters = listOf(mage, warriorCard),
+                stash = Stash(
+                    notePath = "Ligmar Online/Тайник.md",
+                    items = listOf(
+                        StashItem(
+                            name = "Стальные брюки",
+                            quality = ItemQuality.EPIC,
+                            rank = ItemRank.IV,
+                            slotHint = Slot.PANTS,
+                            itemType = "брюки",
+                            power = 200,
+                            stats = listOf(
+                                ParsedStat("defense", "Защита", value = 321.0, kind = StatKind.BASE),
+                                ParsedStat("resistance", "Сопротивление", value = 136.0, kind = StatKind.BASE),
+                                ParsedStat("resistance", "Сопротивление", value = 73.0, kind = StatKind.AFFIX),
+                                ParsedStat("strength", "Сила", value = 1.0, kind = StatKind.AFFIX),
+                            ),
+                        ),
+                    ),
+                ),
+                blueprints = emptyList(),
+                selectedCharacter = "Маг",
+            ),
+        )
+        val top = advice.first()
+        assertEquals(
+            "небольшое улучшение мага не должно гаситься стальными брюками, got ${top.verdict}: ${top.why}",
+            Verdict.KEEP,
+            top.verdict,
+        )
+        assertEquals("Маг(PvE)", top.whomOrWhere)
+        assertTrue(
+            "ожидали Оставить, не Отдать и не Разобрать, got ${top.verdict}",
+            top.verdict != Verdict.GIVE && top.verdict != Verdict.DISASSEMBLE,
+        )
+    }
+
     private fun helmetCard(
         name: String,
         role: String,
