@@ -1,0 +1,69 @@
+{
+  "id": "volshebnyy-kapyushon-epicheskiy-iv-mag",
+  "screenshot": "screenshot.jpg",
+  "sourceNote": "Owner comparison, 2026-12-28. Both cards: Волшебный капюшон, Голова, Epic IV, no enchant, base 78 Мана, 2 empty sockets. Compared for Маг.",
+  "common": {
+    "name": "Волшебный капюшон",
+    "slot": "Голова",
+    "quality": "Эпический",
+    "tier": "IV",
+    "baseMana": 78,
+    "emptySockets": 2
+  },
+  "items": {
+    "upper": {
+      "role": "candidate",
+      "ui": "Надеть",
+      "name": "Волшебный капюшон",
+      "slot": "Голова",
+      "quality": "Эпический",
+      "tier": "IV",
+      "power": 196,
+      "emptySockets": 2,
+      "stats": {
+        "mana": { "kind": "BASE", "value": 78, "label": "Мана" },
+        "evasion": { "kind": "AFFIX", "value": 14, "range": [9, 24], "label": "Уклонение" },
+        "resistance": { "kind": "AFFIX", "value": 85, "range": [62, 167], "label": "Сопротивление" },
+        "stealth": { "kind": "AFFIX", "value": 1, "range": [1, 2], "label": "Скрытность" }
+      },
+      "requirements": {
+        "world": null,
+        "level": null,
+        "requirementsNote": "Требования не видны на кадре: блок «Требования» обрезан, после заголовка видны только обрывки строки."
+      },
+      "focus": ["evasion", "resistance", "stealth"]
+    },
+    "lower": {
+      "role": "equipped",
+      "ui": "НАДЕТО",
+      "name": "Волшебный капюшон",
+      "slot": "Голова",
+      "quality": "Эпический",
+      "tier": "IV",
+      "power": 201,
+      "emptySockets": 2,
+      "stats": {
+        "mana": { "kind": "BASE", "value": 78, "label": "Мана" },
+        "defense": { "kind": "AFFIX", "value": 33, "range": [12, 34], "label": "Защита" },
+        "manaAffix": { "kind": "AFFIX", "value": 47, "range": [20, 90], "label": "Мана" },
+        "resistance": { "kind": "AFFIX", "value": 68, "range": [62, 167], "label": "Сопротивление" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": 22,
+        "requirementsNote": "Записаны только видимые строки. Полоса прокрутки карточки не доходит до конца, поэтому ниже «Уровень: 22» может быть ещё содержимое."
+      },
+      "focus": ["defense", "manaAffix", "resistance"]
+    }
+  },
+  "verdicts": [
+    {
+      "character": "Маг",
+      "prefers": "lower",
+      "reason": null,
+      "reasonNote": "Владелец причину не назвал."
+    }
+  ],
+  "ownerVerdict": "Для вычисления весов: нижний для мага лучше.",
+  "scoringUnchanged": true
+}

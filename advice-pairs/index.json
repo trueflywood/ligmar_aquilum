@@ -36,6 +36,13 @@
       "screenshot": "tyazhelyy-shlem-epicheskiy-iv-anastasiya/screenshot.jpg",
       "json": "tyazhelyy-shlem-epicheskiy-iv-anastasiya/pair.json",
       "note": "tyazhelyy-shlem-epicheskiy-iv-anastasiya/note.md"
+    },
+    {
+      "id": "volshebnyy-kapyushon-epicheskiy-iv-mag",
+      "path": "volshebnyy-kapyushon-epicheskiy-iv-mag",
+      "screenshot": "volshebnyy-kapyushon-epicheskiy-iv-mag/screenshot.jpg",
+      "json": "volshebnyy-kapyushon-epicheskiy-iv-mag/pair.json",
+      "note": "volshebnyy-kapyushon-epicheskiy-iv-mag/note.md"
     }
   ]
 }
