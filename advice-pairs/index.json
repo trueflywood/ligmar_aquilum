@@ -43,6 +43,13 @@
       "screenshot": "volshebnyy-kapyushon-epicheskiy-iv-mag/screenshot.jpg",
       "json": "volshebnyy-kapyushon-epicheskiy-iv-mag/pair.json",
       "note": "volshebnyy-kapyushon-epicheskiy-iv-mag/note.md"
+    },
+    {
+      "id": "tyazhelaya-bronya-epicheskiy-iv-voin",
+      "path": "tyazhelaya-bronya-epicheskiy-iv-voin",
+      "screenshot": "tyazhelaya-bronya-epicheskiy-iv-voin/screenshot.jpg",
+      "json": "tyazhelaya-bronya-epicheskiy-iv-voin/pair.json",
+      "note": "tyazhelaya-bronya-epicheskiy-iv-voin/note.md"
     }
   ]
 }

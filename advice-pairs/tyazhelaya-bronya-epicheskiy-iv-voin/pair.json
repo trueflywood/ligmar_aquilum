@@ -1,0 +1,71 @@
+{
+  "id": "tyazhelaya-bronya-epicheskiy-iv-voin",
+  "screenshot": "screenshot.jpg",
+  "sourceNote": "Owner comparison, 2026-12-28. Both cards: Тяжелая броня, Грудь, Epic IV, no enchant, base 325 Защита and 136 Сопротивление. Compared for Воин.",
+  "common": {
+    "name": "Тяжелая броня",
+    "slot": "Грудь",
+    "quality": "Эпический",
+    "tier": "IV",
+    "baseDefense": 325,
+    "baseResistance": 136
+  },
+  "items": {
+    "upper": {
+      "role": "backpack",
+      "ui": "В рюкзак",
+      "name": "Тяжелая броня",
+      "slot": "Грудь",
+      "quality": "Эпический",
+      "tier": "IV",
+      "power": 198,
+      "emptySockets": 3,
+      "stats": {
+        "defense": { "kind": "BASE", "value": 325, "label": "Защита" },
+        "resistance": { "kind": "BASE", "value": 136, "label": "Сопротивление" },
+        "defenseAffix": { "kind": "AFFIX", "value": 62, "range": [22, 69], "label": "Защита" },
+        "visibility": { "kind": "AFFIX", "value": 3, "range": [2, 8], "label": "Заметность" }
+      },
+      "requirements": {
+        "world": null,
+        "level": null,
+        "requirementsNote": "Блок «Требования» на кадре не виден."
+      },
+      "focus": ["defenseAffix", "emptySockets", "visibility"]
+    },
+    "lower": {
+      "role": "equipped",
+      "ui": "НАДЕТО",
+      "name": "Тяжелая броня",
+      "slot": "Грудь",
+      "quality": "Эпический",
+      "tier": "IV",
+      "power": 196,
+      "emptySockets": 1,
+      "stats": {
+        "defense": { "kind": "BASE", "value": 325, "label": "Защита" },
+        "resistance": { "kind": "BASE", "value": 136, "label": "Сопротивление" },
+        "defenseAffix": { "kind": "AFFIX", "value": 54, "range": [22, 69], "label": "Защита" }
+      },
+      "requirements": {
+        "world": "I",
+        "level": null,
+        "levelNote": "Требования обрезаны на «Мир: I»; строки ниже не видны."
+      },
+      "focus": ["defenseAffix", "emptySockets"]
+    }
+  },
+  "verdicts": [
+    {
+      "character": "Воин",
+      "prefers": "upper",
+      "reason": "больше пустых ячеек и больше защиты; Заметность остаётся плохим статом и не является причиной выбора верха"
+    }
+  ],
+  "ownerComments": [
+    "ищи комбо из защиты + сопротивления. Полезным допом будет сила/ловкость/крит/меткость это относится ко всем вещам для воина а не конкретно к доспеху.",
+    "когда просил а как же заметность? говорили что заметность чуть ли не самый плохой стат.. ответили : Дырок больше поэтому и верх, и защиты."
+  ],
+  "ownerVerdict": "Воину лучше верхняя карточка: больше пустых ячеек и больше защиты. Заметность остаётся плохим статом и не является причиной выбора верха. Для всех вещей Воина искать комбо защиты и сопротивления; полезные дополнительные статы — сила, ловкость, крит и меткость.",
+  "scoringUnchanged": true
+}
