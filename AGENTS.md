@@ -30,6 +30,8 @@ Kotlin Android-приложение: **скрин предмета → расп�
 ./gradlew :app:assembleRelease
 ```
 
+GitHub Actions (`.github/workflows/ci.yml`) гоняет тесты на каждый push и PR в `main` и сам выпускает релиз, когда коммит в `main` поднимает `versionName`. Версию, README и план обновляет коммит. Подробности в [docs/SIGNING.md](docs/SIGNING.md).
+
 ## Коммиты и публикация
 
 - Коммит / push / GitHub Release — только после явной просьбы владельца репозитория.

@@ -13,6 +13,16 @@ description: Ритуал фикса OCR-багов Ligmar Advisor и handoff re
 2. **Уровень** предмета всегда I–VIII: никогда не оставляй UNKNOWN и не пиши `?`.
 3. Прогони unit-тесты распознавания на **этой** фикстуре, затем на **всех** screenshot-фикстурах (`./gradlew :app:testDebugUnitTest`). Не делай assembleRelease/APK, пока не зелёные.
 
+## Выпуск релиза
+
+APK собирает и публикует GitHub Actions (`.github/workflows/ci.yml`, подробности в `docs/SIGNING.md`).
+
+1. В коммите подними `versionCode` и `versionName`, обнови `README.md` и `docs/DEVELOPMENT_PLAN.md`. Описание релиза можно положить в тело этого коммита.
+2. Сделай push в `main` и дождись прогона CI (`gh run list --commit <sha>`, `gh run watch <id>`).
+3. Прямую ссылку, число тестов и оба счётчика возьми из итогов прогона или из описания релиза.
+
+Локально `assembleRelease` не собирай и `gh release create` не вызывай. Секреты подписи не читай.
+
 ## Когда отдаёшь сборку пользователю
 
 - Прямой URL APK, не только страница Release:  
@@ -22,6 +32,6 @@ description: Ритуал фикса OCR-багов Ligmar Advisor и handoff re
 ## Связанное (не пропускать)
 
 - Дельты сравнения вроде `(-209)` / `(+43)` рядом со статами не для совета; срезай их из разобранных имён/значений статов.
-- Подпись: env `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; никогда не коммить и не логируй значения.
+- Подпись: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` из секретов GitHub Actions; никогда не коммить и не логируй значения.
 
 Конфликты советов (новые правила рекомендаций vs старые `GearAdvisorTest`) — в скилле `ligmar-gear-advice`.

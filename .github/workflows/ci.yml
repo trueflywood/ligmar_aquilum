@@ -1,0 +1,168 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # Публичный отпечаток release-сертификата, см. docs/SIGNING.md.
+  EXPECTED_CERT_SHA256: a67578422773175ab5a55bde592b1116260e59ace8c485410cbaa006acd96f0a
+  LANG: C.UTF-8
+  LC_ALL: C.UTF-8
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Unit-тесты
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      release: ${{ steps.detect.outputs.release }}
+      version: ${{ steps.detect.outputs.version }}
+      previous: ${{ steps.detect.outputs.previous }}
+      bump_commit: ${{ steps.detect.outputs.bump_commit }}
+      tests: ${{ steps.results.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Проверить, поднята ли версия
+        id: detect
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 .github/scripts/release.py detect --repo "$GITHUB_REPOSITORY" --before "$BEFORE" --head "$GITHUB_SHA"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Подготовить Android SDK
+        run: bash .github/scripts/setup-android-sdk.sh
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ runner.os }}-${{ hashFiles('*.gradle.kts', 'app/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Запустить unit-тесты
+        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest
+
+      - name: Итоги тестов и screenshot-фикстуры
+        id: results
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/release.py tests
+
+      - name: Сохранить отчёт тестов
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    name: Релиз APK
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.test.outputs.version }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Убедиться, что тега ещё нет
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py check-absent --repo "$GITHUB_REPOSITORY" --version "$VERSION"
+
+      - uses: actions/setup-java@v6
+        if: steps.guard.outputs.absent == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Подготовить Android SDK
+        if: steps.guard.outputs.absent == 'true'
+        run: bash .github/scripts/setup-android-sdk.sh
+
+      - name: Взять кэш Gradle
+        if: steps.guard.outputs.absent == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ runner.os }}-${{ hashFiles('*.gradle.kts', 'app/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Собрать и подписать APK
+        if: steps.guard.outputs.absent == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash .github/scripts/build-release.sh
+
+      - name: Удалить временный keystore
+        if: always()
+        run: rm -rf "${RUNNER_TEMP:?}/ligmar-signing" build/ligmar-release.keystore
+
+      - name: Проверить подпись и версию APK
+        if: steps.guard.outputs.absent == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          apk="$RUNNER_TEMP/release/LigmarAdvisor_$VERSION.apk"
+          bash .github/scripts/verify-apk.sh app/build/outputs/apk/release/app-release.apk "$VERSION"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+
+      - name: Подготовить описание релиза
+        if: steps.guard.outputs.absent == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.test.outputs.previous }}
+          BUMP_COMMIT: ${{ needs.test.outputs.bump_commit }}
+        run: >-
+          python3 .github/scripts/release.py notes
+          --repo "$GITHUB_REPOSITORY" --version "$VERSION" --previous "$PREVIOUS"
+          --commit "$BUMP_COMMIT" --cert "$EXPECTED_CERT_SHA256"
+          --out "$RUNNER_TEMP/release/notes.md"
+
+      - name: Создать GitHub Release и проверить ссылку
+        if: steps.guard.outputs.absent == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_COUNT: ${{ needs.test.outputs.tests }}
+        run: |
+          python3 .github/scripts/release.py check-absent --strict --repo "$GITHUB_REPOSITORY" --version "$VERSION"
+          bash .github/scripts/publish-release.sh \
+            "$RUNNER_TEMP/release/LigmarAdvisor_$VERSION.apk" "$VERSION" "$RUNNER_TEMP/release/notes.md"

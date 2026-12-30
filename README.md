@@ -13,7 +13,9 @@ Kotlin Android-приложение: **скриншот предмета → р�
 
 ## Сборка
 
-Release нужен подписанный keystore через env (см. **[docs/SIGNING.md](docs/SIGNING.md)**):
+Тесты и выпуск релизов выполняет GitHub Actions. Релиз выходит после push в `main` с поднятой `versionName` (см. [docs/SIGNING.md](docs/SIGNING.md)).
+
+Для локальной сборки release нужен подписанный keystore через env (см. **[docs/SIGNING.md](docs/SIGNING.md)**):
 
 ```bash
 export KEYSTORE_BASE64='…' KEYSTORE_PASSWORD='…' KEY_ALIAS='ligmaradvisor' KEY_PASSWORD='…'
