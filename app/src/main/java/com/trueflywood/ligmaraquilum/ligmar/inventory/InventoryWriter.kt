@@ -9,6 +9,8 @@ import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+import com.trueflywood.ligmaraquilum.ligmar.write.ItemImage
+import com.trueflywood.ligmaraquilum.ligmar.write.ItemImageImport
 import com.trueflywood.ligmaraquilum.ligmar.write.ItemNoteFormat
 import com.trueflywood.ligmaraquilum.ligmar.write.ItemNoteWriter
 import org.json.JSONObject
@@ -22,6 +24,8 @@ class InventoryWriter(
     private val transport: Transport,
     private val characterPaths: List<String>,
     private val stashPath: String = LigmarRepository.DEFAULT_STASH_NOTE,
+    /** Иконка со скриншота для [prepareAdd]. */
+    private val image: ItemImage? = null,
 ) {
     fun interface Transport {
         fun call(method: String, arguments: JSONObject): AquilumApi.Response
@@ -42,6 +46,8 @@ class InventoryWriter(
         val canSync: Boolean,
         /** Заметки, от которых зависит план, и их содержимое на момент подготовки. */
         val sources: Map<String, String>,
+        /** Файл иконки нового варианта; кладётся в базу раньше заметок. */
+        val image: ItemImageImport.Target? = null,
     )
 
     sealed interface Preparation {
@@ -57,6 +63,7 @@ class InventoryWriter(
         val sync: ItemNoteWriter.Sync? = null,
         /** Была ли хотя бы одна попытка записи. */
         val touched: Boolean = false,
+        val image: ItemImageImport.Stored? = null,
     )
 
     fun load(): InventorySnapshot {
@@ -85,7 +92,8 @@ class InventoryWriter(
     fun prepareAdd(item: ParsedItem, target: String?, placement: Placement = Placement.AUTO): Preparation =
         prepare(Request.Add(item, target, placement))
 
-    private fun prepare(request: Request): Preparation = try {
+    /** [icon] подменяет ссылку на иконку нового варианта, если Aquilum сохранил файл под другим именем. */
+    private fun prepare(request: Request, icon: String? = null): Preparation = try {
         val tools = tools()
         for (required in listOf("list_notes", "read_note", "update_note")) {
             if (required !in tools) refuse("Эта версия Aquilum не поддерживает метод $required.")
@@ -97,6 +105,7 @@ class InventoryWriter(
         val planner = w.planner
         val steps = ArrayList<PlanStep>()
         var stopped: String? = null
+        var target: ItemImageImport.Target? = null
         when (request) {
             is Request.Moves -> {
                 val moves = request.moves.map { m ->
@@ -112,10 +121,12 @@ class InventoryWriter(
                 stopped = planner.plan(moves)
             }
             is Request.Add -> {
-                val target = request.target?.let(w::resolve)
-                target?.let { w.unreadable[it] }?.let { refuse(it) }
-                if (target == null) w.unreadable[stashPath]?.let { refuse(it) }
-                addItem(w, request, target)?.let { steps += it }
+                val to = request.target?.let(w::resolve)
+                to?.let { w.unreadable[it] }?.let { refuse(it) }
+                if (to == null) w.unreadable[stashPath]?.let { refuse(it) }
+                val added = addItem(w, request, to, icon)
+                added.step?.let { steps += it }
+                target = added.image
             }
         }
         steps += planner.steps
@@ -127,7 +138,7 @@ class InventoryWriter(
                 if (write.path !in sources && write.before != null) sources[write.path] = write.before
             }
             Preparation.Ready(
-                Plan(request, steps, planner.warnings.distinct(), stopped, planner.scope(), "sync_now" in tools, sources),
+                Plan(request, steps, planner.warnings.distinct(), stopped, planner.scope(), "sync_now" in tools, sources, target),
             )
         }
     } catch (e: Refusal) {
@@ -136,37 +147,47 @@ class InventoryWriter(
         Preparation.Refused(e.message.orEmpty())
     }
 
-    private fun addItem(w: World, request: Request.Add, target: String?): PlanStep? {
+    private class Added(val step: PlanStep?, val image: ItemImageImport.Target?)
+
+    private fun catalogWriter() = ItemNoteWriter({ m, a -> transport.call(m, a) }, image)
+
+    private fun addItem(w: World, request: Request.Add, target: String?, icon: String?): Added {
         val item = request.item
         if (!isGear(item)) refuse("В инвентарь можно добавить только экипировку.")
-        val catalogWriter = ItemNoteWriter { m, a -> transport.call(m, a) }
+        val catalogWriter = catalogWriter()
         val variant = ItemNoteFormat.variantOf(item)
         val path: String
         var catalogStep: PlanStep? = null
+        var imageTarget: ItemImageImport.Target? = null
         val cells: ItemCells
         when (val prep = catalogWriter.prepare(item)) {
             is ItemNoteWriter.Preparation.Refused -> refuse(prep.message)
             is ItemNoteWriter.Preparation.Ready -> {
                 val plan = prep.plan
                 path = plan.path
+                imageTarget = plan.image
+                if (plan.image != null && image == null) refuse(ItemImageImport.MISSING_IMAGE)
+                val link = icon ?: plan.icon
+                fun linked(text: String) = if (link == plan.icon) text else text.replace(plan.icon, link)
                 val name = InventoryPlanner.baseName(path)
                 val req = plan.variant.requirements.ifBlank { InventoryFormat.EMPTY }
-                cells = ItemCells(plan.icon, "[[$name]]", plan.variant.qualityLabel, plan.variant.parameters, req)
+                cells = ItemCells(link, "[[$name]]", plan.variant.qualityLabel, plan.variant.parameters, req)
                 catalogStep = when (val c = plan.change) {
                     is ItemNoteWriter.Change.Create -> PlanStep(
                         "Создать заметку предмета в каталоге: $path",
-                        listOf(NoteWrite(path, null, c.content, description = "Каталог")),
+                        listOf(NoteWrite(path, null, linked(c.content), description = "Каталог")),
                     )
                     is ItemNoteWriter.Change.AddRow -> {
                         val before = readWhole(path).second
                         val at = before.indexOf(c.find)
                         if (at < 0) refuse("Заметка каталога изменилась: $path")
-                        val after = before.substring(0, at) + c.replacement + before.substring(at + c.find.length)
+                        val replacement = c.find + linked(c.replacement.removePrefix(c.find))
+                        val after = before.substring(0, at) + replacement + before.substring(at + c.find.length)
                         val same = if (c.sameQuality.isEmpty()) "" else
                             ". Такого качества уже есть другие варианты: ${c.sameQuality.size}"
                         PlanStep(
                             "Добавить вариант в каталог: $path$same",
-                            listOf(NoteWrite(path, before, after, c.find, c.replacement, "Каталог")),
+                            listOf(NoteWrite(path, before, after, c.find, replacement, "Каталог")),
                         )
                     }
                 }
@@ -190,7 +211,7 @@ class InventoryWriter(
         val slot = InventoryPlanner.catalogSlot(path)
         if (slot == null || slot !in ReviewItems.GEAR_SLOTS) refuse("Заметка каталога лежит не в папке слота экипировки: $path")
         w.planner.add(cells, slot, target, request.placement)
-        return catalogStep
+        return Added(catalogStep, imageTarget)
     }
 
     /** Вызывать только после явного подтверждения плана пользователем. */
@@ -203,6 +224,22 @@ class InventoryWriter(
         if (fresh != confirmed) {
             return Outcome(false, emptyList(), "База Aquilum изменилась, пока было открыто подтверждение. Ничего не записано.")
         }
+        var stored: ItemImageImport.Stored? = null
+        var steps = confirmed.steps
+        confirmed.image?.let { target ->
+            val result = when (val r = catalogWriter().storeImage(target)) {
+                is ItemImageImport.Result.Failed -> return Outcome(false, emptyList(), r.message)
+                is ItemImageImport.Result.Done -> r.stored
+            }
+            stored = result
+            if (result.link != target.link) {
+                val again = prepare(confirmed.request, result.link)
+                if (again !is Preparation.Ready || again.plan.sources != confirmed.sources) {
+                    return Outcome(false, emptyList(), "База Aquilum изменилась во время записи.", touched = true, image = result)
+                }
+                steps = again.plan.steps
+            }
+        }
         val done = ArrayList<String>()
         var touched = false
         fun finish(error: String?): Outcome {
@@ -214,9 +251,9 @@ class InventoryWriter(
                     if (reply.ok) ItemNoteWriter.Sync.Done else ItemNoteWriter.Sync.Failed(reply.error ?: "неизвестная ошибка")
                 }
             }
-            return Outcome(error == null, done.toList(), error, sync, touched)
+            return Outcome(error == null, done.toList(), error, sync, touched, stored)
         }
-        for (step in confirmed.steps) {
+        for (step in steps) {
             for ((i, write) in step.writes.withIndex()) {
                 val partial = if (i > 0) {
                     " Шаг выполнен частично: ${step.writes.take(i).joinToString(", ") { it.path }} уже изменён, " +

@@ -635,7 +635,7 @@ class HomeFragment : Fragment() {
             val saveButton = row.findViewById<Button>(R.id.saveItem)
             val saveStatus = row.findViewById<TextView>(R.id.saveItemStatus)
             val writable = ItemNoteWriter.writableItem(card.recognized, card.item)
-            saveButton.setOnClickListener { requestSaveItem(writable, saveStatus) }
+            saveButton.setOnClickListener { requestSaveItem(writable, bmp, saveStatus) }
             val addButton = row.findViewById<Button>(R.id.addItemToInventory)
             val reviewList = row.findViewById<LinearLayout>(R.id.inventoryReview)
             if (InventoryWriter.isGear(writable) && InventoryWriter.isGear(card.item)) {
@@ -702,7 +702,7 @@ class HomeFragment : Fragment() {
                     } else {
                         writable
                     }
-                    inventory.add(item, advice, host)
+                    inventory.add(item, advice, host, SharedItemImage.from(requireContext(), bmp))
                 }
             }
             recognitionResults.addView(row)
@@ -710,14 +710,17 @@ class HomeFragment : Fragment() {
     }
 
     /** Только проверка базы. Запись начинается лишь по кнопке «Записать» в диалоге. */
-    private fun requestSaveItem(item: ParsedItem, status: TextView) {
+    private fun requestSaveItem(item: ParsedItem, icon: Bitmap?, status: TextView) {
         if (savingItem || saveDialog != null || inventory.busy) return
         if (!api.discover().found || !api.hasAccessPermission()) {
             showSaveStatus(status, getString(R.string.save_item_no_access))
             return
         }
         val workspace = AdvisorSettings.workspace(requireContext())
-        val writer = ItemNoteWriter { method, arguments -> api.call(method, arguments, workspace) }
+        val writer = ItemNoteWriter(
+            { method, arguments -> api.call(method, arguments, workspace) },
+            SharedItemImage.from(requireContext(), icon),
+        )
         val generation = runGeneration
         savingItem = true
         showSaveStatus(status, getString(R.string.save_item_checking))

@@ -5,6 +5,7 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.Verdict
 import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
 import com.trueflywood.ligmaraquilum.ligmar.write.ItemNoteFormat
 import com.trueflywood.ligmaraquilum.ligmar.write.ItemNoteWriter
+import com.trueflywood.ligmaraquilum.ligmar.write.ItemSaveText
 
 object InventoryText {
     const val TITLE = "Записать план в Aquilum?"
@@ -27,6 +28,7 @@ object InventoryText {
             appendLine()
             appendLine("Параметры: ${v.parameters}")
             appendLine("Требования: ${v.requirements.ifBlank { "не распознаны" }}")
+            plan.image?.let { appendLine(ItemSaveText.imagePlan(it)) }
         }
         if (plan.warnings.isNotEmpty()) {
             appendLine()
@@ -47,10 +49,11 @@ object InventoryText {
                 appendLine()
                 appendLine("Уже сделано:")
             } else if (!o.touched) {
-                append("Ничего не записано.")
+                appendLine(if (o.image?.created == true) "Заметки не изменены." else "Ничего не записано.")
             }
         }
         o.done.forEachIndexed { i, d -> appendLine("${i + 1}. $d") }
+        o.image?.takeIf { o.ok || it.created }?.let { appendLine(ItemSaveText.imageOutcome(it)) }
         when (val s = o.sync) {
             ItemNoteWriter.Sync.Done -> append("Синхронизация Aquilum завершена.")
             is ItemNoteWriter.Sync.Failed -> append("Синхронизация Aquilum не выполнена: ${s.reason}")

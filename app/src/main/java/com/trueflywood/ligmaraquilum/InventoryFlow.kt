@@ -31,6 +31,7 @@ import com.trueflywood.ligmaraquilum.ligmar.inventory.MoveKind
 import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
 import com.trueflywood.ligmaraquilum.ligmar.inventory.Placement
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
+import com.trueflywood.ligmaraquilum.ligmar.write.ItemImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -57,11 +58,11 @@ class InventoryFlow(
 
     private val context: Context get() = fragment.requireContext()
 
-    fun writer(): InventoryWriter {
+    fun writer(image: ItemImage? = null): InventoryWriter {
         val app = context.applicationContext
         val workspace = AdvisorSettings.workspace(app)
         val paths = CharacterRole.entries.map { AdvisorSettings.characterNotePath(app, it) }
-        return InventoryWriter({ m, a -> api.call(m, a, workspace) }, paths, LigmarRepository.stashPathFromSettings(app))
+        return InventoryWriter({ m, a -> api.call(m, a, workspace) }, paths, LigmarRepository.stashPathFromSettings(app), image)
     }
 
     fun destroy() {
@@ -200,9 +201,9 @@ class InventoryFlow(
     }
 
     /** Добавление предмета со скриншота. */
-    fun add(item: ParsedItem, advice: Advice?, host: Host) {
+    fun add(item: ParsedItem, advice: Advice?, host: Host, image: ItemImage?) {
         if (!available(host)) return
-        val w = writer()
+        val w = writer(image)
         val fallback = AdvisorSettings.selectedCharacter(context).displayName
         background(host, "Читаю инвентарь…", { w.load() }) { snapshot ->
             host.status("")

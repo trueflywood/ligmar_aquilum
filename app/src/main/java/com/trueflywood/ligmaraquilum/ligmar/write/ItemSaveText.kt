@@ -36,11 +36,30 @@ object ItemSaveText {
         appendLine("Параметры: ${variant.parameters}")
         appendLine("Требования: ${variant.requirements.ifBlank { "не распознаны" }}")
         val icon = plan.icon.removePrefix("![[").removeSuffix("]]")
-        if (plan.iconReused) {
-            append("Иконка: $icon (как у других строк этого качества)")
-        } else {
-            append("Иконка: ссылка на $icon. Сам файл картинки Aquilum от приложений не принимает.")
+        val image = plan.noteImage
+        when {
+            image != null -> append(imagePlan(image))
+            plan.iconReused -> append("Иконка: $icon (как у других строк этого качества)")
+            !plan.hasIconColumn -> append("Иконка: в таблице «Варианты» нет колонки для изображения.")
+            else -> append(
+                "Иконка: ссылка на $icon. Эта версия Aquilum не принимает файлы картинок от приложений, " +
+                    "поэтому в заметку попадёт только ссылка.",
+            )
         }
+    }
+
+    fun imagePlan(image: ItemImageImport.Target): String = if (image.reused) {
+        "Иконка: ${image.name} (как у других строк этого качества). " +
+            "Если такого файла в базе нет, он будет сохранён со скриншота."
+    } else {
+        "Иконка: ${image.name}. Картинка со скриншота будет сохранена в базу. " +
+            "Если такой файл уже есть, останется прежний."
+    }
+
+    fun imageOutcome(image: ItemImageImport.Stored): String = if (image.created) {
+        "Иконка сохранена: ${image.path}"
+    } else {
+        "Иконка уже была в базе: ${image.path}"
     }
 
     fun alreadySaved(path: String): String =
@@ -49,11 +68,12 @@ object ItemSaveText {
     fun outcome(outcome: ItemNoteWriter.Outcome): String = when (outcome) {
         is ItemNoteWriter.Outcome.Failed -> outcome.message
         is ItemNoteWriter.Outcome.Saved -> {
-            val head = if (outcome.created) {
+            val note = if (outcome.created) {
                 "Заметка создана: ${outcome.path}"
             } else {
                 "Вариант добавлен: ${outcome.path}"
             }
+            val head = outcome.image?.let { "$note\n${imageOutcome(it)}" } ?: note
             when (val sync = outcome.sync) {
                 ItemNoteWriter.Sync.Done -> "$head\nСинхронизация Aquilum завершена."
                 ItemNoteWriter.Sync.Unsupported -> head

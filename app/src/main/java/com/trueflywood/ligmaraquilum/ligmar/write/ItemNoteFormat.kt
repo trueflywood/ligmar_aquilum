@@ -36,6 +36,8 @@ object ItemNoteFormat {
             /** Параметры уже записанных строк того же качества. */
             val sameQuality: List<String>,
             val existingCount: Int,
+            /** Есть ли в таблице колонка для иконки. */
+            val hasIconColumn: Boolean = true,
         ) : Insertion
 
         data object Duplicate : Insertion
@@ -294,6 +296,7 @@ object ItemNoteFormat {
                     iconReused = reusedIcon != null,
                     sameQuality = sameQuality,
                     existingCount = rows.count { (_, r) -> !r.all(::isEmptyCell) },
+                    hasIconColumn = imageCol >= 0,
                 )
             }
             if (from == 0) return Insertion.Unsupported("Не удалось однозначно найти таблицу «Варианты».")

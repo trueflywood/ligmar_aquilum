@@ -12,8 +12,11 @@ import org.json.JSONObject
 /**
  * Сохранение распознанного предмета в `Ligmar Online/Предметы/<слот>/<название>.md`.
  * [prepare] только читает базу. Пишет только [commit], который UI вызывает после подтверждения.
+ * Перед заметкой [commit] кладёт в базу файл иконки [image], если Aquilum умеет `import_image`.
  */
-class ItemNoteWriter(private val transport: Transport) {
+class ItemNoteWriter(private val transport: Transport, private val image: ItemImage?) {
+    constructor(transport: Transport) : this(transport, null)
+
     fun interface Transport {
         fun call(method: String, arguments: JSONObject): AquilumApi.Response
     }
@@ -33,7 +36,14 @@ class ItemNoteWriter(private val transport: Transport) {
         val iconReused: Boolean,
         val change: Change,
         val canSync: Boolean,
-    )
+        /** Файл иконки, который нужен для ссылки [icon]; null — файл не передаётся. */
+        val image: ItemImageImport.Target? = null,
+        /** false — в таблице «Варианты» нет колонки для иконки. */
+        val hasIconColumn: Boolean = true,
+    ) {
+        /** Файл, который нужно положить в базу перед записью этой заметки. */
+        val noteImage: ItemImageImport.Target? get() = image.takeIf { hasIconColumn }
+    }
 
     sealed interface Change {
         data class Create(val content: String) : Change
@@ -46,7 +56,12 @@ class ItemNoteWriter(private val transport: Transport) {
     }
 
     sealed interface Outcome {
-        data class Saved(val path: String, val created: Boolean, val sync: Sync) : Outcome
+        data class Saved(
+            val path: String,
+            val created: Boolean,
+            val sync: Sync,
+            val image: ItemImageImport.Stored? = null,
+        ) : Outcome
         data class Failed(val message: String) : Outcome
     }
 
@@ -80,7 +95,21 @@ class ItemNoteWriter(private val transport: Transport) {
             )
         }
 
-        val response = when (val change = confirmed.change) {
+        var stored: ItemImageImport.Stored? = null
+        confirmed.noteImage?.let { target ->
+            when (val result = storeImage(target)) {
+                is ItemImageImport.Result.Failed -> return Outcome.Failed(result.message)
+                is ItemImageImport.Result.Done -> stored = result.stored
+            }
+        }
+        val link = stored?.link ?: confirmed.icon
+        fun noteFailed(message: String): Outcome.Failed {
+            val left = stored?.takeIf { it.created }
+                ?.let { "\nИконка уже сохранена в базе: ${it.path}. При повторной записи она будет использована снова." }
+            return Outcome.Failed(message + left.orEmpty())
+        }
+
+        val response = when (val change = confirmed.change.withIcon(confirmed.icon, link)) {
             is Change.Create -> transport.call(
                 "create_note",
                 JSONObject()
@@ -100,10 +129,10 @@ class ItemNoteWriter(private val transport: Transport) {
                     .put("versionName", VERSION_NAME),
             )
         }
-        if (!response.ok) return Outcome.Failed(writeError(response.error))
+        if (!response.ok) return noteFailed(writeError(response.error))
         val result = response.result as? JSONObject
         if (confirmed.change is Change.AddRow && result?.optBoolean("changed", true) == false) {
-            return Outcome.Failed("Aquilum не изменил заметку.")
+            return noteFailed("Aquilum не изменил заметку.")
         }
 
         val sync = if (!confirmed.canSync) {
@@ -115,7 +144,35 @@ class ItemNoteWriter(private val transport: Transport) {
             )
             if (reply.ok) Sync.Done else Sync.Failed(reply.error ?: "неизвестная ошибка")
         }
-        return Outcome.Saved(confirmed.path, confirmed.change is Change.Create, sync)
+        return Outcome.Saved(confirmed.path, confirmed.change is Change.Create, sync, stored)
+    }
+
+    /** Кладёт файл иконки в базу. Вызывать только после подтверждения пользователя. */
+    internal fun storeImage(target: ItemImageImport.Target): ItemImageImport.Result {
+        val source = image ?: return ItemImageImport.Result.Failed(ItemImageImport.MISSING_IMAGE)
+        return ItemImageImport.store(target, source) { method, arguments -> transport.call(method, arguments) }
+    }
+
+    /** Меняет ссылку на иконку только в новом тексте. */
+    private fun Change.withIcon(old: String, new: String): Change {
+        if (old == new) return this
+        return when (this) {
+            is Change.Create -> copy(content = content.replace(old, new))
+            is Change.AddRow -> copy(replacement = find + replacement.removePrefix(find).replace(old, new))
+        }
+    }
+
+    private fun imageTarget(
+        tools: Map<String, JSONObject>,
+        icon: String,
+        reused: Boolean,
+        folders: List<String>,
+        hasIconColumn: Boolean = true,
+    ): ItemImageImport.Target? {
+        if (ItemImageImport.METHOD !in tools) return null
+        if (reused) return if (image == null) null else ItemImageImport.reusedTarget(icon, folders)
+        if (image == null && hasIconColumn) refuse(ItemImageImport.MISSING_IMAGE)
+        return ItemImageImport.target(icon)
     }
 
     private fun build(item: ParsedItem): Preparation {
@@ -141,8 +198,8 @@ class ItemNoteWriter(private val transport: Transport) {
         val root = folders.optString("root")
         val folderArray = folders.optJSONArray("folders") ?: refuse("Aquilum не вернул список папок.")
         val prefix = "${LigmarRepository.ITEMS_FOLDER}/"
-        val slotFolders = (0 until folderArray.length())
-            .map { folderArray.optString(it) }
+        val allFolders = (0 until folderArray.length()).map { folderArray.optString(it) }
+        val slotFolders = allFolders
             .filter { it.startsWith(prefix) && !it.removePrefix(prefix).contains('/') }
             .map { it.removePrefix(prefix) }
 
@@ -170,16 +227,18 @@ class ItemNoteWriter(private val transport: Transport) {
 
         val canSync = "sync_now" in tools
         if (existing == null) {
+            val icon = ItemNoteFormat.iconFor(name, variant)
             return Preparation.Ready(
                 Plan(
                     item = item,
                     vaultRoot = root,
                     path = "$prefix$folder/$name.md",
                     variant = variant,
-                    icon = ItemNoteFormat.iconFor(name, variant),
+                    icon = icon,
                     iconReused = false,
                     change = Change.Create(ItemNoteFormat.newNote(name, folder, variant)),
                     canSync = canSync,
+                    image = imageTarget(tools, icon, reused = false, folders = allFolders),
                 ),
             )
         }
@@ -204,6 +263,8 @@ class ItemNoteWriter(private val transport: Transport) {
                         sameQuality = insertion.sameQuality,
                     ),
                     canSync = canSync,
+                    image = imageTarget(tools, insertion.icon, insertion.iconReused, allFolders, insertion.hasIconColumn),
+                    hasIconColumn = insertion.hasIconColumn,
                 ),
             )
         }
