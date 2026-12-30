@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Ручной запуск только проверяет подпись, без релиза.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,6 +24,7 @@ defaults:
 jobs:
   test:
     name: Unit-тесты
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     outputs:
@@ -166,3 +169,62 @@ jobs:
           python3 .github/scripts/release.py check-absent --strict --repo "$GITHUB_REPOSITORY" --version "$VERSION"
           bash .github/scripts/publish-release.sh \
             "$RUNNER_TEMP/release/LigmarAdvisor_$VERSION.apk" "$VERSION" "$RUNNER_TEMP/release/notes.md"
+
+  # Проверка секретов подписи без тега и GitHub Release.
+  # Запуск: вручную или push в main с меткой [check-signing] в сообщении последнего коммита.
+  signing-check:
+    name: Проверка подписи
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[check-signing]')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Подготовить Android SDK
+        run: bash .github/scripts/setup-android-sdk.sh
+
+      - name: Взять кэш Gradle
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ runner.os }}-${{ hashFiles('*.gradle.kts', 'app/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Собрать и подписать APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash .github/scripts/build-release.sh
+
+      - name: Удалить временный keystore
+        if: always()
+        run: rm -rf "${RUNNER_TEMP:?}/ligmar-signing" build/ligmar-release.keystore
+
+      - name: Проверить подпись и версию APK
+        run: |
+          version="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts)"
+          bash .github/scripts/verify-apk.sh app/build/outputs/apk/release/app-release.apk "$version"
+          {
+            echo "## Проверка подписи прошла"
+            echo
+            echo "Все четыре секрета подходят. APK $version собран и подписан сертификатом SHA-256 $EXPECTED_CERT_SHA256."
+            echo
+            echo "Тег и GitHub Release не создавались."
+          } >> "$GITHUB_STEP_SUMMARY"
