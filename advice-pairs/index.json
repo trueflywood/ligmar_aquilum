@@ -50,6 +50,13 @@
       "screenshot": "tyazhelaya-bronya-epicheskiy-iv-voin/screenshot.jpg",
       "json": "tyazhelaya-bronya-epicheskiy-iv-voin/pair.json",
       "note": "tyazhelaya-bronya-epicheskiy-iv-voin/note.md"
+    },
+    {
+      "id": "volshebnye-bryuki-epicheskiy-iv-mag",
+      "path": "volshebnye-bryuki-epicheskiy-iv-mag",
+      "screenshot": "volshebnye-bryuki-epicheskiy-iv-mag/screenshot.jpg",
+      "json": "volshebnye-bryuki-epicheskiy-iv-mag/pair.json",
+      "note": "volshebnye-bryuki-epicheskiy-iv-mag/note.md"
     }
   ]
 }
