@@ -197,6 +197,11 @@ class GearAdvisor {
             comparisonHint = comparisonHint,
             comparisonHintPeerName = if (comparisonHint != null) hintPeer?.name else null,
             comparisonHintPeerLocation = if (comparisonHint != null) hintPeer?.location else null,
+            equipFor = if (slot == Slot.UNKNOWN || slot == Slot.OTHER || slot == Slot.POTION) {
+                null
+            } else {
+                meaningful.map { it.character.name }
+            },
         )
     }
 

@@ -27,7 +27,6 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
-import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLog
@@ -696,13 +695,15 @@ class HomeFragment : Fragment() {
                         showSaveStatus(saveStatus, getString(R.string.inventory_wait_advice))
                         return@setOnClickListener
                     }
-                    val advice: Advice? = lastAdvice.firstOrNull { it.first === card.item }?.second?.advice?.firstOrNull()
+                    // После восстановления экрана предмет совета — отдельный экземпляр с теми же полями.
+                    val outcome = (lastAdvice.firstOrNull { it.first === card.item }
+                        ?: lastAdvice.firstOrNull { it.first == card.item })?.second
                     val item = if (InventoryWriter.needsSlot(writable) && !InventoryWriter.needsSlot(card.item)) {
                         writable.copy(slot = card.item.slot, slotLabel = card.item.slotLabel)
                     } else {
                         writable
                     }
-                    inventory.add(item, advice, host, SharedItemImage.from(requireContext(), bmp))
+                    inventory.add(item, outcome, host, SharedItemImage.from(requireContext(), bmp), card.item)
                 }
             }
             recognitionResults.addView(row)

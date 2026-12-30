@@ -64,13 +64,15 @@ object InventoryText {
     /** Получатель нового предмета по совету: путь карточки или null для тайника. */
     fun defaultRecipient(advice: Advice?, snapshot: InventorySnapshot, fallback: String): String? {
         val chars = snapshot.characters.filter { it.problem == null }
-        fun find(name: String?): InventoryOwner? {
-            if (name.isNullOrBlank()) return null
-            chars.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it }
-            val k = LigmarClassMatcher.normalizeClassToken(name) ?: return null
-            return chars.firstOrNull { LigmarClassMatcher.normalizeClassToken(it.name) == k }
-        }
         if (advice?.verdict == Verdict.STASH && snapshot.stash?.problem == null && snapshot.stash != null) return null
-        return (find(advice?.whomOrWhere) ?: find(fallback) ?: chars.firstOrNull())?.path
+        return (findCharacter(advice?.whomOrWhere, chars) ?: findCharacter(fallback, chars) ?: chars.firstOrNull())?.path
+    }
+
+    /** Персонаж инвентаря по имени из совета. */
+    internal fun findCharacter(name: String?, chars: List<InventoryOwner>): InventoryOwner? {
+        if (name.isNullOrBlank()) return null
+        chars.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it }
+        val k = LigmarClassMatcher.normalizeClassToken(name) ?: return null
+        return chars.firstOrNull { LigmarClassMatcher.normalizeClassToken(it.name) == k }
     }
 }

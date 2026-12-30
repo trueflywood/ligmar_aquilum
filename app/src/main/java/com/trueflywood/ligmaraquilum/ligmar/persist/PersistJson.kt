@@ -138,6 +138,7 @@ object PersistJson {
         .putOpt("comparisonHint", x.comparisonHint)
         .putOpt("comparisonHintPeerName", x.comparisonHintPeerName)
         .putOpt("comparisonHintPeerLocation", x.comparisonHintPeerLocation)
+        .putOpt("equipFor", x.equipFor?.let { JSONArray(it) })
 
     fun outcome(o: JSONObject) = AdviceOutcome(
         advice = o.array("advice").map(::advice),
@@ -146,6 +147,7 @@ object PersistJson {
         comparisonHint = o.str("comparisonHint"),
         comparisonHintPeerName = o.str("comparisonHintPeerName"),
         comparisonHintPeerLocation = o.str("comparisonHintPeerLocation"),
+        equipFor = if (o.has("equipFor") && !o.isNull("equipFor")) o.strings("equipFor") else null,
     )
 
     private fun advice(a: Advice): JSONObject = JSONObject()

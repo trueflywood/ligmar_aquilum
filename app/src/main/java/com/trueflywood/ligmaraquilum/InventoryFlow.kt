@@ -1,11 +1,8 @@
 package com.trueflywood.ligmaraquilum
 
 import android.content.Context
-import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -15,11 +12,12 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
-import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewFollowUp
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsChangeAdvisor
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
+import com.trueflywood.ligmaraquilum.ligmar.inventory.AddItemChoice
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryEntry
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryFormat
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryOwner
@@ -29,7 +27,6 @@ import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
 import com.trueflywood.ligmaraquilum.ligmar.inventory.Move
 import com.trueflywood.ligmaraquilum.ligmar.inventory.MoveKind
 import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
-import com.trueflywood.ligmaraquilum.ligmar.inventory.Placement
 import com.trueflywood.ligmaraquilum.ligmar.model.ParsedItem
 import com.trueflywood.ligmaraquilum.ligmar.write.ItemImage
 import kotlinx.coroutines.Dispatchers
@@ -200,74 +197,49 @@ class InventoryFlow(
         }
     }
 
-    /** Добавление предмета со скриншота. */
-    fun add(item: ParsedItem, advice: Advice?, host: Host, image: ItemImage?) {
+    /** Добавление предмета со скриншота. [advised] — предмет, по которому дан совет. */
+    fun add(item: ParsedItem, outcome: AdviceOutcome?, host: Host, image: ItemImage?, advised: ParsedItem = item) {
         if (!available(host)) return
         val w = writer(image)
+        val app = context.applicationContext
         val fallback = AdvisorSettings.selectedCharacter(context).displayName
-        background(host, "Читаю инвентарь…", { w.load() }) { snapshot ->
+        val askSlot = InventoryWriter.needsSlot(item) && item.aquilumNotePath == null
+        fun complete(added: ParsedItem) = AddItemChoice.withEquipFor(outcome, advised, added) { adviceContext(app, api) }
+        background(host, "Читаю инвентарь…", { w.load() to if (askSlot) outcome else complete(item) }) { (snapshot, known) ->
             host.status("")
-            if (InventoryWriter.needsSlot(item) && item.aquilumNotePath == null) {
+            if (askSlot) {
                 val slots = InventoryWriter.gearSlots
                 choose("Слот предмета", slots.map { it.second }) { i ->
                     val (slot, label) = slots[i]
-                    chooseRecipient(w, item.copy(slot = slot, slotLabel = label), advice, snapshot, fallback, host)
+                    val added = item.copy(slot = slot, slotLabel = label)
+                    if (outcome?.equipFor != null || outcome?.advice.isNullOrEmpty()) {
+                        chooseRecipient(w, added, AddItemChoice(snapshot, outcome, fallback), host)
+                    } else {
+                        background(host, "Читаю инвентарь…", { complete(added) }) { fresh ->
+                            host.status("")
+                            chooseRecipient(w, added, AddItemChoice(snapshot, fresh, fallback), host)
+                        }
+                    }
                 }
             } else {
-                chooseRecipient(w, item, advice, snapshot, fallback, host)
+                chooseRecipient(w, item, AddItemChoice(snapshot, known, fallback), host)
             }
         }
     }
 
-    private fun chooseRecipient(
-        w: InventoryWriter,
-        item: ParsedItem,
-        advice: Advice?,
-        snapshot: InventorySnapshot,
-        fallback: String,
-        host: Host,
-    ) {
-        val owners = snapshot.owners.filter { it.problem == null }
-        if (owners.isEmpty()) {
-            notice(host, InventoryText.REFUSED,
-                snapshot.owners.firstNotNullOfOrNull { it.problem } ?: "Нет карточек персонажей и тайника.")
+    private fun chooseRecipient(w: InventoryWriter, item: ParsedItem, choice: AddItemChoice, host: Host) {
+        if (choice.owners.isEmpty()) {
+            notice(host, InventoryText.REFUSED, choice.problem ?: "Нет карточек персонажей и тайника.")
             return
         }
-        val preset = InventoryText.defaultRecipient(advice, snapshot, fallback)
-        val box = column()
-        box.addView(text("Получатель", bold = true))
-        val recipients = RadioGroup(context)
-        owners.forEachIndexed { i, o ->
-            val label = if (o.stash) "Тайник" else "${o.name} (${o.used}/${InventoryFormat.CAPACITY})"
-            recipients.addView(RadioButton(context).apply { id = 1000 + i; text = label })
-        }
-        val start = owners.indexOfFirst { if (preset == null) it.stash else it.path == preset }.coerceAtLeast(0)
-        recipients.check(1000 + start)
-        box.addView(recipients)
-        val placeTitle = text("Куда", bold = true)
-        box.addView(placeTitle)
-        val places = RadioGroup(context)
-        Placement.entries.forEachIndexed { i, p ->
-            places.addView(RadioButton(context).apply { id = 2000 + i; text = p.label })
-        }
-        places.check(2000)
-        box.addView(places)
-        fun sync() {
-            val stash = owners[recipients.checkedRadioButtonId - 1000].stash
-            placeTitle.visibility = if (stash) View.GONE else View.VISIBLE
-            places.visibility = placeTitle.visibility
-        }
-        recipients.setOnCheckedChangeListener { _, _ -> sync() }
-        sync()
         show(
             MaterialAlertDialogBuilder(context)
                 .setTitle("Добавить «${item.name}»")
-                .setView(ScrollView(context).apply { addView(box) })
+                .setView(ScrollView(context).apply { addView(AddItemForm(context, choice).view) })
                 .setNegativeButton(R.string.save_item_cancel, null)
                 .setPositiveButton("Далее") { _, _ ->
-                    val o = owners[recipients.checkedRadioButtonId - 1000]
-                    val p = Placement.entries[places.checkedRadioButtonId - 2000]
-                    val target = if (o.stash) null else o.path
+                    val p = choice.placement
+                    val target = choice.target
                     prepare(w, host) { w.prepareAdd(item, target, p) }
                 },
         )
@@ -339,15 +311,7 @@ class InventoryFlow(
         container.addView(run, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    private fun column() = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(20), dp(8), dp(20), 0)
-    }
-
-    private fun text(value: String, bold: Boolean = false) = TextView(context).apply {
-        text = value
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-    }
+    private fun text(value: String) = TextView(context).apply { text = value }
 
     private fun dp(v: Int) = (v * context.resources.displayMetrics.density).toInt()
 
