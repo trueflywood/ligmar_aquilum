@@ -209,10 +209,15 @@ object PersistJson {
         },
     )
 
-    /** Списки без `followUp` сохранены до v0.1.94 и могут содержать цепочки шагов. */
+    /**
+     * Списки без `followUp` сохранены до v0.1.94 и могут содержать цепочки шагов.
+     * Любой сохранённый список сворачивается до одного совета.
+     */
     fun review(o: JSONObject): StatsReview {
-        val saved = o.optJSONObject("followUp") ?: return StatsChangeAdvisor.withoutChains(savedReview(o))
-        return savedReview(o).copy(followUp = followUp(saved))
+        val saved = o.optJSONObject("followUp")
+        val review = if (saved == null) StatsChangeAdvisor.withoutChains(savedReview(o))
+        else savedReview(o).copy(followUp = followUp(saved))
+        return StatsChangeAdvisor.restored(review)
     }
 
     private fun savedReview(o: JSONObject) = StatsReview(

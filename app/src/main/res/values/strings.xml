@@ -69,7 +69,7 @@
     <string name="character_review_title">Советы после изменения</string>
     <string name="character_review_loading">Подбираю советы по экипировке…</string>
     <string name="character_review_failed">Не удалось подготовить советы: %1$s</string>
-    <string name="character_review_note">Отметьте советы, которые нужно выполнить. Запись в Aquilum начнётся только после подтверждения плана.</string>
+    <string name="character_review_note">Советы показываются по одному: следующий появится после выполнения этого. Запись в Aquilum начнётся только после подтверждения плана.</string>
     <string name="nav_inventory">Инвентарь</string>
     <string name="inventory_add">Добавить в инвентарь</string>
     <string name="inventory_added">Добавлено в инвентарь</string>

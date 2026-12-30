@@ -72,6 +72,16 @@ class InventoryWriter(
 
     fun prepareMoves(moves: List<Move>): Preparation = prepare(Request.Moves(moves))
 
+    /** Первая команда, для которой план строится без отказа. Только читает базу. */
+    fun firstPossible(moves: List<Move>): Move? {
+        if (moves.isEmpty()) return null
+        val w = world()
+        return moves.firstOrNull { m ->
+            val resolved = m.copy(item = m.item.copy(path = w.resolve(m.item.path)), target = m.target?.let(w::resolve))
+            resolved.item.path !in w.unreadable && resolved.target !in w.unreadable && w.planner.possible(resolved)
+        }
+    }
+
     fun prepareAdd(item: ParsedItem, target: String?, placement: Placement = Placement.AUTO): Preparation =
         prepare(Request.Add(item, target, placement))
 

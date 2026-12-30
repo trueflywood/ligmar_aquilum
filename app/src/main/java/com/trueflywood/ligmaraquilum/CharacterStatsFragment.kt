@@ -223,8 +223,12 @@ class CharacterStatsFragment : Fragment() {
         for ((role, tab) in state) {
             val s = saved[role.id] ?: continue
             tab.status = s.status
-            tab.review = s.review
             tab.advice = s.advice
+            tab.review = if (s.advice != null && s.review != getString(R.string.inventory_review_note)) {
+                getString(R.string.character_review_note)
+            } else {
+                s.review
+            }
         }
     }
 
@@ -452,6 +456,7 @@ class CharacterStatsFragment : Fragment() {
     private fun showReview(role: CharacterRole, tab: Tab, plan: CharacterStatsWriter.Plan) {
         val app = requireContext().applicationContext
         val client = api
+        val inventory = flow.writer()
         tab.review = getString(R.string.character_review_loading)
         refreshControls()
         viewLifecycleOwner.lifecycleScope.launch {
@@ -467,11 +472,10 @@ class CharacterStatsFragment : Fragment() {
                         level = plan.original[CharacterStat.LEVEL],
                         base = plan.original.filterKeys { it != CharacterStat.LEVEL }.mapKeys { it.key.label },
                     )
-                    StatsChangeAdvisor().review(
-                        card.name,
-                        before,
-                        context.copy(profileByClass = AdvisorSettings.adviceProfileByClass(app)),
-                    ) ?: error("персонаж не найден")
+                    val ctx = context.copy(profileByClass = AdvisorSettings.adviceProfileByClass(app))
+                    val advisor = StatsChangeAdvisor()
+                    advisor.nextStep(card.name, before, ctx, InventoryFlow.possible(inventory, advisor, ctx))
+                        ?: error("персонаж не найден")
                 }
             }
             if (state[role] !== tab) return@launch

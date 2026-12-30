@@ -129,7 +129,7 @@ class StatsChangeAdvisorTest {
         assertTrue(r1.format(), r1.format().contains(StatsReview.EMPTY))
 
         val old = note("Лёгкая броня", "Грудь", worn.getValue("Грудь").copy(req = "Уровень: 15"))
-        val r2 = advisor.review("Лучник", before(20), AdviceContext(listOf(card("Лучник", 21, 25, 63, worn = worn, pack = pack)),
+        val r2 = advisor.nextStep("Лучник", before(20), AdviceContext(listOf(card("Лучник", 21, 25, 63, worn = worn, pack = pack)),
             peerNoteTraces = listOf(old)))!!
         // Сначала только замена; судьба прежней вещи — после пересчёта.
         assertEquals(1, r2.advice.size)
@@ -137,40 +137,42 @@ class StatsChangeAdvisorTest {
 
         val swapped = card("Лучник", 21, 25, 63, worn = mapOf("Грудь" to pack.single()),
             pack = listOf(worn.getValue("Грудь").copy(req = "Уровень: 15")))
-        val r3 = advisor.reviewAfterMove(ReviewScope(setOf(Slot.ARMOR), emptyMap()),
+        val r3 = advisor.nextStepAfterMove(ReviewScope(setOf(Slot.ARMOR), emptyMap()),
             AdviceContext(listOf(swapped), peerNoteTraces = listOf(old)), r2.followUp)
         assertEquals(Verdict.SELL, r3.advice.single().verdict)
         assertEquals("Лёгкая броня (Эпический III)", r3.advice.single().item)
     }
 
     @Test
-    fun dependent_steps_wait_and_other_slots_stay() {
+    fun whole_list_shows_one_step_at_a_time() {
         val worn = mapOf(
             "Грудь" to Row("Лёгкая броня", "Обычный II", "Мощь: 8, Защита: 20"),
             "Руки" to Row("Лёгкие наручи", "Эпический III", "Мощь: 80, Защита: 100"),
         )
         val best = Row("Лёгкая броня", "Эпический III", "Мощь: 80, Защита: 100", "Уровень: 15")
-        val weaker = Row("Лёгкая броня", "Редкий III", "Мощь: 50, Защита: 60", "Уровень: 15")
         val junk = Row("Лёгкие наручи", "Обычный I", "Мощь: 1, Защита: 2", "Уровень: 1")
-        val rags = Row("Лёгкая броня", "Обычный I", "Мощь: 1, Защита: 2", "Уровень: 1")
-        val r = advisor.review("Лучник", before(19),
-            AdviceContext(listOf(card("Лучник", 20, worn = worn, pack = listOf(best, weaker, junk, rags)))))!!
-        assertEquals(r.format(), 3, r.advice.size)
-        assertEquals("Надеть", r.of("Лёгкая броня (Эпический III)").action)
-        // Продажа более слабого улучшения и прежней брони ждёт замены.
-        assertTrue(r.format(), r.advice.none { it.item == "Лёгкая броня (Редкий III)" || it.item == "Лёгкая броня (Обычный II)" })
-        assertEquals(Verdict.SELL, r.of("Лёгкие наручи (Обычный I)").verdict)
-        val independent = r.of("Лёгкая броня (Обычный I)")
-        assertEquals(Verdict.SELL, independent.verdict)
-        assertEquals("Лёгкая броня (Обычный II)", independent.current)
+        val rags = worn.getValue("Грудь").copy(req = "Уровень: 5")
+        fun ctx(w: Map<String, Row>, vararg pack: Row) =
+            AdviceContext(listOf(card("Лучник", 20, worn = w, pack = pack.toList())))
+        val start = ctx(worn, best, junk)
+        assertEquals(2, advisor.review("Лучник", before(19), start)!!.advice.size)
 
-        val after = card("Лучник", 20, worn = worn + ("Грудь" to best),
-            pack = listOf(weaker, junk, worn.getValue("Грудь").copy(req = "Уровень: 5")))
-        val next = advisor.reviewAfterMove(ReviewScope(setOf(Slot.ARMOR), emptyMap()), AdviceContext(listOf(after)), r.followUp)
-        assertEquals(Verdict.SELL, next.of("Лёгкая броня (Редкий III)").verdict)
-        assertEquals(Verdict.SELL, next.of("Лёгкая броня (Обычный II)").verdict)
-        // Независимый совет другого слота остаётся в списке.
-        assertEquals(Verdict.SELL, next.of("Лёгкие наручи (Обычный I)").verdict)
+        val first = advisor.nextStep("Лучник", before(19), start)!!
+        assertEquals("Надеть", first.advice.single().action)
+        assertEquals("Лёгкая броня (Эпический III)", first.advice.single().item)
+
+        val swapped = worn + ("Грудь" to best)
+        val second = advisor.nextStepAfterMove(ReviewScope(setOf(Slot.ARMOR), emptyMap()), ctx(swapped, junk, rags), first.followUp)
+        assertEquals(Verdict.SELL, second.advice.single().verdict)
+        val sold = second.advice.single().item
+        val left = if (sold.startsWith("Лёгкие наручи")) rags else junk
+
+        val third = advisor.nextStepAfterMove(ReviewScope(setOf(Slot.GLOVES), emptyMap()), ctx(swapped, left), second.followUp)
+        assertEquals(Verdict.SELL, third.advice.single().verdict)
+        assertEquals(left.name, third.advice.single().move!!.item.name)
+
+        val done = advisor.nextStepAfterMove(ReviewScope(setOf(Slot.ARMOR), emptyMap()), ctx(swapped), third.followUp)
+        assertTrue(done.advice.isEmpty())
     }
 
     @Test
@@ -179,19 +181,45 @@ class StatsChangeAdvisorTest {
         val spare = Row("Посох", "Обычный II", "Мощь: 8, Маг. атака: 10", "Уровень: 5")
         val ring = Row("Металлическое кольцо", "Редкий III", "Мощь: 50, Маг. атака: 10", "Уровень: 10, Сила: 31")
         val notes = listOf(note("Посох", "Оружие", staff), note("Металлическое кольцо", "Палец", ring))
-        val mage = card("Маг", 24, 28, 8, int = 74, worn = mapOf("Оружие" to staff, "Палец" to ring), pack = listOf(spare))
-        val r = advisor.review("Маг", before(24, "Сила" to 31), AdviceContext(listOf(mage), peerNoteTraces = notes))!!
-        val weapon = r.advice.single { it.slot == "Оружие" }
+        fun ctx(w: Map<String, Row>, vararg pack: Row) = AdviceContext(
+            listOf(card("Маг", 24, 28, 8, int = 74, worn = w, pack = pack.toList())), peerNoteTraces = notes)
+
+        val r = advisor.nextStep("Маг", before(24, "Сила" to 31), ctx(mapOf("Оружие" to staff, "Палец" to ring), spare))!!
+        val weapon = r.advice.single()
         assertEquals("Снять", weapon.action)
+        assertEquals("Оружие", weapon.slot)
         assertFalse(weapon.why, weapon.why.contains("Затем"))
         assertFalse(weapon.why, weapon.why.contains("Замена"))
 
-        val after = card("Маг", 24, 28, 8, int = 74, worn = mapOf("Палец" to ring), pack = listOf(spare, staff))
-        val next = advisor.reviewAfterMove(ReviewScope(setOf(Slot.WEAPON), emptyMap()),
-            AdviceContext(listOf(after), peerNoteTraces = notes), r.followUp)
-        assertEquals("Надеть", next.advice.single { it.slot == "Оружие" }.action)
-        assertEquals("Посох (Обычный II)", next.advice.single { it.slot == "Оружие" }.item)
-        assertEquals("Снять", next.of("Металлическое кольцо").action)
+        val next = advisor.nextStepAfterMove(ReviewScope(setOf(Slot.WEAPON), emptyMap()),
+            ctx(mapOf("Палец" to ring), spare, staff), r.followUp)
+        assertEquals("Снять", next.advice.single().action)
+        assertEquals("Металлическое кольцо (Редкий III)", next.advice.single().item)
+
+        val last = advisor.nextStepAfterMove(ReviewScope(setOf(Slot.RING), emptyMap()),
+            ctx(emptyMap(), spare, staff, ring), next.followUp)
+        assertEquals("Надеть", last.advice.single().action)
+        assertEquals("Посох (Обычный II)", last.advice.single().item)
+    }
+
+    @Test
+    fun blocked_or_manual_advice_yields_to_executable_one() {
+        val worn = mapOf("Руки" to Row("Лёгкие наручи", "Легендарный IV", "Мощь: 300, Защита: 200"))
+        val armor = Row("Лёгкая броня", "Эпический III", "Мощь: 80, Защита: 100", "Уровень: 15")
+        val junk = Row("Лёгкие наручи", "Обычный I", "Мощь: 1, Защита: 2", "Уровень: 1")
+        val scope = ReviewScope(setOf(Slot.ARMOR, Slot.GLOVES), emptyMap())
+
+        val full = card("Лучник", 20, worn = worn, pack = listOf(junk)).copy(backpackUsed = 40, backpackCapacity = 40)
+        val r = advisor.nextStepAfterMove(scope, AdviceContext(listOf(full), stash(armor)))
+        assertEquals(Verdict.SELL, r.advice.single().verdict)
+
+        val scrap = Row("Лёгкие наручи", "Эпический IV", "Мощь: 190, Защита: 100, +10 Сопротивление [5-20]", "Уровень: 20")
+        val both = AdviceContext(listOf(card("Лучник", 22, worn = worn, pack = listOf(scrap, junk))))
+        assertEquals(Verdict.DISASSEMBLE, advisor.reviewAfterMove(scope, both).advice.first().verdict)
+        assertEquals(Verdict.SELL, advisor.nextStepAfterMove(scope, both).advice.single().verdict)
+
+        val only = AdviceContext(listOf(card("Лучник", 22, worn = worn, pack = listOf(scrap, scrap.copy(params = "Мощь: 180, Защита: 90, +9 Сопротивление [5-20]")))))
+        assertEquals(Verdict.DISASSEMBLE, advisor.nextStepAfterMove(scope, only).advice.single().verdict)
     }
 
     @Test
@@ -261,11 +289,17 @@ class StatsChangeAdvisorTest {
         assertEquals("Отдать Убийца", give.action)
         assertFalse(give.move!!.thenEquip)
 
-        val moved = card("Убийца", 22, 29, 69, worn = worn, pack = listOf(hood, boots))
-        val next = advisor.reviewAfterMove(ReviewScope(setOf(Slot.HELMET, Slot.BOOTS), emptyMap()),
-            AdviceContext(listOf(moved, card("Воин", 24, 74, 48))), r.followUp)
-        assertEquals("Надеть", next.of("Лёгкое наголовье (Эпический IV)").action)
-        assertEquals("Надеть", next.of("Лёгкие сапоги (Эпический IV)").action)
+        val first = advisor.nextStep("Убийца", before(22, "Сила" to 27), AdviceContext(listOf(assassin, warrior), stash(hood)))!!
+        assertEquals(take, first.advice.single())
+        val moved = card("Убийца", 22, 29, 69, worn = worn, pack = listOf(hood))
+        val next = advisor.nextStepAfterMove(ReviewScope(setOf(Slot.HELMET), emptyMap()),
+            AdviceContext(listOf(moved, warrior)), first.followUp).advice.single()
+        assertEquals("Надеть", next.action)
+        assertEquals("Лёгкое наголовье (Эпический IV)", next.item)
+        val dressed = card("Убийца", 22, 29, 69, worn = worn + ("Голова" to hood))
+        val third = advisor.nextStepAfterMove(ReviewScope(setOf(Slot.HELMET), emptyMap()),
+            AdviceContext(listOf(dressed, warrior)), first.followUp).advice.single()
+        assertEquals("Отдать Убийца", third.action)
     }
 
     @Test

@@ -232,6 +232,21 @@ internal class InventoryPlanner(
         return null
     }
 
+    /** Можно ли выполнить команду сейчас. Состояние снимка не меняется. */
+    fun possible(move: Move): Boolean {
+        val mark = checkpoint()
+        return try {
+            plan(listOf(move))
+            steps.isNotEmpty()
+        } catch (e: Refusal) {
+            false
+        } catch (e: FormatError) {
+            false
+        } finally {
+            mark.restore()
+        }
+    }
+
     private fun expand(move: Move, inst: Instance) {
         when (move.kind) {
             MoveKind.EQUIP -> {

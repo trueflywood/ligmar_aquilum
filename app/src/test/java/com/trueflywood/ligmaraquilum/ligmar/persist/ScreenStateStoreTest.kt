@@ -196,6 +196,29 @@ class ScreenStateStoreTest {
     }
 
     @Test
+    fun saved_lists_collapse_to_one_advice() {
+        val path = "Ligmar Online/Персонажи/Воин.md"
+        val equip = review().advice.single()
+        val other = equip.copy(verdict = Verdict.SELL, action = "Продать", item = "Меч", slot = "Оружие",
+            move = Move(MoveKind.SELL, equip.move!!.item.copy(name = "Меч"), path))
+        val list = review().copy(advice = listOf(equip, other), followUp = ReviewFollowUp(setOf(Slot.BELT, Slot.WEAPON)))
+
+        ScreenStateStore.saveInventory(root, ScreenStateStore.InventoryState(null, list))
+        assertEquals(list.copy(advice = listOf(equip)), ScreenStateStore.loadInventory(root)!!.review)
+
+        ScreenStateStore.saveCharacterStats(root, mapOf("warrior" to ScreenStateStore.CharacterStatsTabState(null, "Советы", list)))
+        assertEquals(listOf(equip), ScreenStateStore.loadCharacterStats(root).getValue("warrior").advice!!.advice)
+
+        val card = ScreenStateStore.SavedCardInput(listOf("s1"), false, belt, belt, "сводка", null)
+        ScreenStateStore.saveHome(root, listOf("s1"), listOf(card), emptyList(), listOf(ScreenStateStore.HomeCardState(review = list)))
+        assertEquals(listOf(equip), ScreenStateStore.loadHome(root)!!.cardStates.single().review!!.advice)
+
+        val legacy = PersistJson.review(PersistJson.review(list).apply { remove("followUp") })
+        assertEquals(listOf(equip), legacy.advice)
+        assertEquals(setOf(Slot.BELT, Slot.WEAPON), legacy.followUp.slots)
+    }
+
+    @Test
     fun broken_file_is_ignored() {
         ScreenStateStore.dir(root).mkdirs()
         File(ScreenStateStore.dir(root), "home.json").writeText("{broken")

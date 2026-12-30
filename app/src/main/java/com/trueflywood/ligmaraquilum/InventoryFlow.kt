@@ -3,7 +3,6 @@ package com.trueflywood.ligmaraquilum
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -184,7 +183,11 @@ class InventoryFlow(
             }
             host.status("$text\n\nПересчитываю советы…")
             val review = withContext(Dispatchers.IO) {
-                runCatching { StatsChangeAdvisor().reviewAfterMove(plan.scope, adviceContext(app, api), previous) }
+                runCatching {
+                    val ctx = adviceContext(app, api)
+                    val advisor = StatsChangeAdvisor()
+                    advisor.nextStepAfterMove(plan.scope, ctx, previous, possible(w, advisor, ctx))
+                }
             }
             setRunning(false)
             review.onSuccess {
@@ -316,45 +319,23 @@ class InventoryFlow(
         }
     }
 
-    /** Список советов с выбором пунктов для исполнения. */
-    fun renderReview(container: LinearLayout, review: StatsReview, host: Host) {
+    /** Один совет и кнопка его исполнения. Следующий совет появится после пересчёта. */
+    fun renderReview(container: LinearLayout, saved: StatsReview, host: Host) {
         container.removeAllViews()
+        val review = StatsChangeAdvisor.restored(saved)
         if (!review.hasActions) {
             container.addView(text(review.format()))
             return
         }
         if (review.changes.isNotEmpty()) container.addView(text("Изменено: ${review.changes.joinToString(", ")}."))
-        val checks = ArrayList<Pair<CheckBox, Move>>()
+        val advice = review.advice.single()
+        container.addView(text(advice.format()).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val move = advice.move ?: return
         val run = MaterialButton(context).apply {
-            text = "Выполнить выбранные"
-            isEnabled = false
+            text = "Выполнить"
+            setOnClickListener { moves(listOf(move), host, review.followUp) }
         }
-        review.advice.forEachIndexed { i, a ->
-            val body = if (review.advice.size > 1) "${i + 1}. ${a.format()}" else a.format()
-            val move = a.move
-            if (move == null) {
-                container.addView(text(body).apply { setPadding(0, dp(8), 0, dp(4)) })
-            } else {
-                val box = CheckBox(context).apply {
-                    text = body
-                    setPadding(0, dp(8), 0, dp(4))
-                    setOnCheckedChangeListener { _, _ -> run.isEnabled = checks.any { it.first.isChecked } }
-                }
-                checks += box to move.copy(number = i + 1)
-                container.addView(box)
-            }
-        }
-        if (checks.isNotEmpty()) {
-            run.setOnClickListener {
-                val chosen = checks.filter { it.first.isChecked }.map { it.second }
-                if (chosen.isEmpty()) {
-                    notice(host, InventoryText.REFUSED, "Не выбрано ни одного действия.")
-                    return@setOnClickListener
-                }
-                moves(chosen, host, review.followUp)
-            }
-            container.addView(run, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
+        container.addView(run, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     private fun column() = LinearLayout(context).apply {
@@ -370,6 +351,10 @@ class InventoryFlow(
     private fun dp(v: Int) = (v * context.resources.displayMetrics.density).toInt()
 
     companion object {
+        /** Проверка выполнимости по правилам плана; если базу не прочитать — по снимку совета. */
+        fun possible(w: InventoryWriter, advisor: StatsChangeAdvisor, ctx: AdviceContext): (List<Move>) -> Move? =
+            { moves -> runCatching { w.firstPossible(moves) }.getOrElse { advisor.possibleIn(ctx)(moves) } }
+
         fun adviceContext(app: Context, api: AquilumApi): AdviceContext {
             val paths = CharacterRole.entries.map { AdvisorSettings.characterNotePath(app, it) }
             val loaded = LigmarRepository(api).loadAdviceContext(LigmarRepository.stashPathFromSettings(app), paths)

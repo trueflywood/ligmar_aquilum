@@ -4,9 +4,9 @@ import com.trueflywood.ligmaraquilum.AquilumApi
 import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.PeerNoteTrace
+import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewFollowUp
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsBefore
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsChangeAdvisor
-import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
 import com.trueflywood.ligmaraquilum.ligmar.advice.Verdict
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemQuality
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
@@ -489,34 +489,57 @@ class InventoryWriterTest {
             noteMarkdown = catalog,
         )
         val advisor = StatsChangeAdvisor()
-        fun warriorAdvice(r: StatsReview) =
-            r.advice.filter { it.item == "Меч (Редкий II)" || it.item == "Кастеты (Обычный II)" }
-        fun ctx() = context(api).copy(peerNoteTraces = listOf(fists))
+        fun ctx() = context(api).let { it.copy(characters = it.characters.take(1), peerNoteTraces = listOf(fists)) }
+        fun next(scope: ReviewScope, previous: ReviewFollowUp) =
+            advisor.nextStepAfterMove(scope, ctx(), previous, w::firstPossible)
 
-        val first = advisor.reviewAfterMove(ReviewScope(setOf(Slot.WEAPON), emptyMap()), ctx())
-        val take = warriorAdvice(first).single()
+        val first = next(ReviewScope(setOf(Slot.WEAPON, Slot.GLOVES), emptyMap()), ReviewFollowUp())
+        val take = first.advice.single()
         assertEquals("Достать из тайника в рюкзак Воин", take.action)
         assertEquals("Меч (Редкий II)", take.item)
+        assertTrue(api.writes().isEmpty())
         val p1 = run(w, take.move!!)
         assertEquals(1, p1.steps.size)
         assertEquals("Кастеты", worn(api, warrior, Slot.WEAPON)?.name)
 
-        val second = advisor.reviewAfterMove(p1.scope, ctx(), first.followUp)
-        val equip = warriorAdvice(second).single()
+        var review = next(p1.scope, first.followUp)
+        val equip = review.advice.single()
         assertEquals("Надеть", equip.action)
         assertEquals("Меч (Редкий II)", equip.item)
         val p2 = run(w, equip.move!!)
         assertEquals(1, p2.steps.size)
         assertEquals("Меч", worn(api, warrior, Slot.WEAPON)?.name)
 
-        val third = advisor.reviewAfterMove(p2.scope, ctx(), second.followUp)
-        val sale = warriorAdvice(third).single()
-        assertEquals(third.format(), Verdict.SELL, sale.verdict)
-        assertEquals("Кастеты (Обычный II)", sale.item)
-        assertEquals("Меч (Редкий II)", sale.current)
-        val p3 = run(w, sale.move!!)
-        assertEquals(1, p3.steps.size)
+        // Дальше по одному совету, пока выполнимые не кончатся.
+        review = next(p2.scope, review.followUp)
+        val seen = ArrayList<String>()
+        while (review.advice.singleOrNull()?.move != null) {
+            assertEquals(1, review.advice.size)
+            val step = review.advice.single()
+            seen += "${step.action}: ${step.item}"
+            assertTrue(seen.toString(), seen.size < 30)
+            review = next(run(w, step.move!!).scope, review.followUp)
+        }
+        assertTrue(review.advice.size <= 1)
+        assertTrue(seen.toString(), "Продать: Кастеты (Обычный II)" in seen)
+        assertTrue(seen.toString(), "Продать: Тяжёлые рукавицы (Редкий III)" in seen)
+        assertEquals(seen.size, seen.distinct().size)
         assertTrue(pack(api, warrior).none { it.name == "Кастеты" })
+    }
+
+    @Test
+    fun full_inventory_skips_to_possible_step() {
+        val api = api()
+        fill(api, warrior)
+        val w = writer(api)
+        val ctx = context(api).let { it.copy(characters = it.characters.take(1)) }
+        val scope = ReviewScope(setOf(Slot.WEAPON), emptyMap())
+        val advisor = StatsChangeAdvisor()
+        assertEquals(MoveKind.TAKE, advisor.reviewAfterMove(scope, ctx).advice.first().move!!.kind)
+        val step = advisor.nextStepAfterMove(scope, ctx, possible = w::firstPossible).advice.single()
+        assertEquals(MoveKind.SELL, step.move!!.kind)
+        plan(w.prepareMoves(listOf(step.move!!)))
+        assertTrue(api.writes().isEmpty())
     }
 
     private fun context(api: Fake) = AdviceContext(

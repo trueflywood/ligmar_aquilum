@@ -53,6 +53,20 @@ data class StatsReview(
 ) {
     val hasActions: Boolean get() = advice.any { it.verdict != Verdict.KEEP || it.warning }
 
+    /**
+     * Оставляет во всём списке один совет: первый по порядку, который можно выполнить сейчас.
+     * [possible] выбирает из команд-кандидатов первую выполнимую.
+     * Если выполнить нечего, остаётся первый совет списка.
+     */
+    fun singleStep(possible: (List<Move>) -> Move? = { it.firstOrNull() }): StatsReview {
+        val actions = advice.filter { it.verdict != Verdict.KEEP || it.warning }
+        if (actions.isEmpty()) return this
+        val moves = actions.mapNotNull { it.move }
+        val chosen = if (moves.size > 1) possible(moves) else moves.firstOrNull()
+        val one = actions.firstOrNull { chosen != null && it.move == chosen } ?: actions.first()
+        return if (advice.size == 1) this else copy(advice = listOf(one))
+    }
+
     fun format(): String = buildString {
         if (changes.isNotEmpty()) {
             appendLine("Изменено: ${changes.joinToString(", ")}.")
@@ -133,6 +147,44 @@ data class StatsBefore(
  */
 class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
 
+    /** Совет после смены характеристик для экрана: один выполнимый сейчас шаг. */
+    fun nextStep(
+        characterName: String,
+        before: StatsBefore,
+        context: AdviceContext,
+        possible: ((List<Move>) -> Move?)? = null,
+    ): StatsReview? = review(characterName, before, context)?.singleStep(possible ?: possibleIn(context))
+
+    /** Совет после перемещения для экрана: один выполнимый сейчас шаг. */
+    fun nextStepAfterMove(
+        scope: ReviewScope,
+        context: AdviceContext,
+        previous: ReviewFollowUp = ReviewFollowUp(),
+        possible: ((List<Move>) -> Move?)? = null,
+    ): StatsReview = reviewAfterMove(scope, context, previous).singleStep(possible ?: possibleIn(context))
+
+    /** Проверка по снимку: хватает ли места у персонажа и прочитан ли тайник. */
+    fun possibleIn(context: AdviceContext): (List<Move>) -> Move? {
+        fun full(path: String?): Boolean {
+            val card = context.characters.firstOrNull { it.notePath == path } ?: return false
+            val counted = card.equipped.size + card.backpack.size
+            val noted = if (card.backpackCapacity == CAPACITY) card.backpackUsed ?: 0 else 0
+            return maxOf(counted, noted) >= CAPACITY
+        }
+        return { moves ->
+            moves.firstOrNull { m ->
+                when (m.kind) {
+                    MoveKind.UNEQUIP -> !full(m.item.path)
+                    MoveKind.TAKE -> !full(m.target)
+                    MoveKind.GIVE -> context.stash.noteFound && !full(m.target)
+                    MoveKind.STASH -> context.stash.noteFound
+                    MoveKind.EQUIP, MoveKind.SELL -> true
+                }
+            }
+        }
+    }
+
+    /** Все советы после смены характеристик в порядке приоритета. Экран показывает один: [nextStep]. */
     fun review(characterName: String, before: StatsBefore, context: AdviceContext): StatsReview? {
         val card = context.characters.firstOrNull { it.name.equals(characterName, ignoreCase = true) }
             ?: context.characters.firstOrNull {
@@ -909,7 +961,14 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                     else -> a
                 }
             }
-            return review.copy(advice = kept)
+            // Охват старого списка не сохранён: пересматриваем слоты всех его советов.
+            val slots = review.advice.mapNotNull { a -> ReviewItems.GEAR_SLOTS.firstOrNull { ReviewItems.slotLabel(it) == a.slot } }
+            return review.copy(advice = kept, followUp = ReviewFollowUp(slots.toSet()))
+        }
+
+        /** Сохранённый список: один совет, по возможности без упора в заполненный инвентарь. */
+        fun restored(review: StatsReview): StatsReview = review.singleStep { moves ->
+            moves.firstOrNull { m -> review.advice.none { it.move == m && it.why.contains("сначала освободите место") } }
         }
 
         val STATS = listOf("Сила", "Ловкость", "Живучесть", "Интеллект")
