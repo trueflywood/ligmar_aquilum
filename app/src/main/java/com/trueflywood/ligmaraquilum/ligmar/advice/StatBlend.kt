@@ -18,6 +18,12 @@ internal object StatBlend {
      */
     const val BLEND_DIVISOR = 12.0
 
+    /**
+     * Снижение требований («-16% Требования») и времени активации («-7% Время активации»)
+     * пишется с минусом, но усиливает вещь: в оценку идёт модуль.
+     */
+    private val REDUCTION_KEYS = setOf("requirementsReduction", "castTimeReduction")
+
     data class Scores(
         val candidate: Int,
         val peer: Int,
@@ -55,8 +61,7 @@ internal object StatBlend {
             val key = AdviceProfiles.resolveStatKey(stat)
             val weight = profile.statWeight(key)
             if (weight <= 0) continue
-            // Снижение требований пишется с минусом («-16% Требования»), но усиливает вещь.
-            val value = if (key == "requirementsReduction") kotlin.math.abs(magnitude(stat)) else magnitude(stat)
+            val value = if (key in REDUCTION_KEYS) kotlin.math.abs(magnitude(stat)) else magnitude(stat)
             sum += weight * value * AdviceProfiles.kindFactor(stat.kind)
         }
         return (sum / BLEND_DIVISOR).roundToInt()
