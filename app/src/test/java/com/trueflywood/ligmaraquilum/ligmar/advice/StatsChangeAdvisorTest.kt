@@ -384,6 +384,34 @@ class StatsChangeAdvisorTest {
     }
 
     @Test
+    fun stale_stash_headgear_is_taken_out_to_sell() {
+        val worn = mapOf("Голова" to Row("Лёгкое наголовье", "Эпический II", "Мощь: 25, Уклонение: 14"))
+        val stale = Row("Лёгкое наголовье", "Эпический I", "Мощь: 3, Уклонение: 6, ◆ ◆ ◆ Пустые ячейки",
+            "Мир: I, Уровень: 1, Сила: 5")
+        val better = Row("Лёгкое наголовье", "Эпический IV — сопротивление",
+            "Мощь: 195, Уклонение: 36, ◆ ◆ ◆ Пустые ячейки", "Мир: I, Уровень: 22, Сила: 29")
+        val archer = card("Лучник", 20, 25, 63, worn = worn)
+        val assassin = card("Убийца", 22, 27, 69, worn = mapOf(
+            "Голова" to Row("Лёгкое наголовье", "Эпический III", "Мощь: 80, Уклонение: 24")))
+        val ctx = AdviceContext(listOf(archer, assassin), stash(stale, better))
+
+        val review = advisor.review("Лучник", before(19), ctx)!!
+        val sale = review.of("Лёгкое наголовье (Эпический I)")
+        assertEquals(Verdict.SELL, sale.verdict)
+        assertEquals("Достать из тайника в рюкзак Лучник", sale.action)
+        assertEquals(MoveKind.TAKE, sale.move!!.kind)
+        assertTrue(review.advice.none { it.item.startsWith("Лёгкое наголовье (Эпический IV") && it.verdict == Verdict.SELL })
+
+        val afterWear = advisor.reviewAfterMove(
+            ReviewScope(setOf(Slot.HELMET), emptyMap()),
+            ctx,
+        )
+        val after = afterWear.of("Лёгкое наголовье (Эпический I)")
+        assertEquals(Verdict.SELL, after.verdict)
+        assertEquals(MoveKind.TAKE, after.move!!.kind)
+    }
+
+    @Test
     fun variant_requirements_come_from_matching_row() {
         val trace = note("Легкий пояс", "Пояс",
             Row("", "Редкий III", "Мощь: 56, Уклонение: 30", "Уровень: 15, Ловкость: 20"),

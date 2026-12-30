@@ -249,6 +249,8 @@ UI: текущий XML / Share-галерея можно оставить до �
 
 **Критерий:** без LLM, на фикстурах/реальной базе, совет по `ParsedItem` совпадает с ожиданиями эталонного скилла на простых кейсах.
 
+Актуальный эталон совета по предмету (`NewItem`) — заметка базы `Ligmar Online/Логика рекомендации по предмету.md` и скилл `ligmar-gear-advice`: это текущее поведение `GearAdvisor` / `FlaskAdvisor`, а не десктопный `recommend-gear`.
+
 **Что сделано:** v0.1.36 — пакет `ligmar/advice` (`AdviceService`, `GearAdvisor`, `FlaskAdvisor`), `LigmarRepository.loadAdviceContext`, Home показывает список вердиктов после OCR.
 
 ---

@@ -6,6 +6,7 @@ import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
 import com.trueflywood.ligmaraquilum.ligmar.inventory.ReviewScope
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.GearSetFit
+import com.trueflywood.ligmaraquilum.ligmar.model.ItemType
 import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import com.trueflywood.ligmaraquilum.ligmar.model.Stats
@@ -244,7 +245,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 val key = a.instance ?: "${a.item}|${a.where}"
                 if (key in deferred) continue
                 val prev = picked[key]
-                if (prev == null || order(a) < order(prev)) picked[key] = a
+                picked[key] = keepBetterStashAdvice(prev, a)
             }
         }
         val names = ReviewItems.GEAR_SLOTS.filter { it in touched }.joinToString(", ") { ReviewItems.slotLabel(it) }
@@ -340,6 +341,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 }
             }
             for (slot in scope) reviewSlot(slot, removed.firstOrNull { it.slot == slot })
+            reviewStashLeftovers()
 
             val flasks = items.filter { it.flask != null }
             val flasksReviewed = levelChanged && flasks.any { it.owner == a.name || it.place == ReviewPlace.STASH }
@@ -494,6 +496,47 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
             }
         }
 
+        /**
+         * Строки тайника, которые обзор слота не забрал как апгрейд или вырост.
+         * Если вещь никому больше не нужна — продать или разобрать.
+         */
+        fun reviewStashLeftovers() {
+            for (item in gearItems) {
+                if (item.place != ReviewPlace.STASH || item.slot !in scope) continue
+                if (item.id in out || instanceOf(item) in deferred) continue
+                if (stashStillNeeded(item)) continue
+                out[item.id] = leftoverAdvice(item, prefix = "В тайнике. ")
+            }
+        }
+
+        fun stashStillNeeded(item: ReviewItem): Boolean {
+            if (item.requirements == null) return true
+            return heroes.any { h ->
+                if (!own(h, item) || dominatedOnAccount(h, item)) return@any false
+                val access = fit(h, item).access
+                when (access) {
+                    Access.READY -> future(h, item) || upgrade(h, item)
+                    Access.GROW_LEVEL, Access.BLOCKED_STATS -> future(h, item)
+                    Access.UNKNOWN -> future(h, item)
+                    else -> false
+                }
+            }
+        }
+
+        /** Лучший аналог того же слота и типа на аккаунте уже не хуже этой вещи. */
+        fun dominatedOnAccount(h: Hero, item: ReviewItem): Boolean {
+            val type = ItemType.key(item.name)
+            return gearItems.any { peer ->
+                if (peer.id == item.id || peer.slot != item.slot) return@any false
+                val peerType = ItemType.key(peer.name)
+                if (type != null && peerType != null && !ItemType.same(type, peerType)) return@any false
+                if (!own(h, peer)) return@any false
+                val compared = scores(h, item, peer)
+                compared.peer >= compared.candidate &&
+                    peer.item.gemSockets.empty >= item.item.gemSockets.empty
+            }
+        }
+
         /** Можно ли отдать вещь A, если её хочет кто-то ещё. */
         fun claimable(item: ReviewItem): Boolean {
             val r = recipient(item)
@@ -622,6 +665,9 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
 
         fun leftoverAdvice(item: ReviewItem, prefix: String): ReviewAdvice {
             val f = fit(a, item)
+            if (item.place == ReviewPlace.STASH && item.requirements != null && !stashStillNeeded(item)) {
+                return stashDispose(item, prefix + "Никому не апгрейд и не вырост. ")
+            }
             if (item.requirements == null) {
                 return make(item, Verdict.KEEP, "Проверить требования", null, null,
                     prefix + "Требования неизвестны: в строке их нет и подходящий вариант в заметке предмета не найден. " +
@@ -650,7 +696,38 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                     prefix + "Запас для ${reserve.name}: ${fit(reserve, item).label()}. " +
                         compare(reserve, item, reserve.slots[item.slot]))
             }
+            if (item.place == ReviewPlace.STASH) {
+                return stashDispose(item, prefix + "Никому не апгрейд и не вырост. ")
+            }
             return dispose(item, prefix + "Никому не апгрейд и не вырост. ")
+        }
+
+        fun stashDispose(item: ReviewItem, prefix: String): ReviewAdvice {
+            val d = gear.reviewDisassemble(item.item, context)
+            if (d != null) {
+                val missing = if (d.why.contains("нет чертежа")) {
+                    " После разбора в игре нужны скрины «Чертёж» и «Магические свойства»."
+                } else {
+                    ""
+                }
+                return make(item, Verdict.DISASSEMBLE, Verdict.DISASSEMBLE.displayName, null, a.slots[item.slot],
+                    prefix + d.why + missing)
+            }
+            val seller = sellerForStash()
+            return make(
+                item,
+                Verdict.SELL,
+                takeAction(seller.name),
+                seller,
+                seller.slots[item.slot],
+                prefix + "Сначала достать в рюкзак ${seller.name}, затем продать.",
+            )
+        }
+
+        fun sellerForStash(): Hero {
+            fun free(h: Hero) = h.card.equipped.size + h.card.backpack.size < CAPACITY
+            if (free(a)) return a
+            return heroes.firstOrNull(::free) ?: a
         }
 
         fun dispose(item: ReviewItem, prefix: String): ReviewAdvice {
@@ -729,6 +806,8 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 verdict == Verdict.EQUIP -> Move(MoveKind.EQUIP, ref, target)
                 verdict == Verdict.GIVE -> Move(MoveKind.GIVE, ref, target)
                 verdict == Verdict.STASH -> Move(MoveKind.STASH, ref)
+                verdict == Verdict.SELL && item.place == ReviewPlace.STASH ->
+                    Move(MoveKind.TAKE, ref, (h ?: a).card.notePath)
                 verdict == Verdict.SELL -> Move(MoveKind.SELL, ref, a.card.notePath)
                 else -> null
             }
@@ -910,6 +989,19 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
             }
             else -> true
         }
+    }
+
+    private fun keepBetterStashAdvice(prev: ReviewAdvice?, next: ReviewAdvice): ReviewAdvice {
+        if (prev == null) return next
+        fun useful(a: ReviewAdvice): Boolean =
+            a.verdict == Verdict.EQUIP || a.verdict == Verdict.GIVE ||
+                (a.verdict == Verdict.KEEP && a.warning) ||
+                (a.action.startsWith("Достать") && a.verdict != Verdict.SELL)
+        if (useful(prev) && (next.verdict == Verdict.SELL || next.verdict == Verdict.DISASSEMBLE)) return prev
+        if (useful(next) && (prev.verdict == Verdict.SELL || prev.verdict == Verdict.DISASSEMBLE)) return next
+        if (prev.verdict == Verdict.DISASSEMBLE && next.verdict == Verdict.SELL) return prev
+        if (next.verdict == Verdict.DISASSEMBLE && prev.verdict == Verdict.SELL) return next
+        return if (order(next) < order(prev)) next else prev
     }
 
     private fun order(a: ReviewAdvice): Int = when {
