@@ -1,5 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.vision
 
+import com.trueflywood.ligmaraquilum.ligmar.model.Slot
+
 /**
  * Постобработка сырого OCR: Latin lookalikes → кириллица + словарь игровых токенов.
  * JVM-дружелюбен (без Android API). Чинит типичный мусор ML Kit latin / Tesseract на русской UI.
@@ -45,6 +47,18 @@ object OcrTextNormalizer {
         ).toRegex()
 
     private val PHRASE_FIXES = listOf(
+        // Разделитель тысяч в мощи: `8,845 Мощь предмета`.
+        rx("""^(\d{1,3})[,.](\d{3})(?=\s*мощь)""") to "$1$2",
+        // Мир II: две палочки сливаются в «П» / «И».
+        rx("""^мир\s*:\s*(?:[пПиИ]|[пПиИ][пПиИ|l1!]|[|l1!][пПиИ]|ll|11|\|\||1[|l!]|[|l!]1)\s*$""") to "Мир: II",
+        // VIII: три палочки сливаются в «Ш».
+        rx("""^[УуVvМм][шШ]\s*(?=уровень)""") to "VIII ",
+        rx("""^[УуVvМм][иИ]\s*(?=уровень)""") to "VII ",
+        // VI–VIII: V читается как «У»/«М», I — как «!»/«1»/«|»; пробел перед «уровень» теряется.
+        rx("""^[УуVvМм][!|lI1]{3}\s*(?=уровень)""") to "VIII ",
+        rx("""^[УуVvМм][!|lI1]{2}\s*(?=уровень)""") to "VII ",
+        rx("""^[УуVvМм][!|lI1]\s*(?=уровень)""") to "VI ",
+        rx("""^([^\s:]{1,4}?)(?=уровень\s*[—–-])""") to "$1 ",
         rx("""aparo[ļĺlł]?e?h+noe""") to "драгоценное",
         rx("""konb[lłļĺ]?[cс]?[oо]""") to "кольцо",
         rx("""mo[lłļĺ]b""") to "мощь",
@@ -90,7 +104,8 @@ object OcrTextNormalizer {
         // compare vs надетое: `(+43)` / `(-209)` и хвост оверлея `|`
         rx("""\s*\([+\-]\d+(?:[.,]\d+)?\)\s*\|*\s*$""") to "",
         // иконка/глоб перед именем: `© Молот` → `Молот`, `|| ] TEPCAMCT` → `TEPCAMCT`
-        rx("""^[©®™§*&]+\s+""") to "",
+        rx("""^[©®™§*&@]+\s+""") to "",
+        rx("""^№\)?\s+(?=[А-ЯЁ][а-яё])""") to "",
         rx("""^\|+\s*\]?\s*""") to "",
         // хвост мусора у мощи: `202 Мощь предмета &` / `85 Мощь предмета йа`
         rx("""(\d+\s+мощь(?:\s+предмета)?)\s+[&*]+(?:\s+[A-Za-zА-Яа-яЁё]{1,3})?\s*$""") to "$1",
@@ -103,6 +118,41 @@ object OcrTextNormalizer {
         rx("""^[\[\(\{]+\s*\d{1,4}\s*[\]\)\}]*\s+""") to "",
     )
 
+    /** Известные названия предметов и их слот. */
+    private val ITEM_SLOTS: Map<String, Slot> = linkedMapOf(
+        "драгоценное кольцо" to Slot.RING,
+        "кольцо" to Slot.RING,
+        "кастеты" to Slot.WEAPON,
+        "кинжалы" to Slot.WEAPON,
+        "посох" to Slot.WEAPON,
+        "плащ" to Slot.CLOAK,
+        "волшебный капюшон" to Slot.HELMET,
+        "волшебные брюки" to Slot.PANTS,
+        "волшебные перчатки" to Slot.GLOVES,
+        "волшебные башмаки" to Slot.BOOTS,
+        "волшебная мантия" to Slot.ARMOR,
+        "волшебная сумка" to Slot.BELT,
+        "тяжелый шлем" to Slot.HELMET,
+        "тяжелая броня" to Slot.ARMOR,
+        "флакон здоровья" to Slot.POTION,
+        "флакон маны" to Slot.POTION,
+        "кулон сопротивления" to Slot.AMULET,
+        "амулет уклонения" to Slot.AMULET,
+        "подвеска защиты" to Slot.AMULET,
+        "легкая броня" to Slot.ARMOR,
+        "легкие наручи" to Slot.GLOVES,
+        "легкие штаны" to Slot.PANTS,
+        "легкий пояс" to Slot.BELT,
+        "легкие сапоги" to Slot.BOOTS,
+        "легкое наголовье" to Slot.HELMET,
+        "металлическое кольцо" to Slot.RING,
+        "стальные брюки" to Slot.PANTS,
+        "тяжелые рукавицы" to Slot.GLOVES,
+        "тяжелые сапоги" to Slot.BOOTS,
+        "молот" to Slot.WEAPON,
+        "меч" to Slot.WEAPON,
+    )
+
     private val DICTIONARY = linkedSetOf(
         "предмет", "мощь", "мощь предмета", "уровень", "требования", "мир",
         "обычный", "обыкновенный", "необычный", "редкий", "эпический", "легендарный",
@@ -113,15 +163,17 @@ object OcrTextNormalizer {
         "физическая атака", "магическая атака", "маг. атака", "атака",
         "скорость атаки", "восстановление маны", "восстановление здоровья",
         "надеть", "в тайник", "пустая ячейка",
-        "драгоценное кольцо", "кольцо", "кастеты", "кинжалы", "посох", "плащ",
-        "волшебный капюшон", "волшебные брюки", "волшебные перчатки", "волшебные башмаки",
-        "волшебная мантия", "волшебная сумка", "тяжелый шлем", "тяжелая броня",
-        "флакон здоровья", "флакон маны", "кулон сопротивления", "амулет уклонения",
-        "подвеска защиты", "легкая броня", "легкие наручи", "легкие штаны", "легкий пояс",
-        "легкие сапоги", "легкое наголовье", "металлическое кольцо", "стальные брюки",
-        "тяжелые рукавицы", "тяжелые сапоги",         "драгоценное", "молот", "меч",
-        "физ. атака", "физическая атака", "страж", "воин",
-    )
+    ).apply {
+        addAll(ITEM_SLOTS.keys)
+        addAll(listOf("драгоценное", "физ. атака", "физическая атака", "страж", "воин"))
+    }
+
+    private val KNOWN_ITEM_SLOTS: Map<String, Slot> by lazy {
+        ITEM_SLOTS.mapKeys { foldForMatch(it.key) }
+    }
+
+    /** Слот известного названия предмета; `null`, если такого названия нет в словаре. */
+    fun knownItemSlot(name: String): Slot? = KNOWN_ITEM_SLOTS[foldForMatch(name)]
 
     fun normalize(raw: String): String {
         if (raw.isBlank()) return raw
@@ -150,7 +202,7 @@ object OcrTextNormalizer {
                 if (requirementsSeen) continue
                 requirementsSeen = true
             }
-            val socketLine = isEmptySocketLine(line)
+            val socketLine = isEmptySocketLine(line) || isGemLine(line)
             val key = foldForMatch(line)
             if (!socketLine && key.isNotEmpty() && key in seen) continue
             if (!socketLine && key.isNotEmpty()) seen += key
@@ -162,6 +214,7 @@ object OcrTextNormalizer {
     fun normalizeLine(raw: String): String {
         var line = raw.trim()
         if (line.isEmpty()) return line
+        line = markGemLine(line)
 
         for ((pattern, replacement) in PHRASE_FIXES) {
             line = pattern.replace(line, replacement)
@@ -286,6 +339,14 @@ object OcrTextNormalizer {
             restoreTooltipTierLine(raw, roman)
         }
     }
+
+    /** Ставит [roman] перед «уровень» на строке тира вместо любого префикса. */
+    fun replaceTooltipTier(ocrText: String, roman: String): String = ocrText.lines().joinToString("\n") { raw ->
+        val m = TOOLTIP_TIER_LINE.find(raw.trim()) ?: return@joinToString raw
+        "$roman ${m.groupValues[1]}"
+    }
+
+    private val TOOLTIP_TIER_LINE = rx("""^(?:\S{1,5}\s+)?(уровень\s*[—–-]\s*\S.*)$""")
 
     fun restoreTooltipTierLine(line: String, roman: String): String {
         val t = line.trim()
@@ -448,6 +509,7 @@ object OcrTextNormalizer {
     private val VIII_JUNK_TOKEN = Regex("""^(?:V[lI1|]{3}|Vlll)$""", RegexOption.IGNORE_CASE)
     private val I_JUNK_TOKEN = Regex("""^(?:[|!і]|l)$""")
     private val ROMAN_SHORT = Regex("""^(viii|vii|vi|iv|v|iii|ii|i)$""", RegexOption.IGNORE_CASE)
+    private val EXACT_ONLY_WORDS = setOf("меч")
     private val KNOWN_SHORT_TOKENS = setOf(
         "мир", "сила", "да", "нет", "щит", "шея", "руки", "ноги", "пояс", "меч",
     )
@@ -512,6 +574,22 @@ object OcrTextNormalizer {
                 " [${m.groupValues[1]}-${m.groupValues[2]}]"
             }
         }
+        if (AFFIX_LINE_START.containsMatchIn(s)) {
+            // `И-4]` / `и-4` ← `[1-4]`.
+            s = I_AS_OPEN_RANGE.replace(s) { m -> " [1-${m.groupValues[1]}]" }
+            s = fixCastTimeTail(s)
+        }
+        // Фиксированный аффикс: `+250 Сопротивление [250]` → `[250-250]`.
+        if (AFFIX_LINE_START.containsMatchIn(s)) {
+            s = FIXED_AFFIX_RANGE.replace(s) { m ->
+                val (head, value, percent, label, fixed) = m.destructured
+                if (value == fixed && (value.length > 1 || percent.isNotEmpty())) {
+                    "$head $label [$fixed-$fixed]"
+                } else {
+                    m.value
+                }
+            }
+        }
         // Усечённый диапазон аффикса «[2]» ← «[1-2]» (потерян «1-»).
         if (AFFIX_LINE_START.containsMatchIn(s)) {
             s = Regex("""\[(\d)\]\s*$""").replace(s) { m ->
@@ -520,6 +598,39 @@ object OcrTextNormalizer {
         }
         return s
     }
+
+    private val FIXED_AFFIX_RANGE = Regex("""^([+\-](\d+)(%?))\s+([^\[\]]+?)\s*\[(\d+)\]\s*$""")
+    private val I_AS_OPEN_RANGE = Regex("""\s+[Ии]\s*[-–—]\s*(\d+)\s*\]?\s*$""")
+    private val CAST_TIME_LINE = rx("""^(-\d+%\s+)время\s+активац[а-я]*(?:\s*(.*))?$""")
+    private val RANGE_IN_TAIL = Regex("""^\[?(\d+)\s*[-–—]\s*(\d+)\]?$""")
+    private val FIXED_IN_TAIL = Regex("""^[\[(|]?(\d+)[\])|]?$""")
+
+    /** Узкое `[7]` справа от «Время активации» OCR читает как `т`, `т"`, `|)`, `7]`. */
+    private fun fixCastTimeTail(line: String): String {
+        val m = CAST_TIME_LINE.find(line.trim()) ?: return line
+        val (head, rawTail) = m.destructured
+        val tail = rawTail.trim()
+        val base = "${head}Время активации"
+        if (tail.isEmpty()) return base
+        RANGE_IN_TAIL.find(tail)?.let { return "$base [${it.groupValues[1]}-${it.groupValues[2]}]" }
+        val fixed = FIXED_IN_TAIL.find(tail)?.groupValues?.get(1)
+        if (fixed != null) return "$base [$fixed-$fixed]"
+        // Нечитаемый короткий хвост отбрасываем, чтобы сохранить само значение.
+        return if (tail.length <= 6 && (tail.length <= 3 || tail.any { !it.isLetter() })) base else line
+    }
+
+    /** Значок вставленного камня перед бонусом: OCR читает его как «У», «V», «Ф». */
+    private val GEM_LINE = rx(
+        """^(?:[♦▼▾◆●•*]|[УуVvYyvФфТтYyWwЧч]{1,2})\s*\+\s*(\d+)\s+((?:защита|сопротивление|уклонение|здоровье|меткость|(?:физ|маг)[а-я]*\.?\s*атака))\s*$""",
+    )
+
+    /** `У +26 Сопротивление` → `♦ +26 Сопротивление`. */
+    fun markGemLine(line: String): String {
+        val m = GEM_LINE.find(line.trim()) ?: return line
+        return "♦ +${m.groupValues[1]} ${m.groupValues[2]}"
+    }
+
+    fun isGemLine(line: String): Boolean = line.trimStart().startsWith("♦ +")
 
     private val AFFIX_LINE_START = Regex("""^[+\-]\d""")
     private val COMPARE_DELTA = Regex("""\s*\([+\-]\d+(?:[.,]\d+)?\)""")
@@ -631,6 +742,8 @@ object OcrTextNormalizer {
             else -> 3
         }
         for (word in DICTIONARY) {
+            // «Меч» — только точно: иначе хвост «мет» от «Предмет» становится названием.
+            if (word in EXACT_ONLY_WORDS) continue
             val wf = foldForMatch(word)
             if (kotlin.math.abs(wf.length - folded.length) > maxDist) continue
             val d = levenshtein(folded, wf)

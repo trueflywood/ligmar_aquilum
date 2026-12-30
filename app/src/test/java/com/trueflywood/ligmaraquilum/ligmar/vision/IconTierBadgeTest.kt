@@ -75,6 +75,19 @@ class IconTierBadgeTest {
     }
 
     @Test
+    fun orange_plate_is_read_only_on_ancient_items() {
+        val expected = mapOf(
+            "тяжелый-шлем/эпический-vi-plus8" to ItemRank.VI,
+            "легкие-наручи/легендарный-viii-plus6" to ItemRank.VIII,
+        )
+        for (variant in FixtureImages.listVariantDirs()) {
+            assertEquals(variant, expected[variant] ?: ItemRank.UNKNOWN, IconTierBadge.readOrangePlate(tierBadgeCrop(variant)))
+        }
+        val badge = tierBadgeCrop("легкие-наручи/легендарный-viii-plus6")
+        assertEquals(ItemRank.VIII, IconTierBadge.read(badge, "II"))
+    }
+
+    @Test
     fun preprocess_enlarges_badge() {
         val badge = tierBadgeCrop("подвеска-защиты/редкий-iii")
         val prep = IconTierBadge.preprocessForOcr(badge, scale = 4)

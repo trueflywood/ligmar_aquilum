@@ -1,0 +1,53 @@
+{
+  "id": "легкие-наручи/легендарный-viii-plus6",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Регрессия v0.1.97: на уменьшенном кадре 495×592 вместо иконки 96×108 вырезался фон справа внизу, и OCR читал только низ карточки: поиск знал лишь иконки шириной около 170 px. Легендарное качество, тир VIII, мир II, мощь «15,590», заточка +6.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкие-наручи-легендарный-viii-plus6.png",
+    "source": "full.jpg",
+    "bbox": { "x": 374, "y": 62, "width": 96, "height": 108 },
+    "tierBadge": "VIII",
+    "enchantBadge": "+6",
+    "note": "Иконка справа ровно по золотой легендарной рамке; оранжевый бейдж VIII; +6; две точки-ячейки."
+  },
+  "expected": {
+    "name": "Легкие наручи",
+    "power": 15590,
+    "slot": "Руки",
+    "tier": "VIII",
+    "quality": "Легендарный",
+    "enchant": 6,
+    "equipped": true,
+    "ui": {
+      "context": "equipped",
+      "primaryAction": "Снять",
+      "chrome": ["equipped_label"]
+    },
+    "stats": {
+      "defense": { "value": 144 },
+      "resistance": { "value": 226 },
+      "health": { "value": 181, "fromEnchant": true, "note": "Зелёный текст — бонус от заточки +6" },
+      "castTimeReduction": { "value": -7, "unit": "%", "range": [7, 7], "note": "Фиксированное значение [7]" },
+      "agility": { "value": 4, "range": [1, 4] },
+      "resistanceAffix": { "value": 211, "range": [83, 211] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "II",
+      "level": 45,
+      "strength": 49,
+      "agility": 50
+    }
+  }
+}

@@ -35,14 +35,30 @@ class ScreenshotItemParser(
                 Frame.Role.FULL, Frame.Role.TOP -> crop?.bounds
                 Frame.Role.BOTTOM -> null
             }
-            val roi = TextRegionCropper.forItemCard(frame.image, frameIcon)
-            val roiText = textRecognizer.recognize(roi).fullText
+            val continuation = frame.role == Frame.Role.BOTTOM
+            val roi = if (continuation) {
+                TextRegionCropper.forContinuation(frame.image, crop?.bounds)
+            } else {
+                TextRegionCropper.forItemCard(frame.image, frameIcon)
+            }
+            var roiText = textRecognizer.recognize(roi).fullText
+            if (!continuation && !textParser.hasPowerLine(roiText)) {
+                // На мелком тексте строка мощи иногда теряется; пробуем другой масштаб.
+                TextRegionCropper.retryForItemCard(frame.image, frameIcon)?.let { retry ->
+                    val retryText = textRecognizer.recognize(retry).fullText
+                    if (textParser.hasPowerLine(retryText)) roiText = retryText
+                }
+            }
             appendOcr(ocrChunks, roiText)
             retryBrokenRequirementStats(ocrChunks, roi, roiText)
 
             // Нижняя полоса: только строки требований, без повторных статов.
             if (frame.role != Frame.Role.TOP) {
-                val band = TextRegionCropper.requirementsBand(frame.image, frameIcon)
+                val band = if (continuation) {
+                    TextRegionCropper.continuationRequirementsBand(frame.image, crop?.bounds)
+                } else {
+                    TextRegionCropper.requirementsBand(frame.image, frameIcon)
+                }
                 val bandText = textRecognizer.recognize(band).fullText
                 appendRequirementsOcr(ocrChunks, bandText)
                 retryBrokenRequirementStats(ocrChunks, band, bandText)
@@ -51,13 +67,18 @@ class ScreenshotItemParser(
 
         var iconTier: ItemRank = ItemRank.UNKNOWN
         var iconEnchant: Int? = null
+        var orangeTier = ItemRank.UNKNOWN
         if (crop != null) {
             val icon = iconSource.image.crop(crop.bounds)
             val badge = TextRegionCropper.iconTierBadge(icon)
-            // Мелкий белый чип: upsample+binarize, иначе Tess часто молчит.
-            val badgeForOcr = IconTierBadge.preprocessForOcr(badge)
-            val badgeText = textRecognizer.recognize(badgeForOcr).fullText
-            iconTier = IconTierBadge.read(badge, badgeText)
+            orangeTier = IconTierBadge.readOrangePlate(badge)
+            iconTier = if (orangeTier != ItemRank.UNKNOWN) {
+                orangeTier
+            } else {
+                // Мелкий белый чип: upsample+binarize, иначе Tess часто молчит.
+                val badgeForOcr = IconTierBadge.preprocessForOcr(badge)
+                IconTierBadge.read(badge, textRecognizer.recognize(badgeForOcr).fullText)
+            }
             // Заточка с иконки — только при уверенном зелёном бейдже `+N`.
             // Tooltip OCR остаётся основным источником; угол без заточки
             // (стрелка апгрейда / ромб сокета / арт) не должен выдумывать +N.
@@ -68,7 +89,14 @@ class ScreenshotItemParser(
             )
         }
 
-        val ocrText = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
+        val joined = OcrTextNormalizer.dedupeLines(ocrChunks.joinToString("\n"))
+        // Оранжевый «VIII» OCR читает как «У!», «11», «1И», а нормализатор уже
+        // превратил это в чистую римскую. Чётко прочитанная пластина надёжнее.
+        val ocrText = if (orangeTier != ItemRank.UNKNOWN) {
+            OcrTextNormalizer.replaceTooltipTier(joined, orangeTier.label)
+        } else {
+            joined
+        }
         // Бейдж: нет римской в tooltip («Уровень — Редкий») или префикс —
         // незнакомый мусор. Известный OCR-мусор (`1И`→III, `1\`/`1\M`→IV)
         // уже канонизирован парсером — не затираем визуальным III.
@@ -106,6 +134,16 @@ class ScreenshotItemParser(
         return parsed.copy(
             iconBounds = crop?.bounds,
             confidence = blendConfidence(parsed.confidence, crop != null),
+        )
+    }
+
+    /** Шапка карточки и иконка на одном кадре — для проверки пары top+bottom. */
+    suspend fun inspect(image: ArgbImage): ScreenshotGrouper.FrameContent {
+        val crop = cropper.find(image)
+        val text = textRecognizer.recognize(TextRegionCropper.forItemCard(image, crop?.bounds)).fullText
+        return ScreenshotGrouper.FrameContent(
+            hasHeader = textParser.hasCardHeader(text),
+            hasIcon = crop != null,
         )
     }
 

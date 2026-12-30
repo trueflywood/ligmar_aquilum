@@ -1,6 +1,7 @@
 package com.trueflywood.ligmaraquilum.ligmar.vision
 
 import com.trueflywood.ligmaraquilum.ligmar.model.IntRect
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -10,6 +11,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26])
 class IconCropperTest {
+    @Test
+    fun finds_small_legendary_icon_instead_of_background() {
+        val image = FixtureImages.loadArgb("screenshots/items/легкие-наручи/легендарный-viii-plus6/full.jpg")
+        val result = requireNotNull(IconCropper().find(image))
+        assertEquals(RarityColorClass.LEGENDARY, result.colorClass)
+        assertTrue("${result.bounds}", IconCropper.iou(result.bounds, IntRect(374, 62, 96, 108)) >= 0.95f)
+
+        // Тот же кадр в другом масштабе, тоже вне стандартных 160–180 px.
+        val larger = requireNotNull(IconCropper().find(TextRegionCropper.upscale(image, 1.4f)))
+        assertTrue("${larger.bounds}", IconCropper.iou(larger.bounds, IntRect(524, 87, 134, 151)) >= 0.9f)
+    }
+
     @Test
     fun crops_flush_to_rarity_frame_for_all_fixtures() {
         val cropper = IconCropper()
@@ -30,11 +43,6 @@ class IconCropperTest {
                 height = bbox.getInt("height"),
             )
             val image = FixtureImages.loadArgb("screenshots/items/$variant/$source")
-            // Телефонные/частичные кадры: иконка ~94×107 вне SEED_WIDTHS полного 1080p.
-            // IconCropper заточен под большой tooltip справа; такие фикстуры — для OCR, не crop.
-            if (gt.width < 140 || gt.height < 140) {
-                continue
-            }
             val result = cropper.find(image)
             if (result == null) {
                 failures += "$variant: no detection"

@@ -9,6 +9,7 @@ import java.io.File
  *
  * Эвристика: два подряд по времени (в пределах [maxGapMs]) с близкой шириной →
  * первый = TOP, второй = BOTTOM (порядок шаринга tooltip со скроллом).
+ * [group] даёт только кандидатов; [resolve] проверяет их по содержимому кадров.
  */
 object ScreenshotGrouper {
     data class Group(
@@ -46,6 +47,49 @@ object ScreenshotGrouper {
             }
         }
         // Показывать новые сверху: разворачиваем группы
+        return out.asReversed()
+    }
+
+    /** Что видно на кадре при проверке пары. */
+    data class FrameContent(val hasHeader: Boolean, val hasIcon: Boolean = false)
+
+    /**
+     * Как [group], но пара склеивается, только если шапка карточки есть максимум на одном кадре.
+     * Две шапки — два разных предмета, добавленных подряд. Шапка только на втором кадре —
+     * кадры пришли в обратном порядке.
+     */
+    suspend fun resolve(
+        items: List<SharedImageStore.Item>,
+        maxGapMs: Long = 120_000L,
+        content: suspend (SharedImageStore.Item) -> FrameContent,
+    ): List<Group> {
+        val chronological = items.sortedBy { it.addedAtMs }
+        val out = ArrayList<Group>()
+        var i = 0
+        while (i < chronological.size) {
+            val first = chronological[i]
+            val second = chronological.getOrNull(i + 1)
+            var pair: List<SharedImageStore.Item>? = null
+            if (second != null &&
+                second.addedAtMs - first.addedAtMs in 0..maxGapMs &&
+                looksLikeScrollContinuation(first.file, second.file, 0.08f, 0.55f)
+            ) {
+                val a = content(first)
+                val b = content(second)
+                pair = when {
+                    a.hasHeader && b.hasHeader -> null
+                    !a.hasHeader && b.hasHeader && !a.hasIcon -> listOf(second, first)
+                    else -> listOf(first, second)
+                }
+            }
+            if (pair != null) {
+                out += Group(frames = pair, multiFrame = true)
+                i += 2
+            } else {
+                out += Group(frames = listOf(first), multiFrame = false)
+                i += 1
+            }
+        }
         return out.asReversed()
     }
 

@@ -1,0 +1,51 @@
+{
+  "id": "тяжелый-шлем/эпический-vi-plus8",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Регрессия v0.1.97: вместо шлема приложение показало другой предмет («Подвеска защиты» IV, мощь 202) с его иконкой. Два самостоятельных кадра, добавленных подряд, склеивались в одну пару top+bottom. На карточке мощь с разделителем тысяч «8,845», тир VI, мир II, заточка +8, фиксированный аффикс [250] и два вставленных камня.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "тяжелый-шлем-эпический-vi-plus8.png",
+    "source": "full.jpg",
+    "bbox": { "x": 743, "y": 30, "width": 186, "height": 210 },
+    "tierBadge": "VI",
+    "enchantBadge": "+8",
+    "note": "Иконка справа ровно по фиолетовой рамке; оранжевый бейдж VI мира II; +8; две точки-ячейки."
+  },
+  "expected": {
+    "name": "Тяжелый шлем",
+    "power": 8845,
+    "slot": "Голова",
+    "tier": "VI",
+    "quality": "Эпический",
+    "enchant": 8,
+    "equipped": true,
+    "ui": {
+      "context": "equipped",
+      "primaryAction": "Снять",
+      "chrome": ["equipped_label"]
+    },
+    "stats": {
+      "health": { "value": 124 },
+      "healthBonus": { "value": 312, "fromEnchant": true, "note": "Зелёный текст — бонус от заточки +8" },
+      "evasion": { "value": 46, "range": [19, 46] },
+      "healthAffix": { "value": 70, "range": [30, 70] },
+      "resistance": { "value": 250, "range": [250, 250], "note": "Фиксированное значение [250]" }
+    },
+    "gemSockets": [
+      { "state": "filled", "label": "+26 Сопротивление", "stat": "resistance", "value": 26 },
+      { "state": "filled", "label": "+26 Сопротивление", "stat": "resistance", "value": 26 }
+    ],
+    "requirements": {
+      "world": "II",
+      "level": 42,
+      "strength": 67
+    }
+  }
+}

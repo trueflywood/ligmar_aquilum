@@ -17,6 +17,97 @@ class IconCropper(
     )
 
     fun find(image: ArgbImage): Result? {
+        val standard = findStandard(image)
+        if (standard != null && standard.colorClass.boost > 1f) return standard
+        val scaled = findAnyScale(image) ?: return standard
+        if (standard == null) return scaled
+        // Серый шаблон стандартного размера легко срабатывает на фоне уменьшенного кадра.
+        val otherScale = scaled.bounds.width < STANDARD_MIN_WIDTH || scaled.bounds.width > STANDARD_MAX_WIDTH
+        val overlaps = iou(scaled.bounds, standard.bounds) > 0.5f
+        return if (otherScale && !overlaps &&
+            (scaled.colorClass.boost > 1f || scaled.bounds.bottom <= standard.bounds.y)
+        ) {
+            scaled
+        } else {
+            standard
+        }
+    }
+
+    /**
+     * Рамка любого размера: связная область цвета редкости с пропорциями иконки
+     * и заполненными четырьмя сторонами. Нужна для уменьшенных и увеличенных кадров.
+     */
+    private fun findAnyScale(image: ArgbImage): Result? {
+        val w = image.width
+        val h = image.height
+        val x0 = (w * 0.5f).toInt()
+        val classes = ByteArray(w * h) { -1 }
+        for (y in 0 until h) {
+            for (x in x0 until w) {
+                val c = RarityColor.classify(image.pixels[y * w + x]) ?: continue
+                if (c != RarityColorClass.COMMON_DARK) classes[y * w + x] = c.ordinal.toByte()
+            }
+        }
+        val visited = BooleanArray(w * h)
+        val stack = IntArray((w - x0) * h)
+        var best: Result? = null
+        for (start in classes.indices) {
+            val cls = classes[start]
+            if (cls < 0 || visited[start]) continue
+            var top = 0
+            stack[top++] = start
+            visited[start] = true
+            var minX = w
+            var maxX = 0
+            var minY = h
+            var maxY = 0
+            while (top > 0) {
+                val i = stack[--top]
+                val x = i % w
+                val y = i / w
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+                for (ny in maxOf(0, y - 1)..minOf(h - 1, y + 1)) {
+                    for (nx in maxOf(x0, x - 1)..minOf(w - 1, x + 1)) {
+                        val n = ny * w + nx
+                        if (classes[n] == cls && !visited[n]) {
+                            visited[n] = true
+                            stack[top++] = n
+                        }
+                    }
+                }
+            }
+            val bw = maxX - minX + 1
+            val bh = maxY - minY + 1
+            if (bw < MIN_SCALED_WIDTH || bw > MAX_SCALED_WIDTH) continue
+            val aspect = bh.toFloat() / bw
+            if (aspect < 1.0f || aspect > 1.3f) continue
+
+            val band = maxOf(3, (bw * 0.07f).toInt())
+            val inset = (minOf(bw, bh) * 0.12f).toInt()
+            fun on(x: Int, y: Int) = classes[y * w + x] == cls
+            val rows = (minY + inset)..(maxY - inset)
+            val cols = (minX + inset)..(maxX - inset)
+            val rowCount = rows.count().toFloat()
+            val colCount = cols.count().toFloat()
+            val sides = floatArrayOf(
+                rows.count { y -> (0 until band).any { on(minX + it, y) } } / rowCount,
+                rows.count { y -> (0 until band).any { on(maxX - it, y) } } / rowCount,
+                cols.count { x -> (0 until band).any { on(x, minY + it) } } / colCount,
+                cols.count { x -> (0 until band).any { on(x, maxY - it) } } / colCount,
+            )
+            if (sides.any { it < MIN_SCALED_SIDE }) continue
+            val score = sides.average().toFloat() - 0.3f * minY / h
+            if (best == null || score > best.score) {
+                best = Result(IntRect(minX, minY, bw, bh), RarityColorClass.entries[cls.toInt()], score)
+            }
+        }
+        return best
+    }
+
+    private fun findStandard(image: ArgbImage): Result? {
         val w = image.width
         val h = image.height
         val x0 = (w * 0.55f).toInt()
@@ -179,6 +270,11 @@ class IconCropper(
     companion object {
         private val SEED_WIDTHS = intArrayOf(168, 172, 167, 170, 165, 175, 160, 180)
         private val SEED_HEIGHTS = intArrayOf(190, 194, 180, 189, 188, 192, 176, 200)
+        private const val STANDARD_MIN_WIDTH = 155
+        private const val STANDARD_MAX_WIDTH = 210
+        private const val MIN_SCALED_WIDTH = 56
+        private const val MAX_SCALED_WIDTH = 400
+        private const val MIN_SCALED_SIDE = 0.8f
 
         /** IoU двух прямоугольников (для тестов). */
         fun iou(a: IntRect, b: IntRect): Float {

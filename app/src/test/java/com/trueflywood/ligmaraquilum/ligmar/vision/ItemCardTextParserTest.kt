@@ -328,6 +328,70 @@ class ItemCardTextParserTest {
         assertTrue(parsedBlock.contains("Защита: 34"))
     }
 
+    @Test
+    fun amulet_common_iv_keeps_name_below_clipped_window_title() {
+        val ocr = FixtureImages.loadText("screenshots/items/амулет-уклонения/обыкновенный-iv/ocr.txt")
+        assertEquals("Меч", ocr.lines().first())
+        val parser = ItemCardTextParser()
+        val item = parser.parse(ocr)
+        assertEquals("Амулет уклонения", item.name)
+        assertEquals(64, item.power)
+        assertEquals(Slot.AMULET, item.slot)
+        assertEquals(ItemRank.IV, item.tier)
+        assertEquals(ItemQuality.COMMON, item.quality)
+        assertEquals(32.0, item.stats.single { it.key == "evasion" }.value)
+        assertEquals(23, item.requirements.level)
+        assertEquals("амулет-уклонения-обыкновенный-iv.png", IconFilename.from(item))
+
+        val body = ocr.substringAfter('\n')
+        for (junk in listOf("Меч", "мет", "[| ттрсдмет", "[| тред мет", "в елены", "Молот", "Инвентарь")) {
+            assertEquals(junk, "Амулет уклонения", parser.parse("$junk\n$body").name)
+            assertEquals(junk, "Амулет уклонения", parser.parse(OcrTextNormalizer.normalize("$junk\n$body")).name)
+        }
+        // Без строки мощи и без известного названия.
+        assertEquals("Амулет уклонения", parser.parse("Меч\nАмулет уклонения\nШея").name)
+        assertEquals("Кристалл силы", parser.parse("Меч\nКристалл силы\n64 Мощь предмета\nШея").name)
+        assertEquals("Кристалл силы", parser.parse("ттрсдмет\nКристалл силы\n64 Мощь предмета\nШея").name)
+        assertEquals(null, parser.parse("Меч\n64 Мощь предмета\nШея").name)
+        // Настоящий меч остаётся мечом.
+        assertEquals("Меч", parser.parse("ттрсдмет\nМеч\n16 Мощь предмета\nОружие").name)
+        assertEquals("Меч", parser.parse(OcrTextNormalizer.normalize("© Меч\n16 Мощь предмета\nОружие")).name)
+    }
+
+    @Test
+    fun heavy_helmet_vi_reads_power_gems_and_world() {
+        val ocr = FixtureImages.loadText("screenshots/items/тяжелый-шлем/эпический-vi-plus8/ocr.txt")
+        val parser = ItemCardTextParser()
+        for (text in listOf(ocr, OcrTextNormalizer.normalize(ocr))) {
+            val item = parser.parse(text)
+            assertEquals("Тяжелый шлем", item.name)
+            assertEquals(8845, item.power)
+            assertEquals(Slot.HELMET, item.slot)
+            assertEquals(ItemRank.VI, item.tier)
+            assertEquals(ItemQuality.EPIC, item.quality)
+            assertEquals(8, item.enchant)
+            assertEquals(listOf(124.0, 312.0, 70.0), item.stats.filter { it.key == "health" }.map { it.value })
+            val resist = item.stats.filter { it.key == "resistance" }
+            assertEquals(listOf(250.0, 26.0, 26.0), resist.map { it.value })
+            assertEquals(250.0, resist.first().rangeMax)
+            assertEquals(GemSockets(total = 2, empty = 0), item.gemSockets)
+            assertEquals(ItemRank.II, item.requirements.world)
+            assertEquals(42, item.requirements.level)
+            assertEquals(67, item.requirements.strength)
+        }
+
+        val live = ocr.replace("VI уровень", "У! уровень")
+            .replace("♦ +26", "У +26")
+            .replace("Мир: II", "Мир: И")
+        val item = parser.parse(OcrTextNormalizer.normalize(live))
+        assertEquals(ItemRank.VI, item.tier)
+        assertEquals(ItemRank.II, item.requirements.world)
+        assertEquals(2, item.gemSockets.filled)
+        assertEquals("VI уровень — Эпический", OcrTextNormalizer.normalizeLine("М!уровень — Эпический"))
+        assertEquals("Мир: II", OcrTextNormalizer.normalizeLine("Мир: п"))
+        assertEquals(ItemQuality.EPIC, parser.parse("ЖЖ уровень — Эпический").quality)
+    }
+
     companion object {
         data class Score(val ok: Boolean, val detail: String = "")
 
@@ -462,6 +526,7 @@ class ItemCardTextParserTest {
 
         private fun canonicalStatKey(key: String): String = when (key) {
             "defenseAffix" -> "defense"
+            "healthAffix", "healthBonus" -> "health"
             "resistanceAffix", "resistanceBonus" -> "resistance"
             "physicalAttackAffix" -> "physicalAttack"
             else -> key

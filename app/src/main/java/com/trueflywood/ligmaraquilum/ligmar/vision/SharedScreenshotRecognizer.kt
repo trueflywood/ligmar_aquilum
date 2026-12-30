@@ -34,7 +34,10 @@ class SharedScreenshotRecognizer(
         if (items.isEmpty()) return emptyList()
         val parser = ScreenshotItemParser(textRecognizer = textRecognizer)
         val cropper = IconCropper()
-        val groups = ScreenshotGrouper.group(items)
+        val contents = HashMap<String, ScreenshotGrouper.FrameContent>()
+        val groups = ScreenshotGrouper.resolve(items) { shared ->
+            contents[shared.id] ?: parser.inspect(loadArgb(shared.file)).also { contents[shared.id] = it }
+        }
         val cards = ArrayList<Card>(groups.size)
         for (group in groups) {
             val frames = group.frames.mapIndexed { index, shared ->

@@ -97,7 +97,7 @@ internal object IconTierBadge {
      * III vs IV: у IV средний штрих (ножка V) шире равных палочек III.
      */
     fun readVisual(badge: ArgbImage): ItemRank {
-        val plate = findPlate(badge) ?: return ItemRank.UNKNOWN
+        val plate = findPlate(badge) ?: return readOrangePlate(badge)
         val (x0, y0, x1, y1) = plate
         val ink = ArrayList<Pair<Int, Int>>()
         for (y in y0..y1) {
@@ -156,9 +156,123 @@ internal object IconTierBadge {
 
     /** OCR, при неудаче — визуальный разбор пластины. */
     fun read(badge: ArgbImage, ocrText: String): ItemRank {
+        // Оранжевая пластина древних предметов целиком темнее порога [preprocessForOcr].
+        val orange = readOrangePlate(badge)
+        if (orange != ItemRank.UNKNOWN) return orange
         val fromOcr = parseOcr(ocrText)
         if (fromOcr != ItemRank.UNKNOWN) return fromOcr
         return readVisual(badge)
+    }
+
+    private fun isOrange(p: Int): Boolean {
+        val r = (p shr 16) and 0xFF
+        val g = (p shr 8) and 0xFF
+        val b = p and 0xFF
+        return r >= 160 && g in 75..150 && b <= 115 && r - b >= 90 && r - g >= 50
+    }
+
+    /**
+     * Тир IV–VIII на оранжевой пластине древнего предмета: глифы делятся по пустым
+     * столбцам, широкая «V» и узкие «I» рядом. Пластина занимает известную долю
+     * угла иконки, поэтому её ищем окном этого размера: золотой фон легендарной
+     * иконки иначе сливается с краями.
+     */
+    fun readOrangePlate(badge: ArgbImage): ItemRank {
+        val w = badge.width
+        val h = badge.height
+        if (w < 24 || h < 20) return ItemRank.UNKNOWN
+        val orange = BooleanArray(w * h) { isOrange(badge.pixels[it]) }
+        val plateW = Math.round(w * 0.68f)
+        val plateH = Math.round(h * 0.52f)
+        val area = plateW * plateH
+        if (orange.count { it } < area * 0.55f) return ItemRank.UNKNOWN
+
+        val stride = w + 1
+        val sum = IntArray(stride * (h + 1))
+        for (y in 0 until h) {
+            var row = 0
+            for (x in 0 until w) {
+                if (orange[y * w + x]) row++
+                sum[(y + 1) * stride + x + 1] = sum[y * stride + x + 1] + row
+            }
+        }
+        fun count(x: Int, y: Int, cw: Int, ch: Int) =
+            sum[(y + ch) * stride + x + cw] - sum[y * stride + x + cw] -
+                sum[(y + ch) * stride + x] + sum[y * stride + x]
+
+        var best = -1
+        var x0 = 0
+        var y0 = 0
+        for (y in 0..minOf(h - plateH, (h * 0.3f).toInt())) {
+            for (x in 0..minOf(w - plateW, (w * 0.3f).toInt())) {
+                val c = count(x, y, plateW, plateH)
+                if (c > best) {
+                    best = c
+                    x0 = x
+                    y0 = y
+                }
+            }
+        }
+        if (best < area * 0.55f) return ItemRank.UNKNOWN
+        val edgeY = maxOf(1, (plateH * 0.12f).toInt()) + 1
+        val edgeX = maxOf(2, (plateW * 0.1f).toInt())
+        val sides = listOf(
+            count(x0, y0, plateW, edgeY).toFloat() / (plateW * edgeY),
+            count(x0, y0, edgeX, plateH).toFloat() / (edgeX * plateH),
+            count(x0 + plateW - edgeX, y0, edgeX, plateH).toFloat() / (edgeX * plateH),
+        )
+        if (sides.any { it < 0.45f }) return ItemRank.UNKNOWN
+
+        fun red(x: Int, y: Int) = (badge.getPixel(x0 + x, y0 + y) shr 16) and 0xFF
+        val reds = ArrayList<Int>()
+        for (y in 0 until plateH) for (x in 0 until plateW) {
+            if (orange[(y0 + y) * w + x0 + x]) reds += red(x, y)
+        }
+        reds.sort()
+        val inkBelow = reds[reds.size / 2] * 0.67f
+
+        val mx = maxOf(2, (plateW * 0.1f).toInt())
+        val my = maxOf(2, (plateH * 0.14f).toInt())
+        val innerX = mx until plateW - mx
+        fun ink(x: Int, y: Int) = red(x, y) < inkBelow
+        val inkRows = (my until plateH - my).filter { y -> innerX.count { ink(it, y) } >= maxOf(1, plateW / 30) }
+        if (inkRows.isEmpty()) return ItemRank.UNKNOWN
+        val glyphRows = inkRows.first()..inkRows.last()
+        val glyphH = glyphRows.count()
+        if (glyphH < plateH * 0.3f || glyphH > plateH * 0.75f) return ItemRank.UNKNOWN
+
+        val runs = ArrayList<IntRange>()
+        var start = -1
+        for (x in innerX.first..innerX.last + 1) {
+            val on = x <= innerX.last && glyphRows.count { ink(x, it) } >= maxOf(1, glyphH / 6)
+            if (on && start < 0) start = x
+            if (!on && start >= 0) {
+                runs += start until x
+                start = -1
+            }
+        }
+        if (runs.isEmpty() || runs.size > 4) return ItemRank.UNKNOWN
+
+        val glyphs = StringBuilder()
+        for (run in runs) {
+            val width = run.count()
+            val covered = glyphRows.count { y -> run.any { ink(it, y) } }
+            if (covered < glyphH * 0.7f) return ItemRank.UNKNOWN
+            if (width >= glyphH * 0.5f) {
+                fun span(y: Int): Int {
+                    val xs = run.filter { ink(it, y) }
+                    return if (xs.isEmpty()) 0 else xs.last() - xs.first() + 1
+                }
+                val upper = span(glyphRows.first + glyphH / 5)
+                val lower = span(glyphRows.last - glyphH / 6)
+                if (width > glyphH * 1.2f || lower >= upper) return ItemRank.UNKNOWN
+                glyphs.append('V')
+            } else {
+                glyphs.append('I')
+            }
+        }
+        val roman = glyphs.toString()
+        return if (roman in setOf("IV", "V", "VI", "VII", "VIII")) ItemRank.parse(roman) else ItemRank.UNKNOWN
     }
 
     fun looksLikeIiiJunk(raw: String): Boolean = OcrTextNormalizer.looksLikeIiiJunk(raw)

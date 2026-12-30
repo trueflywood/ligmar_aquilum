@@ -32,7 +32,7 @@ class ItemCardTextParser {
             return ParsedItem(rawOcrText = ocrText, confidence = 0f)
         }
 
-        var name: String? = null
+        val nameCandidates = ArrayList<NameCandidate>()
         var power: Int? = null
         var slotLabel: String? = null
         var tier: ItemRank = ItemRank.UNKNOWN
@@ -40,6 +40,7 @@ class ItemCardTextParser {
         var enchant: Int? = null
         val stats = ArrayList<ParsedStat>()
         var emptySockets = 0
+        var filledSockets = 0
         var inRequirements = false
         var world: ItemRank? = null
         var level: Int? = null
@@ -57,8 +58,10 @@ class ItemCardTextParser {
         val pendingRangeFor = ArrayList<Int>()
 
         for (raw in lines) {
-            val line = OcrTextNormalizer.stripInventoryCompareArtifacts(
-                raw.replace('\u00A0', ' ').trim(),
+            val line = OcrTextNormalizer.markGemLine(
+                OcrTextNormalizer.stripInventoryCompareArtifacts(
+                    THOUSANDS_IN_POWER.replace(raw.replace('\u00A0', ' ').trim(), "$1$2"),
+                ),
             )
             val lowerProbe = line.lowercase()
 
@@ -113,7 +116,7 @@ class ItemCardTextParser {
             if (REQ_WORLD.find(line) != null) {
                 inRequirements = true
                 val body = line.substringAfter(':', line.substringAfter(' ')).trim()
-                world = ItemRank.parse(body)
+                world = preferWorld(world, ItemRank.parse(body))
                 continue
             }
             if (REQ_LEVEL.find(line) != null) {
@@ -128,7 +131,7 @@ class ItemCardTextParser {
             val tierQuality = TIER_QUALITY.find(line)
             if (tierQuality != null) {
                 val roman = tierQuality.groupValues[1]
-                val rest = tierQuality.groupValues[2].trim()
+                val rest = tierQuality.groupValues[2].trim().trimStart('—', '–', '-', ' ')
                 val parsedTier = parseTierToken(roman)
                 val q = ItemQuality.parse(rest)
                 // «Уровень 7» даёт rest=цифру без качества — не tier-строка, падаем дальше.
@@ -139,9 +142,9 @@ class ItemCardTextParser {
                 }
             }
             if (lowerLine.contains("уровень") && !lowerLine.contains(':') &&
-                ItemQuality.parse(line) != ItemQuality.UNKNOWN
+                qualityOnTierLine(line) != ItemQuality.UNKNOWN
             ) {
-                val q = ItemQuality.parse(line)
+                val q = qualityOnTierLine(line)
                 if (q != ItemQuality.UNKNOWN) quality = q
                 val roman = ROMAN_TOKEN.find(line)?.value
                 if (roman != null) {
@@ -175,7 +178,10 @@ class ItemCardTextParser {
             if (inRequirements) {
                 when {
                     line.startsWith("Мир", ignoreCase = true) ->
-                        world = ItemRank.parse(line.substringAfter(':', line.substringAfter(' ')).trim())
+                        world = preferWorld(
+                            world,
+                            ItemRank.parse(line.substringAfter(':', line.substringAfter(' ')).trim()),
+                        )
                     line.startsWith("Уровень", ignoreCase = true) -> {
                         val chosen = preferRequirementLevel(level, levelQuality, line)
                         level = chosen.first
@@ -258,20 +264,43 @@ class ItemCardTextParser {
                 continue
             }
 
+            if (OcrTextNormalizer.isGemLine(line)) {
+                val gem = PLUS_AFFIX.find(line.removePrefix("♦").trim())
+                val label = gem?.groupValues?.get(4)?.trim().orEmpty()
+                val key = statKey(label)
+                if (gem != null && key != null) {
+                    filledSockets++
+                    stats.add(
+                        ParsedStat(
+                            key = key,
+                            label = label,
+                            value = gem.groupValues[2].toDouble(),
+                            kind = StatKind.AFFIX,
+                        ),
+                    )
+                    continue
+                }
+            }
+
             // `+5 Меткость` / `-1% Получаемый физ. урон 1-1` / `+3 Ловкость [1-4]`
             // OCR часто ломает диапазон: `+9 Максимальный урон ["- 38]` — всё равно аффикс, не имя.
             val plusLine = OcrTextNormalizer.fixNumericRanges(line)
             val plusAffix = PLUS_AFFIX.find(plusLine)
                 ?: PLUS_AFFIX_LOOSE.find(plusLine)
+                ?: PLUS_AFFIX_BROKEN_TAIL.find(plusLine)
             if (plusAffix != null) {
                 val sign = if (plusAffix.groupValues[1] == "-") -1.0 else 1.0
                 val magnitude = plusAffix.groupValues[2].toDouble()
                 val unit = plusAffix.groupValues[3].takeIf { it.isNotBlank() }
-                val label = plusAffix.groupValues[4].trim()
+                var label = plusAffix.groupValues[4].trim()
                     .replace(Regex("""\s*\[.*$"""), "")
                     .replace(Regex("""\s+\d+\s*[-–—]\s*\d+\s*$"""), "")
                     .trim()
                 val key = statKey(label)
+                if (key != null && key in CANONICAL_STAT_LABELS) {
+                    label = OcrTextNormalizer.stripTrailingStatJunk(label)
+                    label = label.replaceFirstChar { it.uppercaseChar() }
+                }
                 if (key != null) {
                     val value = sign * magnitude
                     val rMin = plusAffix.groupValues.getOrNull(5)?.takeIf { it.isNotBlank() }
@@ -406,20 +435,22 @@ class ItemCardTextParser {
             }
 
             if (looksLikeName(line)) {
-                val candidate = formatItemName(stripLeadingNoise(line))
-                val current = name
-                if (current == null || isBetterName(candidate, current)) {
-                    name = candidate
-                }
+                val cleaned = stripLeadingNoise(line)
+                nameCandidates += NameCandidate(
+                    name = formatItemName(cleaned),
+                    raw = cleaned,
+                    abovePower = power == null,
+                )
                 continue
             }
 
-            if (power == null && name != null && INT.matches(line) && line.length <= 4) {
+            if (power == null && nameCandidates.isNotEmpty() && INT.matches(line) && line.length <= 4) {
                 power = line.toIntOrNull()
             }
         }
 
         val slot = Slot.parse(slotLabel)
+        val name = chooseName(nameCandidates, slot, hasPower = power != null)
         if (kind == null && slot == Slot.POTION) kind = "potion"
 
         // Тир почти всегда есть на карточке; добираем из OCR, если основной проход промахнулся.
@@ -440,9 +471,9 @@ class ItemCardTextParser {
             cleanedOcr
         }
 
-        // Без строк «Пустая ячейка»/◆ — всегда NONE; иначе кап ≤ MAX_TOTAL.
-        val sockets = if (emptySockets > 0) {
-            GemSockets.of(total = emptySockets, empty = emptySockets)
+        // Без строк «Пустая ячейка»/◆ и вставленных камней — всегда NONE; иначе кап ≤ MAX_TOTAL.
+        val sockets = if (emptySockets + filledSockets > 0) {
+            GemSockets.of(total = emptySockets + filledSockets, empty = emptySockets)
         } else {
             GemSockets.NONE
         }
@@ -488,6 +519,40 @@ class ItemCardTextParser {
             rawOcrText = storedOcr,
             confidence = confidence,
         )
+    }
+
+    /** Качество на строке тира, в том числе после нераспознанного префикса: `№ уровень — Обычный`. */
+    private fun qualityOnTierLine(line: String): ItemQuality {
+        val whole = ItemQuality.parse(line)
+        if (whole != ItemQuality.UNKNOWN) return whole
+        val idx = line.lowercase().indexOf("уровень")
+        if (idx < 0) return ItemQuality.UNKNOWN
+        return ItemQuality.parse(line.substring(idx + "уровень".length).trimStart(' ', '—', '–', '-'))
+    }
+
+    fun hasPowerLine(ocrText: String): Boolean = ocrText.lineSequence().any { raw ->
+        raw.contains("мощь", ignoreCase = true) && INT.containsMatchIn(raw)
+    }
+
+    /** Есть ли в тексте шапка карточки: строка мощи или строка «уровень — качество». */
+    fun hasCardHeader(ocrText: String): Boolean = ocrText.lineSequence().any { raw ->
+        val line = raw.trim()
+        val lower = line.lowercase()
+        when {
+            POWER_INLINE.matches(line) || lower.contains("мощь предмета") -> true
+            lower.contains("мощь") && INT.containsMatchIn(line) -> true
+            lower.contains("уровень") && ':' !in line ->
+                qualityOnTierLine(line) != ItemQuality.UNKNOWN
+            else -> false
+        }
+    }
+
+    /** Два прохода OCR: «II» иногда схлопывается в «1», обратной ошибки не бывает. */
+    private fun preferWorld(current: ItemRank?, next: ItemRank): ItemRank = when {
+        current == null || current == ItemRank.UNKNOWN -> next
+        next == ItemRank.UNKNOWN -> current
+        current == ItemRank.II && next == ItemRank.I -> current
+        else -> next
     }
 
     private fun parseTierToken(raw: String): ItemRank {
@@ -602,6 +667,13 @@ class ItemCardTextParser {
         trimmed = LEADING_BRACKET_DIGITS.replace(trimmed, "").trim()
         // Палочки/скобки от иконки глобуса перед именем: `|| ] …`.
         trimmed = LEADING_OCR_CHROME.replace(trimmed, "").trim()
+        // Глобус перед известным названием: `ФФ Легкие наручи`.
+        val globe = GLOBE_PREFIX.find(trimmed)
+        if (globe != null && OcrTextNormalizer.knownItemSlot(trimmed) == null &&
+            OcrTextNormalizer.knownItemSlot(globe.groupValues[1]) != null
+        ) {
+            return globe.groupValues[1]
+        }
         val letterIdx = trimmed.indexOfFirst { it.isLetter() }
         if (letterIdx > 0) return trimmed.substring(letterIdx).trim()
         return trimmed.replace(Regex("""^\d+\s+"""), "").trim()
@@ -623,6 +695,56 @@ class ItemCardTextParser {
 
     private fun formatItemName(cleaned: String): String =
         cleaned.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+
+    private class NameCandidate(val name: String, val raw: String, val abovePower: Boolean) {
+        val knownSlot: Slot? = OcrTextNormalizer.knownItemSlot(name)
+    }
+
+    /**
+     * Название на карточке стоит прямо над строкой «N Мощь предмета». Всё выше —
+     * заголовок окна «Предмет» (часто обрезанный краем области OCR) или фон игры.
+     */
+    private fun chooseName(candidates: List<NameCandidate>, slot: Slot, hasPower: Boolean): String? {
+        val fitting = candidates.filterNot { conflictsWithSlot(it, slot) }
+        val pool = when {
+            fitting.size == candidates.size -> candidates
+            fitting.any { it.knownSlot != null || isPlausibleTitle(it.raw) } -> fitting
+            // Короткое «Меч» легко получается из обрывка OCR; длинное известное имя
+            // без замены оставляем на случай ошибки в строке слота.
+            else -> candidates.filterNot { conflictsWithSlot(it, slot) && it.name.length <= 3 }
+        }
+
+        val above = if (hasPower) pool.filter { it.abovePower } else emptyList()
+        val nearest = above.lastOrNull()
+        if (nearest != null) {
+            if (nearest.knownSlot != null) return nearest.name
+            above.lastOrNull { it.knownSlot != null && it.name.length > 3 }?.let { return it.name }
+            if (isPlausibleTitle(nearest.raw)) return nearest.name
+            above.lastOrNull { it.knownSlot != null }?.let { return it.name }
+        } else {
+            pool.firstOrNull { it.knownSlot != null }?.let { return it.name }
+        }
+
+        var name: String? = null
+        for (candidate in pool) {
+            val current = name
+            if (current == null || isBetterName(candidate.name, current)) name = candidate.name
+        }
+        return name
+    }
+
+    private fun conflictsWithSlot(candidate: NameCandidate, slot: Slot): Boolean {
+        val known = candidate.knownSlot ?: return false
+        return slot != Slot.UNKNOWN && slot != Slot.OTHER && known != slot
+    }
+
+    /** Чистое название вне словаря: `Топор`, `Шлем берсерка`. */
+    private fun isPlausibleTitle(raw: String): Boolean {
+        if (!CLEAN_TITLE.matches(raw)) return false
+        val words = raw.split(' ')
+        if (words.none { it.length >= 4 }) return false
+        return words.drop(1).none { it.length == 1 && it !in TITLE_PARTICLES }
+    }
 
     /**
      * Предпочитаем настоящую кириллическую строку имени
@@ -759,7 +881,10 @@ class ItemCardTextParser {
             "Оружие", "Палец", "Шея", "Плечи", "Зелье", "Щит",
         )
 
+        private val CLEAN_TITLE = Regex("""[А-ЯЁ][а-яё]+(?:[- ][а-яё]+)*""")
+        private val TITLE_PARTICLES = setOf("и", "в", "с", "к", "о", "у")
         private val INT = Regex("""\d+""")
+        private val THOUSANDS_IN_POWER = cyr("""^(\d{1,3})[,.](\d{3})(?=\s*мощь)""")
         private val ENCHANT_LINE = Regex("""^\+(\d{1,2})$""")
         private val ROMAN_ONLY = Regex("""^(VIII|VII|VI|IV|V|III|II|I)$""", RegexOption.IGNORE_CASE)
         private val RANGE_ONLY = Regex("""^(\d+)\s*[-–—]\s*(\d+)$""")
@@ -822,6 +947,10 @@ class ItemCardTextParser {
         private val PLUS_AFFIX_LOOSE = Regex(
             """^([+\-])(\d+(?:[.,]\d+)?)(%?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]+?)(?:\s*[\[].*)?$""",
         )
+        /** Сломанный диапазон без открывающей скобки: `+211 Сопротивление 183-21]`. */
+        private val PLUS_AFFIX_BROKEN_TAIL = Regex(
+            """^([+\-])(\d+(?:[.,]\d+)?)(%?)\s+([А-Яа-яЁё][А-Яа-яЁё.\s]*?)\s+\S*[\d\]|)]\S*$""",
+        )
         private val VALUE_FIRST_STAT = Regex(
             """^(\d+(?:[.,]\d+)?)\s+(.+)$""",
         )
@@ -849,6 +978,7 @@ class ItemCardTextParser {
             RegexOption.IGNORE_CASE,
         )
         /** `|| ]`, `|]` и прочий хром иконки перед именем. */
+        private val GLOBE_PREFIX = Regex("""^\S{1,3}\s+([А-ЯЁ].+)$""")
         private val LEADING_OCR_CHROME = Regex("""^[\s|\\/\[\]{}<>©®™§*&]+""")
         /** `[65 Name` / `65] Name` / `[65]Name` — цифры/скобки перед заголовком. */
         private val LEADING_BRACKET_DIGITS = Regex(
