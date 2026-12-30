@@ -16,8 +16,8 @@ android {
         applicationId = "com.trueflywood.ligmaradvisor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 101
-        versionName = "0.1.100"
+        versionCode = 102
+        versionName = "0.1.101"
     }
 
     signingConfigs {
@@ -81,7 +81,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
-        unitTests.isIncludeAndroidResources = false
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             // Robolectric fetches android-all at runtime from Maven Central;
             // use a mirror so cloud VMs are not blocked by 429 rate limits.

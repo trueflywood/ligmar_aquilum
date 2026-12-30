@@ -64,6 +64,7 @@ class HomeFragment : Fragment() {
     private lateinit var adviceDismantleHeader: TextView
     private lateinit var adviceDismantle: LinearLayout
     private lateinit var exportAdviceLog: Button
+    private lateinit var inventoryResults: LinearLayout
     private lateinit var characterSpinner: Spinner
     private lateinit var shareHint: View
     private lateinit var aquilumBanner: View
@@ -153,6 +154,7 @@ class HomeFragment : Fragment() {
         adviceDismantleHeader = view.findViewById(R.id.adviceDismantleHeader)
         adviceDismantle = view.findViewById(R.id.adviceDismantle)
         exportAdviceLog = view.findViewById(R.id.exportAdviceLog)
+        inventoryResults = view.findViewById(R.id.inventoryResults)
         characterSpinner = view.findViewById(R.id.characterSpinner)
         shareHint = view.findViewById(R.id.shareHint)
         aquilumBanner = view.findViewById(R.id.aquilumBanner)
@@ -634,10 +636,16 @@ class HomeFragment : Fragment() {
             val saveButton = row.findViewById<Button>(R.id.saveItem)
             val saveStatus = row.findViewById<TextView>(R.id.saveItemStatus)
             val writable = ItemNoteWriter.writableItem(card.recognized, card.item)
-            saveButton.setOnClickListener { requestSaveItem(writable, bmp, saveStatus) }
             val addButton = row.findViewById<Button>(R.id.addItemToInventory)
-            val reviewList = row.findViewById<LinearLayout>(R.id.inventoryReview)
-            if (InventoryWriter.isGear(writable) && InventoryWriter.isGear(card.item)) {
+            val gear = InventoryWriter.isGear(writable) && InventoryWriter.isGear(card.item)
+            val result = if (gear) InventoryResultBlock(inventoryResults, saveStatus) else null
+            val showCardStatus: (String) -> Unit = { text ->
+                result?.hideStatus()
+                showSaveStatus(saveStatus, text)
+            }
+            saveButton.setOnClickListener { requestSaveItem(writable, bmp, showCardStatus) }
+            if (result != null) {
+                val reviewList = result.review
                 addButton.visibility = View.VISIBLE
                 fun remember(change: (ScreenStateStore.HomeCardState) -> ScreenStateStore.HomeCardState) {
                     if (cardIndex < cardStates.size) {
@@ -647,8 +655,7 @@ class HomeFragment : Fragment() {
                 }
                 val host = object : InventoryFlow.Host {
                     override fun status(text: String) {
-                        saveStatus.text = text
-                        saveStatus.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+                        result.showStatus(text)
                         remember { it.copy(status = text.ifEmpty { null }) }
                     }
 
@@ -656,10 +663,10 @@ class HomeFragment : Fragment() {
                         reviewList.removeAllViews()
                         remember { it.copy(review = review) }
                         if (review == null) {
-                            reviewList.visibility = View.GONE
+                            result.showReview(false)
                             return
                         }
-                        reviewList.visibility = View.VISIBLE
+                        result.showReview(true)
                         val title = TextView(requireContext()).apply {
                             setText(R.string.inventory_review_note)
                             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -672,7 +679,7 @@ class HomeFragment : Fragment() {
 
                     override fun written(outcome: InventoryWriter.Outcome) {
                         reviewList.removeAllViews()
-                        reviewList.visibility = View.GONE
+                        result.showReview(false)
                         remember { it.copy(review = null) }
                         if (outcome.ok || outcome.done.isNotEmpty()) {
                             addButton.isEnabled = false
@@ -682,7 +689,7 @@ class HomeFragment : Fragment() {
                     }
                 }
                 cardStates.getOrNull(cardIndex)?.let { saved ->
-                    saved.status?.let { showSaveStatus(saveStatus, it) }
+                    saved.status?.let { result.showStatus(it) }
                     if (saved.added) {
                         addButton.isEnabled = false
                         addButton.setText(R.string.inventory_added)
@@ -692,7 +699,7 @@ class HomeFragment : Fragment() {
                 addButton.setOnClickListener {
                     if (savingItem || saveDialog != null) return@setOnClickListener
                     if (adviceJob?.isActive == true) {
-                        showSaveStatus(saveStatus, getString(R.string.inventory_wait_advice))
+                        showCardStatus(getString(R.string.inventory_wait_advice))
                         return@setOnClickListener
                     }
                     // После восстановления экрана предмет совета — отдельный экземпляр с теми же полями.
@@ -711,10 +718,10 @@ class HomeFragment : Fragment() {
     }
 
     /** Только проверка базы. Запись начинается лишь по кнопке «Записать» в диалоге. */
-    private fun requestSaveItem(item: ParsedItem, icon: Bitmap?, status: TextView) {
+    private fun requestSaveItem(item: ParsedItem, icon: Bitmap?, status: (String) -> Unit) {
         if (savingItem || saveDialog != null || inventory.busy) return
         if (!api.discover().found || !api.hasAccessPermission()) {
-            showSaveStatus(status, getString(R.string.save_item_no_access))
+            status(getString(R.string.save_item_no_access))
             return
         }
         val workspace = AdvisorSettings.workspace(requireContext())
@@ -724,7 +731,7 @@ class HomeFragment : Fragment() {
         )
         val generation = runGeneration
         savingItem = true
-        showSaveStatus(status, getString(R.string.save_item_checking))
+        status(getString(R.string.save_item_checking))
         viewLifecycleOwner.lifecycleScope.launch {
             val prepared = withContext(Dispatchers.IO) { runCatching { writer.prepare(item) } }
             savingItem = false
@@ -733,16 +740,16 @@ class HomeFragment : Fragment() {
                 when (result) {
                     is ItemNoteWriter.Preparation.Ready -> confirmSaveItem(writer, result.plan, status)
                     is ItemNoteWriter.Preparation.AlreadySaved ->
-                        showSaveStatus(status, ItemSaveText.alreadySaved(result.path))
-                    is ItemNoteWriter.Preparation.Refused -> showSaveStatus(status, result.message)
+                        status(ItemSaveText.alreadySaved(result.path))
+                    is ItemNoteWriter.Preparation.Refused -> status(result.message)
                 }
             }.onFailure { error ->
-                showSaveStatus(status, getString(R.string.save_item_failed, error.message ?: error.toString()))
+                status(getString(R.string.save_item_failed, error.message ?: error.toString()))
             }
         }
     }
 
-    private fun confirmSaveItem(writer: ItemNoteWriter, plan: ItemNoteWriter.Plan, status: TextView) {
+    private fun confirmSaveItem(writer: ItemNoteWriter, plan: ItemNoteWriter.Plan, status: (String) -> Unit) {
         var confirmed = false
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(ItemSaveText.title(plan))
@@ -755,7 +762,7 @@ class HomeFragment : Fragment() {
             .setOnDismissListener {
                 saveDialog = null
                 if (!confirmed && isAdded && view != null) {
-                    showSaveStatus(status, getString(R.string.save_item_cancelled))
+                    status(getString(R.string.save_item_cancelled))
                 }
             }
             .create()
@@ -763,17 +770,17 @@ class HomeFragment : Fragment() {
         dialog.show()
     }
 
-    private fun writeItem(writer: ItemNoteWriter, plan: ItemNoteWriter.Plan, status: TextView) {
+    private fun writeItem(writer: ItemNoteWriter, plan: ItemNoteWriter.Plan, status: (String) -> Unit) {
         if (!isAdded || view == null || savingItem) return
         savingItem = true
-        showSaveStatus(status, getString(R.string.save_item_writing))
+        status(getString(R.string.save_item_writing))
         viewLifecycleOwner.lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) { runCatching { writer.commit(plan) } }
             savingItem = false
             if (!isAdded) return@launch
-            outcome.onSuccess { showSaveStatus(status, ItemSaveText.outcome(it)) }
+            outcome.onSuccess { status(ItemSaveText.outcome(it)) }
                 .onFailure { error ->
-                    showSaveStatus(status, getString(R.string.save_item_failed, error.message ?: error.toString()))
+                    status(getString(R.string.save_item_failed, error.message ?: error.toString()))
                 }
         }
     }
@@ -788,6 +795,7 @@ class HomeFragment : Fragment() {
         saveDialog = null
         if (::inventory.isInitialized) inventory.destroy()
         recognitionResults.removeAllViews()
+        inventoryResults.removeAllViews()
         recognitionHeader.visibility = View.GONE
         recognitionResults.visibility = View.GONE
         iconBitmaps.forEach { bmp ->

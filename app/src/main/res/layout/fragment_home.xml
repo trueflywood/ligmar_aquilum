@@ -157,6 +157,13 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
+        <!-- Запись в Aquilum и советы после перемещения: всегда ниже совета. -->
+        <LinearLayout
+            android:id="@+id/inventoryResults"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
         <Button
             android:id="@+id/exportAdviceLog"
             android:layout_width="match_parent"
