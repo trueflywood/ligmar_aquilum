@@ -71,14 +71,15 @@ class GearAdvisor {
         // Мягкое окно роста: свой сет/тип, класс и сила ок, не хватает только уровня
         // (или мира от уровня); keep-better среди того же req-уровня, слота и типа.
         // Если такого нет — вырост при нехватке известной характеристики своего сета.
-        val growthFit = candidates
-            .filter { isSoftGrowthCandidate(it) }
-            .filter { !growthReserveDominates(item, slot, it.character, contextResolved) }
-            .maxByOrNull { it.itemScore - it.equippedScore + it.roleBonus }
-            ?: candidates
+        val growthFit = pickGrowthRecipient(
+            candidates
+                .filter { isSoftGrowthCandidate(it) }
+                .filter { !growthReserveDominates(item, slot, it.character, contextResolved) },
+        ) ?: pickGrowthRecipient(
+            candidates
                 .filter { isStatGrowthCandidate(item, it) }
-                .filter { !growthReserveDominates(item, slot, it.character, contextResolved) }
-                .maxByOrNull { it.itemScore - it.equippedScore + it.roleBonus }
+                .filter { !growthReserveDominates(item, slot, it.character, contextResolved) },
+        )
 
         val advice = mutableListOf<Advice>()
 
@@ -759,6 +760,16 @@ class GearAdvisor {
             if (have < need) out += MissingStat(label, need, have)
         }
         return out
+    }
+
+    /**
+     * Получатель выроста: сначала те, кому вещь можно положить в рюкзак
+     * (не хватает не больше [GROWTH_BACKPACK_MAX_SHORTFALL] уровней).
+     * Среди них, а если таких нет — среди всех, побеждает больший прирост оценки.
+     */
+    private fun pickGrowthRecipient(fits: List<CharacterFit>): CharacterFit? {
+        val near = fits.filter { (it.levelShortfall ?: 0) <= GROWTH_BACKPACK_MAX_SHORTFALL }
+        return near.ifEmpty { fits }.maxByOrNull { it.itemScore - it.equippedScore + it.roleBonus }
     }
 
     private fun failsOnlyLevelOrWorld(failed: List<String>): Boolean =

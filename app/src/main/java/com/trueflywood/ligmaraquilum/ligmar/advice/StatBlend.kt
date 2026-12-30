@@ -52,9 +52,12 @@ internal object StatBlend {
     fun points(stats: List<ParsedStat>, profile: AdviceProfile): Int {
         var sum = 0.0
         for (stat in stats) {
-            val weight = profile.statWeight(AdviceProfiles.resolveStatKey(stat))
+            val key = AdviceProfiles.resolveStatKey(stat)
+            val weight = profile.statWeight(key)
             if (weight <= 0) continue
-            sum += weight * magnitude(stat) * AdviceProfiles.kindFactor(stat.kind)
+            // Снижение требований пишется с минусом («-16% Требования»), но усиливает вещь.
+            val value = if (key == "requirementsReduction") kotlin.math.abs(magnitude(stat)) else magnitude(stat)
+            sum += weight * value * AdviceProfiles.kindFactor(stat.kind)
         }
         return (sum / BLEND_DIVISOR).roundToInt()
     }
