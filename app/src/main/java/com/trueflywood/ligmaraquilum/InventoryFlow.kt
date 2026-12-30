@@ -18,6 +18,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
 import com.trueflywood.ligmaraquilum.ligmar.advice.Advice
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
+import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewFollowUp
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsChangeAdvisor
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryEntry
@@ -125,23 +126,28 @@ class InventoryFlow(
         return true
     }
 
-    fun moves(moves: List<Move>, host: Host) {
+    fun moves(moves: List<Move>, host: Host, previous: ReviewFollowUp = ReviewFollowUp()) {
         if (!available(host)) return
         val w = writer()
-        prepare(w, host) { w.prepareMoves(moves) }
+        prepare(w, host, previous) { w.prepareMoves(moves) }
     }
 
-    private fun prepare(w: InventoryWriter, host: Host, work: () -> InventoryWriter.Preparation) {
+    private fun prepare(
+        w: InventoryWriter,
+        host: Host,
+        previous: ReviewFollowUp = ReviewFollowUp(),
+        work: () -> InventoryWriter.Preparation,
+    ) {
         background(host, "Готовлю план изменений…", work) { prep ->
             when (prep) {
-                is InventoryWriter.Preparation.Ready -> confirm(w, prep.plan, host)
+                is InventoryWriter.Preparation.Ready -> confirm(w, prep.plan, host, previous)
                 is InventoryWriter.Preparation.Nothing -> notice(host, InventoryText.NOTHING, prep.message)
                 is InventoryWriter.Preparation.Refused -> notice(host, InventoryText.REFUSED, prep.message)
             }
         }
     }
 
-    private fun confirm(w: InventoryWriter, plan: InventoryWriter.Plan, host: Host) {
+    private fun confirm(w: InventoryWriter, plan: InventoryWriter.Plan, host: Host, previous: ReviewFollowUp) {
         var confirmed = false
         host.status("")
         show(
@@ -151,14 +157,14 @@ class InventoryFlow(
                 .setNegativeButton(R.string.save_item_cancel, null)
                 .setPositiveButton(R.string.save_item_confirm) { _, _ ->
                     confirmed = true
-                    write(w, plan, host)
+                    write(w, plan, host, previous)
                 },
         ) {
             if (!confirmed && fragment.view != null) host.status(fragment.getString(R.string.save_item_cancelled))
         }
     }
 
-    private fun write(w: InventoryWriter, plan: InventoryWriter.Plan, host: Host) {
+    private fun write(w: InventoryWriter, plan: InventoryWriter.Plan, host: Host, previous: ReviewFollowUp) {
         if (fragment.view == null || running) return
         val app = context.applicationContext
         setRunning(true)
@@ -178,7 +184,7 @@ class InventoryFlow(
             }
             host.status("$text\n\nПересчитываю советы…")
             val review = withContext(Dispatchers.IO) {
-                runCatching { StatsChangeAdvisor().reviewAfterMove(plan.scope, adviceContext(app, api)) }
+                runCatching { StatsChangeAdvisor().reviewAfterMove(plan.scope, adviceContext(app, api), previous) }
             }
             setRunning(false)
             review.onSuccess {
@@ -324,7 +330,7 @@ class InventoryFlow(
             isEnabled = false
         }
         review.advice.forEachIndexed { i, a ->
-            val body = "${i + 1}. ${a.format()}"
+            val body = if (review.advice.size > 1) "${i + 1}. ${a.format()}" else a.format()
             val move = a.move
             if (move == null) {
                 container.addView(text(body).apply { setPadding(0, dp(8), 0, dp(4)) })
@@ -345,28 +351,7 @@ class InventoryFlow(
                     notice(host, InventoryText.REFUSED, "Не выбрано ни одного действия.")
                     return@setOnClickListener
                 }
-                val missing = InventoryText.missingReplacements(review, chosen.mapNotNull { it.number })
-                if (missing.isEmpty()) {
-                    moves(chosen, host)
-                    return@setOnClickListener
-                }
-                if (!available(host)) return@setOnClickListener
-                val text = InventoryText.replacementNotice(review, missing)
-                host.status(text)
-                var add = false
-                show(
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle(InventoryText.NEEDS_REPLACEMENT)
-                        .setMessage(text)
-                        .setNegativeButton(R.string.save_item_cancel, null)
-                        .setPositiveButton(InventoryText.addReplacementLabel(missing)) { _, _ -> add = true },
-                ) {
-                    if (add && fragment.view != null) {
-                        val extra = missing.map { it.replacement }.toSet()
-                        checks.filter { it.second.number in extra }.forEach { it.first.isChecked = true }
-                        moves(checks.filter { it.first.isChecked }.map { it.second }, host)
-                    }
-                }
+                moves(chosen, host, review.followUp)
             }
             container.addView(run, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

@@ -5,6 +5,9 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceKind
 import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewAdvice
+import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewBaseline
+import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewFollowUp
+import com.trueflywood.ligmaraquilum.ligmar.advice.StatsChangeAdvisor
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
 import com.trueflywood.ligmaraquilum.ligmar.advice.Verdict
 import com.trueflywood.ligmaraquilum.ligmar.inventory.ItemRef
@@ -182,8 +185,37 @@ object PersistJson {
         .put("waiting", JSONArray(r.waiting))
         .put("flasksReviewed", r.flasksReviewed)
         .put("empty", r.empty)
+        .put("followUp", followUp(r.followUp))
 
-    fun review(o: JSONObject) = StatsReview(
+    private fun followUp(f: ReviewFollowUp): JSONObject = JSONObject()
+        .put("slots", JSONArray(f.slots.map { it.name }))
+        .put("before", JSONArray(f.before.map { (path, b) ->
+            JSONObject()
+                .put("path", path)
+                .putOpt("level", b.level)
+                .put("totals", JSONObject(b.totals))
+                .put("dropped", b.dropped)
+        }))
+
+    private fun followUp(o: JSONObject) = ReviewFollowUp(
+        slots = o.strings("slots").map { enum(it, Slot.UNKNOWN) }.filter { it != Slot.UNKNOWN }.toSet(),
+        before = o.array("before").associate { b ->
+            val totals = b.optJSONObject("totals") ?: JSONObject()
+            b.optString("path") to ReviewBaseline(
+                level = b.int("level"),
+                totals = totals.keys().asSequence().associateWith { totals.getInt(it) },
+                dropped = b.optBoolean("dropped"),
+            )
+        },
+    )
+
+    /** Списки без `followUp` сохранены до v0.1.94 и могут содержать цепочки шагов. */
+    fun review(o: JSONObject): StatsReview {
+        val saved = o.optJSONObject("followUp") ?: return StatsChangeAdvisor.withoutChains(savedReview(o))
+        return savedReview(o).copy(followUp = followUp(saved))
+    }
+
+    private fun savedReview(o: JSONObject) = StatsReview(
         character = o.optString("character"),
         changes = o.strings("changes"),
         advice = o.array("advice").map(::reviewAdvice),

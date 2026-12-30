@@ -6,6 +6,8 @@ import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceDecision
 import com.trueflywood.ligmaraquilum.ligmar.advice.PlaceKind
 import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewAdvice
+import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewBaseline
+import com.trueflywood.ligmaraquilum.ligmar.advice.ReviewFollowUp
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
 import com.trueflywood.ligmaraquilum.ligmar.advice.Verdict
 import com.trueflywood.ligmaraquilum.ligmar.inventory.ItemRef
@@ -176,6 +178,21 @@ class ScreenStateStoreTest {
         assertEquals(setOf("warrior"), tabs.keys)
         assertEquals(review(), tabs.getValue("warrior").advice)
         assertEquals("Сохранено", tabs.getValue("warrior").status)
+    }
+
+    @Test
+    fun follow_up_survives_restart_and_old_chains_are_cut() {
+        val path = "Ligmar Online/Персонажи/Воин.md"
+        val saved = review().copy(followUp = ReviewFollowUp(setOf(Slot.BELT), mapOf(path to ReviewBaseline(20, mapOf("Сила" to 10), true))))
+        ScreenStateStore.saveInventory(root, ScreenStateStore.InventoryState(null, saved))
+        assertEquals(saved, ScreenStateStore.loadInventory(root)!!.review)
+
+        val equip = review().advice.single()
+        val ref = equip.move!!.item.copy(place = Place.EQUIPPED, name = "Верёвка")
+        val dependent = equip.copy(verdict = Verdict.SELL, action = "Продать", item = "Верёвка",
+            move = Move(MoveKind.SELL, ref, path, afterReplacement = true, replacement = equip.move!!.item))
+        val old = PersistJson.review(review().copy(advice = listOf(equip, dependent))).apply { remove("followUp") }
+        assertEquals(listOf(equip), PersistJson.review(old).advice)
     }
 
     @Test

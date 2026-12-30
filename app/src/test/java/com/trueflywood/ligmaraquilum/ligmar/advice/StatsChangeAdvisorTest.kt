@@ -1,5 +1,10 @@
 package com.trueflywood.ligmaraquilum.ligmar.advice
 
+import com.trueflywood.ligmaraquilum.ligmar.inventory.ItemRef
+import com.trueflywood.ligmaraquilum.ligmar.inventory.Move
+import com.trueflywood.ligmaraquilum.ligmar.inventory.MoveKind
+import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
+import com.trueflywood.ligmaraquilum.ligmar.inventory.ReviewScope
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.ItemRank
 import com.trueflywood.ligmaraquilum.ligmar.model.Slot
@@ -126,8 +131,86 @@ class StatsChangeAdvisorTest {
         val old = note("Лёгкая броня", "Грудь", worn.getValue("Грудь").copy(req = "Уровень: 15"))
         val r2 = advisor.review("Лучник", before(20), AdviceContext(listOf(card("Лучник", 21, 25, 63, worn = worn, pack = pack)),
             peerNoteTraces = listOf(old)))!!
+        // Сначала только замена; судьба прежней вещи — после пересчёта.
+        assertEquals(1, r2.advice.size)
         assertEquals(Verdict.EQUIP, r2.of("Лёгкая броня (Эпический IV)").verdict)
-        assertEquals(Verdict.SELL, r2.of("Лёгкая броня (Эпический III)").verdict)
+
+        val swapped = card("Лучник", 21, 25, 63, worn = mapOf("Грудь" to pack.single()),
+            pack = listOf(worn.getValue("Грудь").copy(req = "Уровень: 15")))
+        val r3 = advisor.reviewAfterMove(ReviewScope(setOf(Slot.ARMOR), emptyMap()),
+            AdviceContext(listOf(swapped), peerNoteTraces = listOf(old)), r2.followUp)
+        assertEquals(Verdict.SELL, r3.advice.single().verdict)
+        assertEquals("Лёгкая броня (Эпический III)", r3.advice.single().item)
+    }
+
+    @Test
+    fun dependent_steps_wait_and_other_slots_stay() {
+        val worn = mapOf(
+            "Грудь" to Row("Лёгкая броня", "Обычный II", "Мощь: 8, Защита: 20"),
+            "Руки" to Row("Лёгкие наручи", "Эпический III", "Мощь: 80, Защита: 100"),
+        )
+        val best = Row("Лёгкая броня", "Эпический III", "Мощь: 80, Защита: 100", "Уровень: 15")
+        val weaker = Row("Лёгкая броня", "Редкий III", "Мощь: 50, Защита: 60", "Уровень: 15")
+        val junk = Row("Лёгкие наручи", "Обычный I", "Мощь: 1, Защита: 2", "Уровень: 1")
+        val rags = Row("Лёгкая броня", "Обычный I", "Мощь: 1, Защита: 2", "Уровень: 1")
+        val r = advisor.review("Лучник", before(19),
+            AdviceContext(listOf(card("Лучник", 20, worn = worn, pack = listOf(best, weaker, junk, rags)))))!!
+        assertEquals(r.format(), 3, r.advice.size)
+        assertEquals("Надеть", r.of("Лёгкая броня (Эпический III)").action)
+        // Продажа более слабого улучшения и прежней брони ждёт замены.
+        assertTrue(r.format(), r.advice.none { it.item == "Лёгкая броня (Редкий III)" || it.item == "Лёгкая броня (Обычный II)" })
+        assertEquals(Verdict.SELL, r.of("Лёгкие наручи (Обычный I)").verdict)
+        val independent = r.of("Лёгкая броня (Обычный I)")
+        assertEquals(Verdict.SELL, independent.verdict)
+        assertEquals("Лёгкая броня (Обычный II)", independent.current)
+
+        val after = card("Лучник", 20, worn = worn + ("Грудь" to best),
+            pack = listOf(weaker, junk, worn.getValue("Грудь").copy(req = "Уровень: 5")))
+        val next = advisor.reviewAfterMove(ReviewScope(setOf(Slot.ARMOR), emptyMap()), AdviceContext(listOf(after)), r.followUp)
+        assertEquals(Verdict.SELL, next.of("Лёгкая броня (Редкий III)").verdict)
+        assertEquals(Verdict.SELL, next.of("Лёгкая броня (Обычный II)").verdict)
+        // Независимый совет другого слота остаётся в списке.
+        assertEquals(Verdict.SELL, next.of("Лёгкие наручи (Обычный I)").verdict)
+    }
+
+    @Test
+    fun removal_comes_alone_and_replacement_follows() {
+        val staff = Row("Посох", "Эпический III", "Мощь: 80, Маг. атака: 50", "Уровень: 20, Сила: 31")
+        val spare = Row("Посох", "Обычный II", "Мощь: 8, Маг. атака: 10", "Уровень: 5")
+        val ring = Row("Металлическое кольцо", "Редкий III", "Мощь: 50, Маг. атака: 10", "Уровень: 10, Сила: 31")
+        val notes = listOf(note("Посох", "Оружие", staff), note("Металлическое кольцо", "Палец", ring))
+        val mage = card("Маг", 24, 28, 8, int = 74, worn = mapOf("Оружие" to staff, "Палец" to ring), pack = listOf(spare))
+        val r = advisor.review("Маг", before(24, "Сила" to 31), AdviceContext(listOf(mage), peerNoteTraces = notes))!!
+        val weapon = r.advice.single { it.slot == "Оружие" }
+        assertEquals("Снять", weapon.action)
+        assertFalse(weapon.why, weapon.why.contains("Затем"))
+        assertFalse(weapon.why, weapon.why.contains("Замена"))
+
+        val after = card("Маг", 24, 28, 8, int = 74, worn = mapOf("Палец" to ring), pack = listOf(spare, staff))
+        val next = advisor.reviewAfterMove(ReviewScope(setOf(Slot.WEAPON), emptyMap()),
+            AdviceContext(listOf(after), peerNoteTraces = notes), r.followUp)
+        assertEquals("Надеть", next.advice.single { it.slot == "Оружие" }.action)
+        assertEquals("Посох (Обычный II)", next.advice.single { it.slot == "Оружие" }.item)
+        assertEquals("Снять", next.of("Металлическое кольцо").action)
+    }
+
+    @Test
+    fun saved_chain_is_cut_to_first_step() {
+        val path = "Ligmar Online/Персонажи/Воин.md"
+        val sword = ItemRef(
+            Place.STASH, "Ligmar Online/Тайник.md", "Меч", "Редкий II", "")
+        val fists = sword.copy(place = Place.EQUIPPED, path = path, name = "Кастеты")
+        val take = ReviewAdvice(Verdict.EQUIP, "Достать из тайника и надеть", "Меч", "Воин (ур. 24)", "Оружие", "тайник",
+            "Кастеты", "можно надеть", "Оценка 266 против 49. Сначала достать в рюкзак Воин, затем надеть. Прежняя вещь уходит в рюкзак.",
+            move = Move(MoveKind.EQUIP, sword, path))
+        val sell = ReviewAdvice(Verdict.SELL, "Продать", "Кастеты", null, "Оружие", "надето: Воин", "Меч", "можно надеть",
+            "После замены на Меч вещь окажется в рюкзаке. Продать из рюкзака.",
+            move = Move(MoveKind.SELL, fists, path, afterReplacement = true, replacement = sword))
+        val cut = StatsChangeAdvisor.withoutChains(StatsReview("Оружие", emptyList(), listOf(take, sell), emptyList(), false))
+        val only = cut.advice.single()
+        assertEquals("Достать из тайника в рюкзак Воин", only.action)
+        assertEquals("Оценка 266 против 49.", only.why)
+        assertEquals(MoveKind.TAKE, only.move!!.kind)
     }
 
     @Test
@@ -169,10 +252,20 @@ class StatsChangeAdvisorTest {
         val warrior = card("Воин", 24, 74, 48, pack = listOf(boots))
         val assassin = card("Убийца", 22, 29, 69, worn = worn)
         val r = advisor.review("Убийца", before(22, "Сила" to 27), AdviceContext(listOf(assassin, warrior), stash(hood)))!!
-        assertEquals("Достать из тайника и надеть", r.of("Лёгкое наголовье (Эпический IV)").action)
+        val take = r.of("Лёгкое наголовье (Эпический IV)")
+        assertEquals("Достать из тайника в рюкзак Убийца", take.action)
+        assertEquals(MoveKind.TAKE, take.move!!.kind)
+        assertFalse(take.why, take.why.contains("затем"))
         val give = r.of("Лёгкие сапоги (Эпический IV)")
         assertEquals(Verdict.GIVE, give.verdict)
-        assertEquals("Отдать Убийца и надеть", give.action)
+        assertEquals("Отдать Убийца", give.action)
+        assertFalse(give.move!!.thenEquip)
+
+        val moved = card("Убийца", 22, 29, 69, worn = worn, pack = listOf(hood, boots))
+        val next = advisor.reviewAfterMove(ReviewScope(setOf(Slot.HELMET, Slot.BOOTS), emptyMap()),
+            AdviceContext(listOf(moved, card("Воин", 24, 74, 48))), r.followUp)
+        assertEquals("Надеть", next.of("Лёгкое наголовье (Эпический IV)").action)
+        assertEquals("Надеть", next.of("Лёгкие сапоги (Эпический IV)").action)
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.trueflywood.ligmaraquilum.ligmar.advice
 
 import com.trueflywood.ligmaraquilum.ligmar.inventory.Move
 import com.trueflywood.ligmaraquilum.ligmar.inventory.MoveKind
+import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
 import com.trueflywood.ligmaraquilum.ligmar.inventory.ReviewScope
 import com.trueflywood.ligmaraquilum.ligmar.model.CharacterCard
 import com.trueflywood.ligmaraquilum.ligmar.model.GearSetFit
@@ -47,6 +48,8 @@ data class StatsReview(
     val waiting: List<String>,
     val flasksReviewed: Boolean,
     val empty: String = EMPTY,
+    /** Что пересматривать после выполнения шага из этого списка. */
+    val followUp: ReviewFollowUp = ReviewFollowUp(),
 ) {
     val hasActions: Boolean get() = advice.any { it.verdict != Verdict.KEEP || it.warning }
 
@@ -82,6 +85,34 @@ data class StatsReview(
     }
 }
 
+/**
+ * Охват обзора, который сохраняется между шагами: после выполнения одного шага
+ * пересчитываются те же слоты и те же персонажи.
+ */
+data class ReviewFollowUp(
+    /** Слоты, которые пересматриваются у всех персонажей. */
+    val slots: Set<Slot> = emptySet(),
+    /** Путь карточки → значения до изменения. У этих персонажей пересматриваются все слоты. */
+    val before: Map<String, ReviewBaseline> = emptyMap(),
+)
+
+/** Уровень и итоги характеристик персонажа до первого изменения в этой серии шагов. */
+data class ReviewBaseline(
+    val level: Int?,
+    val totals: Map<String, Int>,
+    /** Хотя бы одно значение в серии уменьшалось: надетое нужно проверять на допуск. */
+    val dropped: Boolean = false,
+) {
+    fun applyTo(card: CharacterCard): CharacterCard = card.copy(
+        level = level,
+        stats = Stats(card.stats.lines.map { line ->
+            val old = totals.entries.firstOrNull { it.key.equals(line.name, ignoreCase = true) }?.value
+            val now = card.stats.totalOrBase(line.name)
+            if (old == null || now == null || old == now) line else line.copy(total = old)
+        }),
+    )
+}
+
 /** Прежние значения персонажа до сохранения. */
 data class StatsBefore(
     val level: Int?,
@@ -108,45 +139,71 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 LigmarClassMatcher.characterClass(it) == LigmarClassMatcher.normalizeClassToken(characterName)
             }
             ?: return null
-        return Run(card, before.applyTo(card), context).review()
+        val run = Run(card, before.applyTo(card), context)
+        return run.review().copy(followUp = ReviewFollowUp(before = mapOf(card.notePath to run.baseline)))
     }
 
     /**
      * Пересмотр после мутации инвентаря: затронутый слот у всех персонажей,
      * а у персонажа с изменившимся бонусом от снаряжения — все слоты.
+     * [previous] — охват списка, из которого выполнен шаг: он сохраняется.
      */
-    fun reviewAfterMove(scope: ReviewScope, context: AdviceContext): StatsReview {
+    fun reviewAfterMove(
+        scope: ReviewScope,
+        context: AdviceContext,
+        previous: ReviewFollowUp = ReviewFollowUp(),
+    ): StatsReview {
         val changes = ArrayList<String>()
         val picked = LinkedHashMap<String, ReviewAdvice>()
         val waiting = LinkedHashSet<String>()
+        val touched = previous.slots + scope.slots
+        val baselines = LinkedHashMap<String, ReviewBaseline>()
+        val runs = ArrayList<Pair<Run, StatsReview>>()
+        var flasks = false
         for (card in context.characters) {
             val was = scope.bonusBefore[card.notePath]
-            val old = if (was == null) card else card.copy(
+            val kept = previous.before[card.notePath]
+            val old = if (kept != null) kept.applyTo(card) else if (was == null) card else card.copy(
                 stats = Stats(card.stats.lines.map { line ->
                     val prev = was.entries.firstOrNull { it.key.equals(line.name, ignoreCase = true) }?.value
                     if (prev == null) line else line.copy(fromGear = prev)
                 }),
             )
-            val slots = if (was == null) ReviewItems.GEAR_SLOTS.filter { it in scope.slots } else ReviewItems.GEAR_SLOTS
+            val whole = was != null || kept != null
+            val slots = if (whole) ReviewItems.GEAR_SLOTS else ReviewItems.GEAR_SLOTS.filter { it in touched }
             if (slots.isEmpty()) continue
-            val review = Run(card, old, context, slots).review()
-            if (review.changes.isNotEmpty()) changes += "${card.name}: ${review.changes.joinToString(", ")}"
+            val nowDropped = was != null && STATS.any { stat ->
+                val prev = was.entries.firstOrNull { it.key.equals(stat, ignoreCase = true) }?.value
+                val now = card.stats.byName(stat)?.fromGear
+                prev != null && now != null && now < prev
+            }
+            val run = Run(card, old, context, slots, wasDropped = kept != null && (kept.dropped || nowDropped))
+            val review = run.review()
+            if (whole) baselines[card.notePath] = run.baseline
+            runs += run to review
+        }
+        val deferred = runs.flatMap { it.first.deferred }.toSet()
+        for ((_, review) in runs) {
+            if (review.changes.isNotEmpty()) changes += "${review.character}: ${review.changes.joinToString(", ")}"
+            if (review.flasksReviewed) flasks = true
             waiting += review.waiting
             for (a in review.advice) {
                 if (a.verdict == Verdict.KEEP && !a.warning) continue
                 val key = a.instance ?: "${a.item}|${a.where}"
+                if (key in deferred) continue
                 val prev = picked[key]
                 if (prev == null || order(a) < order(prev)) picked[key] = a
             }
         }
-        val names = ReviewItems.GEAR_SLOTS.filter { it in scope.slots }.joinToString(", ") { ReviewItems.slotLabel(it) }
+        val names = ReviewItems.GEAR_SLOTS.filter { it in touched }.joinToString(", ") { ReviewItems.slotLabel(it) }
         return StatsReview(
             character = names,
             changes = changes,
             advice = picked.values.sortedBy { order(it) },
             waiting = waiting.toList(),
-            flasksReviewed = false,
+            flasksReviewed = flasks,
             empty = "После перемещения улучшений и лишнего не найдено",
+            followUp = ReviewFollowUp(touched, baselines),
         )
     }
 
@@ -183,8 +240,11 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
         val old: CharacterCard,
         val context: AdviceContext,
         val scope: List<Slot> = ReviewItems.GEAR_SLOTS,
+        val wasDropped: Boolean = false,
     ) {
-        val displacedBy = HashMap<Int, ReviewItem>()
+        /** Вещи в рюкзаке A, совет по которым ждёт смены надетого в том же слоте. */
+        val deferred = HashSet<String>()
+        var baseline = ReviewBaseline(old.level, emptyMap())
         val heroes = context.characters.map { Hero(it, AdviceProfiles.resolve(it, context.profileByClass)) }
         val a = heroes.first { it.card === card }
         val items = ReviewItems.collect(context)
@@ -197,7 +257,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
             val changes = ArrayList<String>()
             val levelChanged = old.level != card.level
             if (levelChanged) changes += "Уровень ${old.level ?: "—"} → ${card.level ?: "—"}"
-            var dropped = (old.level ?: 0) > (card.level ?: 0)
+            var dropped = wasDropped || (old.level ?: 0) > (card.level ?: 0)
             for (stat in STATS) {
                 val was = old.stats.totalOrBase(stat)
                 val now = card.stats.totalOrBase(stat)
@@ -206,6 +266,11 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                     if (was != null && now != null && now < was) dropped = true
                 }
             }
+            baseline = ReviewBaseline(
+                old.level,
+                STATS.mapNotNull { stat -> old.stats.totalOrBase(stat)?.let { stat to it } }.toMap(),
+                dropped,
+            )
             for (h in heroes) {
                 for (it in gearItems) {
                     if (it.place == ReviewPlace.EQUIPPED && it.owner == h.name) h.slots.putIfAbsent(it.slot, it)
@@ -282,7 +347,6 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
         fun reviewSlot(slot: Slot, removed: ReviewItem?) {
             val pool = gearItems.filter { it.slot == slot && it.place != ReviewPlace.EQUIPPED }
             val mine = pool.filter { it.owner == a.name }
-            val taken = HashSet<Int>()
             val before = a.slots[slot]
 
             // 1. Надеть лучший доступный апгрейд.
@@ -295,27 +359,72 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 placeholder = candidates.isNotEmpty()
             }
             val pick = best(a, candidates)
-            val displaced = ArrayList<ReviewItem>()
+            // Из цепочки показываем только первый шаг. Зависимые советы появятся после пересчёта.
+            if (removed != null) {
+                val f = fit(a, removed)
+                put(removed, Verdict.KEEP, "Снять", a, removed,
+                    "Больше не проходит требования (${f.label()}). В игре требование уже красное. Снять в рюкзак.",
+                    warning = true)
+                mine.forEach { deferred += instanceOf(it) }
+                return
+            }
             if (pick != null) {
-                taken += pick.id
                 val action = when {
-                    pick.place == ReviewPlace.STASH -> "Достать из тайника и надеть"
-                    pick.owner != a.name -> "Отдать ${a.name} и надеть"
+                    pick.place == ReviewPlace.STASH -> takeAction(a.name)
+                    pick.owner != a.name -> "Отдать ${a.name}"
                     else -> Verdict.EQUIP.displayName
                 }
-                val verdict = if (pick.owner != a.name && pick.place != ReviewPlace.STASH) Verdict.GIVE else Verdict.EQUIP
+                val foreign = pick.owner != a.name && pick.place != ReviewPlace.STASH
+                val verdict = if (foreign) Verdict.GIVE else Verdict.EQUIP
                 val why = buildString {
                     append(opened(pick))
                     if (placeholder) append("Слот пуст, своего сета нет — подойдёт как затычка. ")
                     append(compare(a, pick, before))
-                    if (pick.place == ReviewPlace.STASH) append(" Сначала достать в рюкзак ${a.name}, затем надеть.")
-                    if (before != null) append(" Прежняя вещь уходит в рюкзак.")
+                    if (before != null && pick.owner == a.name) append(" Прежняя вещь уходит в рюкзак.")
                     append(space(a, pick))
                 }
                 put(pick, verdict, action, a, before, why)
-                if (before != null) displaced += before
-                a.slots[slot] = pick
+                reviewBeside(slot, pool, pick, before)
+                return
             }
+            reviewRest(pool, emptySet())
+        }
+
+        /**
+         * Остальные вещи слота, пока [pick] ещё не надет. Остаются только советы,
+         * которые не зависят от замены: решение одинаково до и после неё.
+         */
+        fun reviewBeside(slot: Slot, pool: List<ReviewItem>, pick: ReviewItem, before: ReviewItem?) {
+            val head = LinkedHashMap(out)
+            val waited = waiting.size
+            fun trial(worn: ReviewItem?): Pair<Map<Int, ReviewAdvice>, List<String>> {
+                if (worn == null) a.slots.remove(slot) else a.slots[slot] = worn
+                reviewRest(pool, setOf(pick.id))
+                val added = out.filterKeys { it !in head }
+                val more = waiting.drop(waited)
+                out.clear(); out.putAll(head)
+                while (waiting.size > waited) waiting.removeAt(waiting.lastIndex)
+                return added to more
+            }
+            val (later, laterWaiting) = trial(pick)
+            val (now, nowWaiting) = trial(before)
+            waiting += nowWaiting.filter { it in laterWaiting }
+            for (item in pool) {
+                if (item === pick) continue
+                val x = now[item.id]
+                val y = later[item.id]
+                if (x == null && y == null) continue
+                if (x != null && y != null && x.verdict == y.verdict && x.action == y.action && x.whom == y.whom) {
+                    out[item.id] = x
+                } else if (item.owner == a.name) {
+                    deferred += instanceOf(item)
+                }
+            }
+        }
+
+        fun reviewRest(pool: List<ReviewItem>, skip: Set<Int>) {
+            val taken = HashSet(skip)
+            val mine = pool.filter { it.owner == a.name }
 
             // 2. Вырост и нехватка характеристик у A.
             val pending = pool.filter { it.id !in taken && own(a, it) && future(a, it) }.filter {
@@ -329,21 +438,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
             // 3. Остальное у A.
             for (item in mine) {
                 if (item.id in taken) continue
-                leftover(item, prefix = "")
-            }
-            if (pick != null) displaced.forEach { displacedBy[it.id] = pick }
-            for (item in displaced) leftover(item, prefix = "После замены на ${pick?.label} вещь окажется в рюкзаке. ")
-            if (removed != null) {
-                val f = fit(a, removed)
-                val head = "Больше не проходит требования (${f.label()}). В игре требование уже красное. " +
-                    "Снять в рюкзак." + (pick?.let { " Замена: ${it.label}." } ?: "")
-                val next = if (own(a, removed) && future(a, removed)) {
-                    "Затем оставить: вещь снова станет апгрейдом, когда требования будут выполнены."
-                } else {
-                    val fate = leftoverAdvice(removed, "")
-                    "Затем: ${fate.action}. ${fate.why}"
-                }
-                put(removed, Verdict.KEEP, "Снять", a, removed, "$head $next", warning = true)
+                out[item.id] = leftoverAdvice(item, prefix = "")
             }
         }
 
@@ -464,7 +559,7 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                     put(item, Verdict.KEEP, Verdict.KEEP.displayName, a, a.slots[item.slot], text)
                     waiting += "${item.label}: ${fit(a, item).label()}"
                 }
-                item.place == ReviewPlace.STASH -> put(item, Verdict.KEEP, "Достать из тайника в рюкзак ${a.name}", a,
+                item.place == ReviewPlace.STASH -> put(item, Verdict.KEEP, takeAction(a.name), a,
                     a.slots[item.slot], text + space(a, item), warning = true)
                 else -> put(item, Verdict.GIVE, "Отдать ${a.name}", a, a.slots[item.slot], text + space(a, item))
             }
@@ -472,10 +567,6 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
 
         fun statNote(f: Fit): String =
             if (f.missing.isEmpty()) "" else " После уровня ещё понадобится: ${f.missingText()}."
-
-        fun leftover(item: ReviewItem, prefix: String) {
-            out[item.id] = leftoverAdvice(item, prefix)
-        }
 
         fun leftoverAdvice(item: ReviewItem, prefix: String): ReviewAdvice {
             val f = fit(a, item)
@@ -568,25 +659,25 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
                 why = why.trim(),
                 warning = warning,
                 move = moveFor(item, verdict, action, h),
-                instance = item.ref?.let { "${it.key}#${item.id}" },
+                instance = instanceOf(item),
             )
         }
+
+        fun instanceOf(item: ReviewItem): String =
+            item.ref?.let { "${it.key}#${item.id}" } ?: "${item.label}|${item.location}"
 
         fun moveFor(item: ReviewItem, verdict: Verdict, action: String, h: Hero?): Move? {
             if (item.flask != null) return null
             val ref = item.ref ?: return null
             val target = h?.card?.notePath
-            val by = displacedBy[item.id]
-            val later = by != null
-            val next = by?.ref
             return when {
                 action == "Снять" -> Move(MoveKind.UNEQUIP, ref)
-                action.startsWith("Достать из тайника в рюкзак") -> Move(MoveKind.TAKE, ref, target)
+                verdict == Verdict.EQUIP && item.place == ReviewPlace.STASH -> Move(MoveKind.TAKE, ref, target)
+                action.startsWith(TAKE_PREFIX) -> Move(MoveKind.TAKE, ref, target)
                 verdict == Verdict.EQUIP -> Move(MoveKind.EQUIP, ref, target)
-                verdict == Verdict.GIVE -> Move(MoveKind.GIVE, ref, target, thenEquip = action.endsWith("и надеть"),
-                    afterReplacement = later, replacement = next)
-                verdict == Verdict.STASH -> Move(MoveKind.STASH, ref, afterReplacement = later, replacement = next)
-                verdict == Verdict.SELL -> Move(MoveKind.SELL, ref, a.card.notePath, afterReplacement = later, replacement = next)
+                verdict == Verdict.GIVE -> Move(MoveKind.GIVE, ref, target)
+                verdict == Verdict.STASH -> Move(MoveKind.STASH, ref)
+                verdict == Verdict.SELL -> Move(MoveKind.SELL, ref, a.card.notePath)
                 else -> null
             }
         }
@@ -787,6 +878,39 @@ class StatsChangeAdvisor(private val gear: GearAdvisor = GearAdvisor()) {
             return if (fit.access == Access.READY) null else fit.label()
         }
 
+
+        private const val TAKE_PREFIX = "Достать из тайника в рюкзак"
+
+        private fun takeAction(name: String) = "$TAKE_PREFIX $name"
+
+        /**
+         * Сохранённый до v0.1.94 список: убирает советы, ждущие замены, и оставляет
+         * в составных советах экипировки только первый шаг.
+         */
+        fun withoutChains(review: StatsReview): StatsReview {
+            val kept = review.advice.filterNot { a ->
+                a.move?.afterReplacement == true || (a.where.startsWith("надето:") && a.why.startsWith("После замены на "))
+            }.map { a ->
+                val m = a.move ?: return@map a
+                val why = a.why.replace(Regex("""\s*Сначала достать в рюкзак .*?, затем надеть\."""), "")
+                when {
+                    m.kind == MoveKind.EQUIP && m.item.place == Place.STASH -> a.copy(
+                        action = takeAction(a.whom?.substringBefore(" (ур. ").orEmpty()),
+                        why = why.removeSuffix(" Прежняя вещь уходит в рюкзак."),
+                        move = m.copy(kind = MoveKind.TAKE),
+                    )
+                    m.kind == MoveKind.GIVE && m.thenEquip -> a.copy(
+                        action = a.action.removeSuffix(" и надеть"),
+                        why = why.removeSuffix(" Прежняя вещь уходит в рюкзак."),
+                        move = m.copy(thenEquip = false),
+                    )
+                    m.kind == MoveKind.UNEQUIP && why.contains("Снять в рюкзак.") ->
+                        a.copy(why = why.substringBefore("Снять в рюкзак.") + "Снять в рюкзак.")
+                    else -> a
+                }
+            }
+            return review.copy(advice = kept)
+        }
 
         val STATS = listOf("Сила", "Ловкость", "Живучесть", "Интеллект")
         const val CLOSE = 15
