@@ -392,6 +392,103 @@ class ItemCardTextParserTest {
         assertEquals(ItemQuality.EPIC, parser.parse("ЖЖ уровень — Эпический").quality)
     }
 
+    @Test
+    fun light_headgear_epic_vi_keeps_defense_range_and_tier() {
+        val live = """
+            Предмет
+            Легкое наголовье
+            696 Мощь предмета
+            Голова
+            М! уровень — Эпический
+            64 Уклонение
+            +80 Защита [34 - 81] ‹
+            +67 Мана [45 - 90]
+            +182 Сопротивление [83 - 211]
+            Пустая ячейка
+            Пустая ячейка
+            Требования
+            Мир: II
+            Уровень: 42
+            Сила: 49
+        """.trimIndent()
+        val parser = ItemCardTextParser()
+        for (text in listOf(live, OcrTextNormalizer.normalize(live))) {
+            val item = parser.parse(text)
+            assertEquals(text, "Легкое наголовье", item.name)
+            assertEquals(text, 696, item.power)
+            assertEquals(text, ItemRank.VI, item.tier)
+            assertEquals(text, ItemQuality.EPIC, item.quality)
+            val defense = item.stats.single { it.key == "defense" && it.kind == StatKind.AFFIX }
+            assertEquals(text, 80.0, defense.value)
+            assertEquals(text, 34.0, defense.rangeMin)
+            assertEquals(text, 81.0, defense.rangeMax)
+            val mana = item.stats.single { it.key == "mana" }
+            assertEquals(text, 45.0, mana.rangeMin)
+            assertEquals(text, 90.0, mana.rangeMax)
+            val resist = item.stats.single { it.key == "resistance" }
+            assertEquals(text, 83.0, resist.rangeMin)
+            assertEquals(text, 211.0, resist.rangeMax)
+            assertEquals(text, GemSockets(total = 2, empty = 2), item.gemSockets)
+            assertEquals(text, ItemRank.II, item.requirements.world)
+            assertEquals(text, 42, item.requirements.level)
+            assertEquals(text, 49, item.requirements.strength)
+            val summary = SharedScreenshotRecognizer.formatSummary(item)
+            assertTrue(summary, summary.contains("VI"))
+            assertTrue(summary, summary.contains("Защита: +80 (34–81)"))
+        }
+    }
+
+    @Test
+    fun light_headgear_epic_vi_a2_reads_tier_and_split_ranges() {
+        val live = """
+            Предмет
+            Легкое наголовье
+            672 Мощь предмета
+            Голова
+            МГ уровень — Эпический
+            64 Уклонение
+            +41 Защита
+            +37 Уклонение
+            +190 Сопротивление
+            Требования
+            Мир: II
+            Уровень: 42
+            Сила: 49
+            [34 - 81]
+            [31 - 78]
+            [83 - 211]
+        """.trimIndent()
+        val parser = ItemCardTextParser()
+        val normalized = OcrTextNormalizer.normalize(live)
+        assertEquals("VI уровень — Эпический", OcrTextNormalizer.normalizeLine("МГ уровень — Эпический"))
+        assertEquals("VI уровень — Эпический", OcrTextNormalizer.normalizeLine("\\М!уровень — Эпический"))
+        assertTrue(normalized, normalized.contains("[34 - 81]") || normalized.contains("[34-81]"))
+        val item = parser.parse(normalized)
+        assertEquals("Легкое наголовье", item.name)
+        assertEquals(672, item.power)
+        assertEquals(ItemRank.VI, item.tier)
+        assertEquals(ItemQuality.EPIC, item.quality)
+        val defense = item.stats.single { it.key == "defense" }
+        assertEquals(41.0, defense.value)
+        assertEquals(34.0, defense.rangeMin)
+        assertEquals(81.0, defense.rangeMax)
+        val evasionAffix = item.stats.single { it.key == "evasion" && it.kind == StatKind.AFFIX }
+        assertEquals(37.0, evasionAffix.value)
+        assertEquals(31.0, evasionAffix.rangeMin)
+        assertEquals(78.0, evasionAffix.rangeMax)
+        val resist = item.stats.single { it.key == "resistance" }
+        assertEquals(190.0, resist.value)
+        assertEquals(83.0, resist.rangeMin)
+        assertEquals(211.0, resist.rangeMax)
+        assertEquals(0, item.gemSockets.total)
+        val summary = SharedScreenshotRecognizer.formatSummary(item)
+        assertTrue(summary, summary.contains("VI"))
+        assertFalse(summary, Regex("""\bII\b""").containsMatchIn(summary.substringBefore("Требования")))
+        assertTrue(summary, summary.contains("Защита: +41 (34–81)"))
+        assertTrue(summary, summary.contains("Уклонение: +37 (31–78)"))
+        assertTrue(summary, summary.contains("Сопротивление: +190 (83–211)"))
+    }
+
     companion object {
         data class Score(val ok: Boolean, val detail: String = "")
 
@@ -528,6 +625,7 @@ class ItemCardTextParserTest {
             "defenseAffix" -> "defense"
             "healthAffix", "healthBonus" -> "health"
             "resistanceAffix", "resistanceBonus" -> "resistance"
+            "evasionAffix" -> "evasion"
             "physicalAttackAffix" -> "physicalAttack"
             else -> key
         }

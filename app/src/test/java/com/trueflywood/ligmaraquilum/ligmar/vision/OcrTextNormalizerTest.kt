@@ -603,10 +603,12 @@ class OcrTextNormalizerTest {
             "+1 Ловкость [1-2]",
             OcrTextNormalizer.normalizeLine("+1 Ловкость [2]"),
         )
-        assertTrue(OcrTextNormalizer.isJunkOcrLine("[5-17]"))
+        assertFalse(OcrTextNormalizer.isJunkOcrLine("[5-17]"))
+        assertFalse(OcrTextNormalizer.isJunkOcrLine("[34 - 81]"))
         assertTrue(OcrTextNormalizer.isJunkOcrLine("[082]"))
         assertTrue(OcrTextNormalizer.isJunkOcrLine("[82]"))
         assertFalse(OcrTextNormalizer.isJunkOcrLine("+8 Меткость [5-17]"))
+        assertFalse(OcrTextNormalizer.isJunkOcrLine("+80 Защита [34 - 81] ‹"))
     }
 
     @Test
@@ -805,7 +807,7 @@ class OcrTextNormalizerTest {
         assertTrue(normalized, normalized.contains("+1 Ловкость [1-2]"))
         assertTrue(normalized, normalized.contains("+1 Скрытность [1-2]"))
         assertFalse(normalized, normalized.contains("№"))
-        assertFalse(normalized, normalized.lines().any { it == "[5-17]" || it == "[082]" || it == "[82]" })
+        assertFalse(normalized, normalized.lines().any { it == "[082]" || it == "[82]" })
 
         val item = ItemCardTextParser().parse(normalized)
         assertEquals("Кулон сопротивления", item.name)

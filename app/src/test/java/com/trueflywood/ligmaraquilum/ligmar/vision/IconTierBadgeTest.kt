@@ -75,6 +75,18 @@ class IconTierBadgeTest {
     }
 
     @Test
+    fun light_headgear_vi_visual_reads_vi() {
+        for (variant in listOf(
+            "легкое-наголовье/эпический-vi",
+            "легкое-наголовье/эпический-vi-a2",
+        )) {
+            val badge = tierBadgeCrop(variant)
+            assertEquals(variant, ItemRank.VI, IconTierBadge.readVisual(badge))
+            assertEquals(variant, ItemRank.VI, IconTierBadge.read(badge, ""))
+        }
+    }
+
+    @Test
     fun orange_plate_is_read_only_on_ancient_items() {
         val expected = mapOf(
             "тяжелый-шлем/эпический-vi-plus8" to ItemRank.VI,

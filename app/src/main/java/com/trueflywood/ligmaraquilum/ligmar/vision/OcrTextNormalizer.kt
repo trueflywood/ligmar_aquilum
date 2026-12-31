@@ -54,10 +54,10 @@ object OcrTextNormalizer {
         // VIII: три палочки сливаются в «Ш».
         rx("""^[УуVvМм][шШ]\s*(?=уровень)""") to "VIII ",
         rx("""^[УуVvМм][иИ]\s*(?=уровень)""") to "VII ",
-        // VI–VIII: V читается как «У»/«М», I — как «!»/«1»/«|»; пробел перед «уровень» теряется.
-        rx("""^[УуVvМм][!|lI1]{3}\s*(?=уровень)""") to "VIII ",
-        rx("""^[УуVvМм][!|lI1]{2}\s*(?=уровень)""") to "VII ",
-        rx("""^[УуVvМм][!|lI1]\s*(?=уровень)""") to "VI ",
+        // VI–VIII: V читается как «У»/«М», I — как «!»/«1»/«|»/«Г»; пробел перед «уровень» теряется.
+        rx("""^[\\/]?[УуVvМм][!|lI1]{3}\s*(?=уровень)""") to "VIII ",
+        rx("""^[\\/]?[УуVvМм][!|lI1]{2}\s*(?=уровень)""") to "VII ",
+        rx("""^[\\/]?[УуVvМм][Гг!|lI1]\s*(?=уровень)""") to "VI ",
         rx("""^([^\s:]{1,4}?)(?=уровень\s*[—–-])""") to "$1 ",
         rx("""aparo[ļĺlł]?e?h+noe""") to "драгоценное",
         rx("""konb[lłļĺ]?[cс]?[oо]""") to "кольцо",
@@ -115,7 +115,7 @@ object OcrTextNormalizer {
         // стат + короткий хвост: `140 Защита ы` / `59 Сопротивление а`
         rx("""^(\d+(?:[.,]\d+)?\s+(?:защита|сопротивление|уклонение|меткость|точность|сила|ловкость|интеллект|мана|здоровье|заметность|скрытность))\s+[A-Za-zА-Яа-яЁё]{1,2}\s*$""") to "$1",
         // префикс `[65 Name` у заголовка
-        rx("""^[\[\(\{]+\s*\d{1,4}\s*[\]\)\}]*\s+""") to "",
+        rx("""^[\[\(\{]+\s*\d{1,4}\s*[\]\)\}]*\s+(?=[A-Za-zА-Яа-яЁё])""") to "",
     )
 
     /** Известные названия предметов и их слот. */
@@ -214,6 +214,8 @@ object OcrTextNormalizer {
     fun normalizeLine(raw: String): String {
         var line = raw.trim()
         if (line.isEmpty()) return line
+        line = line.replace(OCR_DECOR_MARKS, "").trim()
+        if (line.isEmpty()) return line
         line = markGemLine(line)
 
         for ((pattern, replacement) in PHRASE_FIXES) {
@@ -296,7 +298,7 @@ object OcrTextNormalizer {
         if (IV_JUNK_TOKEN.matches(token)) return "IV"
         if (VIII_JUNK_TOKEN.matches(token)) return "VIII"
         if (VII_JUNK_TOKEN.matches(token)) return "VII"
-        if (VI_JUNK_TOKEN.matches(token)) return "VI"
+        if (VI_JUNK_TOKEN.matches(token) || VI_CYR_JUNK.matches(token)) return "VI"
         if (V_JUNK_TOKEN.matches(token)) return "V"
         if (I_JUNK_TOKEN.matches(token)) return "I"
         return null
@@ -421,10 +423,16 @@ object OcrTextNormalizer {
         if (isEmptySocketLine(t)) return false
         if (looksLikeIiJunk(t) || looksLikeIiiJunk(t) || looksLikeIvJunk(t)) return false
         if (canonicalGarbledRoman(t) != null) return false
+        val strippedDecor = t.replace(OCR_DECOR_MARKS, "").trim()
+        if (strippedDecor != t) {
+            if (strippedDecor.isEmpty()) return true
+            return isJunkOcrLine(strippedDecor)
+        }
         // Хвост второго ROI: отдельная строка «B1» / «В1».
         if (ROI_TRAILING_JUNK.matches(t)) return true
-        // Обрывки диапазонов/шума без подписи стата.
+        // Осиротевший одночисловой обрывок `[082]` / `[82]`; диапазон `[34 - 81]` нужен парсеру.
         if (ORPHAN_BRACKET_NOISE.matches(t)) return true
+        if (STANDALONE_STAT_RANGE.matches(t)) return false
         // «уровень: 1/» — хвост ROI/склейки, не требование персонажа.
         if (isJunkRequirementLevelLine(t)) return true
         // Графический мусор UI/фона: «№Мплпини‹ ©».
@@ -473,7 +481,9 @@ object OcrTextNormalizer {
         }
     }
 
-    private val ORPHAN_BRACKET_NOISE = Regex("""^\[\d[\d\s\-–—]*\]$""")
+    private val ORPHAN_BRACKET_NOISE = Regex("""^\[\d+\]$""")
+    private val STANDALONE_STAT_RANGE = Regex("""^\[\d+\s*[-–—]\s*\d+\]$""")
+    private val OCR_DECOR_MARKS = Regex("""[‹›]""")
     /** Отдельная строка ROI-шума «B1» / «В1» / «b1». */
     private val ROI_TRAILING_JUNK = rx("""^[BВbв]\d{1,2}$""")
 
@@ -482,7 +492,7 @@ object OcrTextNormalizer {
 
     /** «№…‹», «‹ ©», смесь №/©/‹ без игрового смысла. */
     private val OCR_DECOR_GARBAGE = Regex(
-        """[‹›]|№\S*[©®™]|[©®™]\s*$|№[А-Яа-яA-Za-z]{2,}""",
+        """№\S*[©®™]|[©®™]\s*$|№[А-Яа-яA-Za-z]{2,}""",
     )
 
     /** Только «ll»/«LL»/«11»/«||» и unicode Ⅱ — не путать с римской «II». */
@@ -505,6 +515,8 @@ object OcrTextNormalizer {
     )
     private val V_JUNK_TOKEN = Regex("""^(?:У)$""")
     private val VI_JUNK_TOKEN = Regex("""^(?:V[lI1|]|Vl)$""", RegexOption.IGNORE_CASE)
+    /** OCR «VI»: `М!` / `МГ` / `У!` / `\М!`. */
+    private val VI_CYR_JUNK = Regex("""^[\\/]?[УуVvМмM][Гг!|lI1]$""")
     private val VII_JUNK_TOKEN = Regex("""^(?:V[lI1|]{2}|Vll)$""", RegexOption.IGNORE_CASE)
     private val VIII_JUNK_TOKEN = Regex("""^(?:V[lI1|]{3}|Vlll)$""", RegexOption.IGNORE_CASE)
     private val I_JUNK_TOKEN = Regex("""^(?:[|!і]|l)$""")

@@ -175,6 +175,20 @@ class ItemCardTextParser {
                 continue
             }
 
+            val rangeProbe = OcrTextNormalizer.fixNumericRanges(line)
+            val rangeOnlyEarly = RANGE_ONLY.find(rangeProbe)
+            val rangeBracketEarly = RANGE_BRACKET.find(rangeProbe)
+            if ((rangeOnlyEarly != null || rangeBracketEarly != null) && pendingRangeFor.isNotEmpty()) {
+                val rangeMatch = rangeOnlyEarly ?: rangeBracketEarly!!
+                val idx = pendingRangeFor.removeAt(0)
+                val prev = stats[idx]
+                stats[idx] = prev.copy(
+                    rangeMin = rangeMatch.groupValues[1].toDouble(),
+                    rangeMax = rangeMatch.groupValues[2].toDouble(),
+                )
+                continue
+            }
+
             if (inRequirements) {
                 when {
                     line.startsWith("Мир", ignoreCase = true) ->
@@ -206,7 +220,7 @@ class ItemCardTextParser {
 
             val rangeOnly = RANGE_ONLY.find(OcrTextNormalizer.fixNumericRanges(line))
             if (rangeOnly != null && pendingRangeFor.isNotEmpty()) {
-                val idx = pendingRangeFor.removeAt(pendingRangeFor.lastIndex)
+                val idx = pendingRangeFor.removeAt(0)
                 val prev = stats[idx]
                 stats[idx] = prev.copy(
                     rangeMin = rangeOnly.groupValues[1].toDouble(),
@@ -216,7 +230,7 @@ class ItemCardTextParser {
             }
             val rangeBracket = RANGE_BRACKET.find(OcrTextNormalizer.fixNumericRanges(line))
             if (rangeBracket != null && pendingRangeFor.isNotEmpty()) {
-                val idx = pendingRangeFor.removeAt(pendingRangeFor.lastIndex)
+                val idx = pendingRangeFor.removeAt(0)
                 val prev = stats[idx]
                 stats[idx] = prev.copy(
                     rangeMin = rangeBracket.groupValues[1].toDouble(),
@@ -285,6 +299,8 @@ class ItemCardTextParser {
             // `+5 Меткость` / `-1% Получаемый физ. урон 1-1` / `+3 Ловкость [1-4]`
             // OCR часто ломает диапазон: `+9 Максимальный урон ["- 38]` — всё равно аффикс, не имя.
             val plusLine = OcrTextNormalizer.fixNumericRanges(line)
+                .replace(Regex("""[‹›'"`]+$"""), "")
+                .trim()
             val plusAffix = PLUS_AFFIX.find(plusLine)
                 ?: PLUS_AFFIX_LOOSE.find(plusLine)
                 ?: PLUS_AFFIX_BROKEN_TAIL.find(plusLine)
@@ -902,7 +918,7 @@ class ItemCardTextParser {
         private val TIER_QUALITY = cyr(
             // цифровой rest («Уровень 7») отсекается в коде;
             // «П»/«ll»=II; «Ш»/«lll»/«1И»/`|I|`=III; `|\\`/`|V`/`1\`/`1\M`=IV; «Vl»…=VI–VIII.
-            """^(?:(VIII|VII|VI|IV|V|III|II|I|Ш|П|ll|lll|11|\|\||1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\||[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм]?|V[lI1|]{1,3})\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
+            """^(?:(VIII|VII|VI|IV|V|III|II|I|Ш|П|ll|lll|11|\|\||1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\||[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм]?|V[lI1|]{1,3}|[\\/]?[УуVvМмM][Гг!|lI1])\s+)?уровень\s*[—\-–:]?\s*(.+)$""",
         )
         private val ROMAN_TOKEN = Regex(
             """\b(VIII|VII|VI|IV|V|III|II|I|Ш|П)\b|ll\b|lll\b|11\b|\|\||1[Ии]|[lI][Ии]|II[Ии]|\|I\||\|[Ии]\||\|1\||[|\\/]{1,3}|[|lI1!][VvYy]|[|lI1!][\\/]+[MmМм]?|V[lI1|]{1,3}""",

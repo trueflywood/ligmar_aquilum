@@ -131,15 +131,19 @@ internal object IconTierBadge {
         val n = widths.size
         return when (n) {
             1 -> ItemRank.I
-            2 -> ItemRank.II
+            2 -> {
+                // II: две равные палочки. VI: широкая V и узкая I, [10, 3].
+                if (widths[0] >= widths[1] * 2) ItemRank.VI
+                else ItemRank.II
+            }
             3 -> {
                 // III: три равные палочки (spread 0–1).
-                // IV = I+V: неровные штрихи, часто [тонкая I, диагонали V] вроде [3,4,5]
-                // или средняя колонка шире ([3,5,5]).
+                // IV = I+V: тонкая I слева, [3,4,5] / [3,5,5].
+                // VI = V+I: две ножки V и узкая I, [4,5,3].
                 val spread = widths.maxOrNull()!! - widths.minOrNull()!!
-                if (spread >= 2) ItemRank.IV
-                else if (widths[1] >= widths[0] + 1 && widths[1] >= widths[2]) ItemRank.IV
-                else ItemRank.III
+                if (spread < 2) ItemRank.III
+                else if (widths[0] >= widths[2] && widths[1] >= widths[2] && widths[0] > 3) ItemRank.VI
+                else ItemRank.IV
             }
             4 -> {
                 // Шум/засечки: почти равные → III, иначе IV.

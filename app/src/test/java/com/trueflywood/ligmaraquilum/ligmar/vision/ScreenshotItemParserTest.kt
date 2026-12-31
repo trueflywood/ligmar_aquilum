@@ -375,6 +375,78 @@ class ScreenshotItemParserTest {
         assertNull(item.enchant)
     }
 
+    @Test
+    fun light_headgear_vi_badge_fills_tier_when_tooltip_prefix_is_garbled() = runBlocking {
+        val cases = listOf(
+            Triple(
+                "легкое-наголовье/эпический-vi",
+                """
+                    Легкое наголовье
+                    696 Мощь предмета
+                    Голова
+                    М! уровень — Эпический
+                    64 Уклонение
+                    +80 Защита [34 - 81] ‹
+                    +67 Мана [45 - 90]
+                    +182 Сопротивление [83 - 211]
+                    Пустая ячейка
+                    Пустая ячейка
+                    Требования
+                    Мир: II
+                    Уровень: 42
+                    Сила: 49
+                """.trimIndent(),
+                696,
+            ),
+            Triple(
+                "легкое-наголовье/эпический-vi-a2",
+                """
+                    Легкое наголовье
+                    672 Мощь предмета
+                    Голова
+                    МГ уровень — Эпический
+                    64 Уклонение
+                    +41 Защита [34 - 81]
+                    +37 Уклонение [31 - 78]
+                    +190 Сопротивление [83 - 211]
+                    Требования
+                    Мир: II
+                    Уровень: 42
+                    Сила: 49
+                """.trimIndent(),
+                672,
+            ),
+        )
+        for ((variant, liveOcr, power) in cases) {
+            val expected = FixtureImages.loadExpected("screenshots/items/$variant/expected.json")
+            val source = expected.getJSONObject("icon").getString("source")
+            val image = FixtureImages.loadArgb("screenshots/items/$variant/$source")
+            val parser = ScreenshotItemParser(
+                textRecognizer = RegionAwareTextRecognizer(
+                    defaultText = liveOcr,
+                    enchantBadgeText = "",
+                    tierBadgeText = "",
+                ),
+            )
+            val item = parser.parse(image)
+            assertEquals(variant, "Легкое наголовье", item.name)
+            assertEquals(variant, power, item.power)
+            assertEquals(variant, ItemRank.VI, item.tier)
+            assertEquals(variant, ItemQuality.EPIC, item.quality)
+            val summary = SharedScreenshotRecognizer.formatSummary(item)
+            assertTrue("$variant summary VI: $summary", summary.contains("VI"))
+            assertFalse("$variant summary not IV: $summary", Regex("""Эпический · IV""").containsMatchIn(summary))
+            val bbox = expected.getJSONObject("icon").getJSONObject("bbox")
+            val gt = com.trueflywood.ligmaraquilum.ligmar.model.IntRect(
+                bbox.getInt("x"),
+                bbox.getInt("y"),
+                bbox.getInt("width"),
+                bbox.getInt("height"),
+            )
+            assertTrue(variant, item.iconBounds != null && IconCropper.iou(item.iconBounds!!, gt) >= 0.85f)
+        }
+    }
+
     /**
      * Отдаёт отдельный текст для кропов бейджей иконки
      * ([TextRegionCropper.iconEnchantBadge] / preprocess tier badge).

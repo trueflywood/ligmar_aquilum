@@ -1,0 +1,42 @@
+{
+  "id": "легкое-наголовье/эпический-vi",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Регрессия: тир VI на бейдже читался как IV, диапазон Защиты [34 - 81] пропадал из‑за хвоста OCR «‹». Две пустые ячейки.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "gem_sockets", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкое-наголовье-эпический-vi.png",
+    "source": "full.jpg",
+    "bbox": { "x": 636, "y": 768, "width": 150, "height": 170 },
+    "tierBadge": "VI",
+    "note": "Иконка справа ровно по фиолетовой рамке; VI; без заточки; две пустые ячейки; без кнопок «В рюкзак» / «Отправить»."
+  },
+  "expected": {
+    "name": "Легкое наголовье",
+    "power": 696,
+    "slot": "Голова",
+    "tier": "VI",
+    "quality": "Эпический",
+    "stats": {
+      "evasion": { "value": 64 },
+      "defenseAffix": { "value": 80, "range": [34, 81] },
+      "mana": { "value": 67, "range": [45, 90] },
+      "resistanceAffix": { "value": 182, "range": [83, 211] }
+    },
+    "gemSockets": [
+      { "state": "empty", "label": "Пустая ячейка" },
+      { "state": "empty", "label": "Пустая ячейка" }
+    ],
+    "requirements": {
+      "world": "II",
+      "level": 42,
+      "strength": 49
+    }
+  }
+}

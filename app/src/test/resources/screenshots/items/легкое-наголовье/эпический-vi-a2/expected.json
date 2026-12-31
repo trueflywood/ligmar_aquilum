@@ -1,0 +1,38 @@
+{
+  "id": "легкое-наголовье/эпический-vi-a2",
+  "phase": "2b",
+  "singleFrame": true,
+  "note": "Другой ролл эпический VI: мощь 672, Защита +41, Уклонение +37, Сопротивление +190. Регрессия: тир VI на бейдже читался как II; OCR «МГ уровень». Без ячеек.",
+  "frames": [
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "covers": ["header", "power", "slot", "tier", "stats", "requirements"]
+    }
+  ],
+  "icon": {
+    "file": "легкое-наголовье-эпический-vi.png",
+    "source": "full.jpg",
+    "bbox": { "x": 636, "y": 829, "width": 150, "height": 169 },
+    "tierBadge": "VI",
+    "note": "Иконка справа ровно по фиолетовой рамке; VI; без заточки; без ячеек; без кнопок «В рюкзак» / «Отправить»."
+  },
+  "expected": {
+    "name": "Легкое наголовье",
+    "power": 672,
+    "slot": "Голова",
+    "tier": "VI",
+    "quality": "Эпический",
+    "stats": {
+      "evasion": { "value": 64 },
+      "defenseAffix": { "value": 41, "range": [34, 81] },
+      "evasionAffix": { "value": 37, "range": [31, 78] },
+      "resistanceAffix": { "value": 190, "range": [83, 211] }
+    },
+    "requirements": {
+      "world": "II",
+      "level": 42,
+      "strength": 49
+    }
+  }
+}
