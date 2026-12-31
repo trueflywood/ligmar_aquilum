@@ -131,11 +131,70 @@ class ScreenshotItemParser(
         if (parsed.enchant == null && iconEnchant != null) {
             parsed = parsed.copy(enchant = iconEnchant)
         }
+        parsed = correctWorldFromGlyph(parsed, frames, crop?.bounds)
         return parsed.copy(
             iconBounds = crop?.bounds,
             confidence = blendConfidence(parsed.confidence, crop != null),
         )
     }
+
+    /**
+     * OCR «Мир: 1» — это мир I. На карточке две отдельные палочки значат мир II,
+     * даже если распознаватель отдал одну цифру. Одну палочку не повышаем.
+     */
+    private fun correctWorldFromGlyph(
+        parsed: ParsedItem,
+        frames: List<Frame>,
+        iconBounds: IntRect?,
+    ): ParsedItem {
+        val world = parsed.requirements.world
+        if (world != null && world != ItemRank.I && world != ItemRank.UNKNOWN) return parsed
+        var sawTwo = false
+        var sawOne = false
+        for (frame in frames) {
+            val frameIcon = when (frame.role) {
+                Frame.Role.FULL, Frame.Role.TOP -> iconBounds
+                Frame.Role.BOTTOM -> null
+            }
+            val continuation = frame.role == Frame.Role.BOTTOM
+            val regions = listOf(
+                if (continuation) {
+                    TextRegionCropper.continuationRequirementsBand(frame.image, iconBounds)
+                } else {
+                    TextRegionCropper.requirementsBand(frame.image, frameIcon)
+                },
+                if (continuation) {
+                    TextRegionCropper.forContinuation(frame.image, iconBounds)
+                } else {
+                    TextRegionCropper.forItemCard(frame.image, frameIcon)
+                },
+            )
+            for (region in regions) {
+                when (WorldRequirementGlyph.read(region)) {
+                    ItemRank.II -> sawTwo = true
+                    ItemRank.I -> sawOne = true
+                    else -> Unit
+                }
+            }
+        }
+        // Одна палочка на любом кропе сильнее: не поднимаем мир I до II из-за шума.
+        if (!sawTwo || sawOne) return parsed
+        return parsed.copy(
+            requirements = parsed.requirements.copy(world = ItemRank.II),
+            rawOcrText = replaceWorldLine(parsed.rawOcrText, "II"),
+        )
+    }
+
+    private fun replaceWorldLine(text: String, roman: String): String =
+        text.lines().joinToString("\n") { line ->
+            if (line.trim().startsWith("Мир", ignoreCase = true) ||
+                line.trim().startsWith("мир", ignoreCase = true)
+            ) {
+                "Мир: $roman"
+            } else {
+                line
+            }
+        }
 
     /** Шапка карточки и иконка на одном кадре — для проверки пары top+bottom. */
     suspend fun inspect(image: ArgbImage): ScreenshotGrouper.FrameContent {

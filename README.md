@@ -30,7 +30,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Готовый APK
 
-Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.103/LigmarAdvisor_0.1.103.apk
+Последний APK: https://github.com/trueflywood/ligmar_aquilum/releases/download/v0.1.104/LigmarAdvisor_0.1.104.apk
 
 `applicationId`: **`com.trueflywood.ligmaradvisor`** (с v0.1.33; раньше `com.trueflywood.ligmaraquilum`).
 
@@ -99,6 +99,7 @@ Debug: `./gradlew :app:assembleDebug` (стандартный debug.keystore).
 
 ## Последние изменения
 
+- **v0.1.104** — на «Легкое наголовье» с двумя палочками читается мир II, даже если OCR отдал «Мир: 1». Карточки с одной палочкой остаются миром I.
 - **v0.1.103** — диапазон Защиты на «Легкое наголовье» сохраняется, даже если OCR дописал после `[34 - 81]` кавычку `‘`.
 - **v0.1.102** — на карточках «Легкое наголовье» VI читается тир VI, а не IV или II; диапазоны аффиксов, включая Защиту, сохраняются целиком.
 - **v0.1.101** — на главном экране блоки «Записано в Aquilum» и «Советы после перемещения» перенесены ниже блока «Совет».
