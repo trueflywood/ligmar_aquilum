@@ -227,6 +227,8 @@ object OcrTextNormalizer {
         line = fixNumericRanges(line) // ещё раз после словаря
         line = fixWorldPipeAndTierJunk(line)
         line = stripInventoryCompareArtifacts(line)
+        // Хвост после закрытого диапазона: `+80 Защита [34 - 81] ‘` / `] [`.
+        line = TRAILING_RANGE_JUNK.replace(line, "$1")
         return line.trim()
     }
 
@@ -644,6 +646,8 @@ object OcrTextNormalizer {
 
     fun isGemLine(line: String): Boolean = line.trimStart().startsWith("♦ +")
 
+    /** Кавычка, скобка или другой короткий хвост после `]`. */
+    private val TRAILING_RANGE_JUNK = Regex("""(\])\s*[‘’“”«»'"`‹›\[\]]+\s*$""")
     private val AFFIX_LINE_START = Regex("""^[+\-]\d""")
     private val COMPARE_DELTA = Regex("""\s*\([+\-]\d+(?:[.,]\d+)?\)""")
     private val TRAILING_OVERLAY_PIPES = Regex("""\s*\|+\s*$""")

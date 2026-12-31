@@ -299,7 +299,8 @@ class ItemCardTextParser {
             // `+5 Меткость` / `-1% Получаемый физ. урон 1-1` / `+3 Ловкость [1-4]`
             // OCR часто ломает диапазон: `+9 Максимальный урон ["- 38]` — всё равно аффикс, не имя.
             val plusLine = OcrTextNormalizer.fixNumericRanges(line)
-                .replace(Regex("""[‹›'"`]+$"""), "")
+                .replace(Regex("""(\])\s*[‘’“”«»'"`‹›\[\]]+\s*$"""), "$1")
+                .replace(Regex("""[‹›'"`‘’“”«»]+$"""), "")
                 .trim()
             val plusAffix = PLUS_AFFIX.find(plusLine)
                 ?: PLUS_AFFIX_LOOSE.find(plusLine)
@@ -953,7 +954,7 @@ class ItemCardTextParser {
         private val AFFIX_PREFIX = Regex("""^[+\-]\d""")
         private val PLUS_AFFIX = Regex(
             // `+5 Меткость [4-8]` / `-1% Получаемый физ. урон [1-1]`
-            """^([+\-])(\d+(?:[.,]\d+)?)(%?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*?)(?:\s*\[?(\d+)\s*[-–—]\s*(\d+)\]?)?$""",
+            """^([+\-])(\d+(?:[.,]\d+)?)(%?)\s+([A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s/]*?)(?:\s*\[?(\d+)\s*[-–—]\s*(\d+)\]?)?(?:\s*[^\s\dA-Za-zА-Яа-яЁё]+)?$""",
         )
         /**
          * Loose: range OCR сломан (`["- 38]` / `[“- 38]`), но `+N Ярлык` всё ещё аффикс.

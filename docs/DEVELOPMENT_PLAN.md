@@ -352,7 +352,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 ### Фаза 7 — Релизный контур — `in_progress` (signing slice done)
 
 - [x] Подпись release не debug-keystore: `signingConfigs.release` из env (`KEYSTORE_BASE64` / `KEYSTORE_FILE` + пароли). См. [docs/SIGNING.md](SIGNING.md). С v0.1.37 APK на GitHub — release-подпись.
-- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 103 / `0.1.102`).
+- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 104 / `0.1.103`).
 - [x] GitHub Actions (`.github/workflows/ci.yml`): тесты на push и PR в `main`; при подъёме `versionName` в коммите — сборка, подпись из секретов репозитория, проверка APK и GitHub Release.
 - [ ] Краткий `docs/QA.md`: матрица проверок на 1–2 устройствах.
 - [ ] Тег v0.2.0 после фаз 1–4; срок v0.3.0 определяет владелец (фаза 5 пропущена).
@@ -492,3 +492,4 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-30 | 7 | Тесты и выпуск релизов перенесены в GitHub Actions; релиз выходит, когда коммит поднимает `versionName`. |
 | 2026-12-30 | 4 | v0.1.101: на главном экране блоки «Записано в Aquilum» и «Советы после перемещения» перенесены ниже блока «Совет». |
 | 2026-12-31 | 2b | v0.1.102: на «Легкое наголовье» VI читается тир VI; диапазоны аффиксов, включая Защиту, не теряются. Фикстуры `легкое-наголовье/эпический-vi` и `эпический-vi-a2`. |
+| 2026-12-31 | 2b | v0.1.103: диапазон Защиты не теряется, если OCR оставляет после `[34 - 81]` хвост `‘`. |

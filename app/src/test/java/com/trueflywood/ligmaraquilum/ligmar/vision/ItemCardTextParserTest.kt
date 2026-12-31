@@ -412,7 +412,8 @@ class ItemCardTextParserTest {
             Сила: 49
         """.trimIndent()
         val parser = ItemCardTextParser()
-        for (text in listOf(live, OcrTextNormalizer.normalize(live))) {
+        val curly = live.replace("[34 - 81] ‹", "[34 - 81] ‘")
+        for (text in listOf(live, OcrTextNormalizer.normalize(live), curly, OcrTextNormalizer.normalize(curly))) {
             val item = parser.parse(text)
             assertEquals(text, "Легкое наголовье", item.name)
             assertEquals(text, 696, item.power)

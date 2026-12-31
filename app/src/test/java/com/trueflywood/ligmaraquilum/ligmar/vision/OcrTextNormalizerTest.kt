@@ -609,6 +609,14 @@ class OcrTextNormalizerTest {
         assertTrue(OcrTextNormalizer.isJunkOcrLine("[82]"))
         assertFalse(OcrTextNormalizer.isJunkOcrLine("+8 Меткость [5-17]"))
         assertFalse(OcrTextNormalizer.isJunkOcrLine("+80 Защита [34 - 81] ‹"))
+        assertEquals(
+            "+80 Защита [34 - 81]",
+            OcrTextNormalizer.normalizeLine("+80 Защита [34 - 81] ‘"),
+        )
+        assertEquals(
+            "+80 Защита [34 - 81]",
+            OcrTextNormalizer.normalizeLine("+80 Защита [34 - 81] ["),
+        )
     }
 
     @Test
