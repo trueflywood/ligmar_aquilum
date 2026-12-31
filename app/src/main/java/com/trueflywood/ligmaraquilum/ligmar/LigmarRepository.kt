@@ -4,6 +4,7 @@ import com.trueflywood.ligmaraquilum.AdvisorSettings
 import com.trueflywood.ligmaraquilum.AquilumApi
 import com.trueflywood.ligmaraquilum.CharacterRole
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceSnapshot
 import com.trueflywood.ligmaraquilum.ligmar.advice.BlueprintRef
 import com.trueflywood.ligmaraquilum.ligmar.advice.PeerNoteTrace
 import com.trueflywood.ligmaraquilum.ligmar.model.BackpackItem
@@ -115,38 +116,71 @@ class LigmarRepository(
         stashNotePath: String? = null,
         characterNotePaths: List<String> = emptyList(),
     ): Result<AdviceContext> {
+        val loaded = loadAdviceSnapshot(stashNotePath, characterNotePaths)
+        return Result(value = loaded.value?.context, error = loaded.error)
+    }
+
+    /**
+     * Тот же снимок, что [loadAdviceContext], плюс сырой текст карточек и тайника.
+     * Экраны характеристик и инвентаря показывают его без повторного чтения.
+     */
+    fun loadAdviceSnapshot(
+        stashNotePath: String? = null,
+        characterNotePaths: List<String> = emptyList(),
+    ): Result<AdviceSnapshot> {
+        val notes = LinkedHashMap<String, String>()
         val characters = mutableListOf<CharacterCard>()
         val configured = characterNotePaths.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        if (configured.isNotEmpty()) {
-            for (path in configured) {
-                loadCharacterCard(path).value?.let { characters += it }
-            }
-            if (characters.isEmpty()) {
-                return Result(error = "Не удалось прочитать заметки персонажей из Настроек")
-            }
+        val paths = if (configured.isNotEmpty()) {
+            configured
         } else {
             val charList = listCharacters()
             if (!charList.rawOk && charList.value.isNullOrEmpty()) {
                 return Result(error = charList.error ?: "Не удалось получить список персонажей")
             }
-            for (ref in charList.value.orEmpty()) {
-                loadCharacterCard(ref.notePath).value?.let { characters += it }
-            }
+            charList.value.orEmpty().map { it.notePath }
+        }
+        for (path in paths) {
+            val markdown = readMarkdown(path) ?: continue
+            notes[path] = markdown
+            val name = path.substringAfterLast('/').removeSuffix(".md")
+            characters += CharacterCardParser.parse(markdown, path, name)
+        }
+        if (configured.isNotEmpty() && characters.isEmpty()) {
+            return Result(error = "Не удалось прочитать заметки персонажей из Настроек")
         }
 
-        val stash = loadStash(stashNotePath).value
-            ?: Stash(
-                notePath = stashNotePath ?: DEFAULT_STASH_NOTE,
-                noteFound = false,
-            )
+        val stashPath = stashNotePath?.takeIf { it.isNotBlank() } ?: DEFAULT_STASH_NOTE
+        val stashMarkdown = readMarkdown(stashPath)
+        val stash = if (stashMarkdown != null) {
+            notes[stashPath] = stashMarkdown
+            StashParser.parse(stashMarkdown, stashPath)
+        } else {
+            Stash(notePath = stashPath, noteFound = false)
+        }
 
         val blueprints = loadLibraryBlueprints().value.orEmpty()
-        val context = AdviceContext(
-            characters = characters,
-            stash = stash,
-            blueprints = blueprints,
+        val context = enrichReservePeers(
+            AdviceContext(
+                characters = characters,
+                stash = stash,
+                blueprints = blueprints,
+            ),
         )
-        return Result(value = enrichReservePeers(context))
+        return Result(
+            value = AdviceSnapshot(
+                characterPaths = paths,
+                stashPath = stashPath,
+                context = context,
+                notes = notes,
+            ),
+        )
+    }
+
+    /** Одна карточка для ручного обновления снимка. */
+    fun readNoteMarkdown(notePath: String): Result<String> {
+        val markdown = readMarkdown(notePath) ?: return Result(error = "Не удалось прочитать $notePath")
+        return Result(value = markdown)
     }
 
     /**

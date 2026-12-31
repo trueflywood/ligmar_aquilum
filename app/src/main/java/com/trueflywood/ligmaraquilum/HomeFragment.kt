@@ -29,6 +29,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.trueflywood.ligmaraquilum.ligmar.LigmarRepository
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceContext
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceOutcome
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceSnapshots
+import com.trueflywood.ligmaraquilum.ligmar.advice.contextForAdvice
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLog
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLogStore
 import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceService
@@ -44,6 +46,8 @@ import com.trueflywood.ligmaraquilum.ligmar.write.ItemSaveText
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -196,6 +200,7 @@ class HomeFragment : Fragment() {
         pendingShareIntent = null
         setStatus(null)
         ensureReady()
+        AdviceSnapshots.restore(stateRoot)
         if (share != null && isShareIntent(share)) {
             handleShareIntent(share)
         } else {
@@ -423,16 +428,28 @@ class HomeFragment : Fragment() {
         setStatus(getString(R.string.recognize_running))
         val appContext = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
-            val result = withContext(Dispatchers.Default) {
-                runCatching {
-                    val recognizer = SharedScreenshotRecognizer.createDefault(appContext)
-                    try {
-                        val cards = recognizer.recognize(items)
-                        enrichRecognitionCards(cards)
-                    } finally {
-                        recognizer.close()
+            val result = coroutineScope {
+                val snapshot = async(Dispatchers.IO) {
+                    runCatching {
+                        maybeSyncBefore(appContext)
+                        if (api.discover().found && api.hasAccessPermission()) {
+                            AdviceSnapshotLoader.reload(appContext, api)
+                        }
                     }
                 }
+                val recognized = withContext(Dispatchers.Default) {
+                    runCatching {
+                        val recognizer = SharedScreenshotRecognizer.createDefault(appContext)
+                        try {
+                            val cards = recognizer.recognize(items)
+                            enrichRecognitionCards(cards)
+                        } finally {
+                            recognizer.close()
+                        }
+                    }
+                }
+                snapshot.await()
+                recognized
             }
             if (!isAdded) return@launch
             if (generation != runGeneration) {
@@ -511,25 +528,11 @@ class HomeFragment : Fragment() {
         adviceJob = viewLifecycleOwner.lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
-                    maybeSyncBefore(appContext)
-                    val repo = LigmarRepository(api)
-                    val stashPath = LigmarRepository.stashPathFromSettings(appContext)
-                    val characterPaths = CharacterRole.entries.map {
-                        AdvisorSettings.characterNotePath(appContext, it)
-                    }
-                    val ctxResult = if (api.discover().found && api.hasAccessPermission()) {
-                        repo.loadAdviceContext(stashPath, characterPaths)
-                    } else {
-                        LigmarRepository.Result(
-                            value = AdviceContext(),
-                            error = "Нет доступа к базе Aquilum",
-                        )
-                    }
-                    val baseCtx = ctxResult.value ?: AdviceContext()
-                    val context = baseCtx.copy(
-                        profileByClass = AdvisorSettings.adviceProfileByClass(appContext),
-                        selectedCharacter = AdvisorSettings.selectedCharacter(appContext).displayName,
-                    )
+                    val snapshot = runCatching { AdviceSnapshotLoader.current(appContext, api) }.getOrNull()
+                    val context = snapshot?.contextForAdvice(
+                        AdvisorSettings.adviceProfileByClass(appContext),
+                        AdvisorSettings.selectedCharacter(appContext).displayName,
+                    ) ?: AdviceContext()
                     val rows = ArrayList<Pair<ParsedItem, AdviceOutcome>>()
                     val runs = ArrayList<AdviceRunLog.Run>()
                     for (card in cards) {
@@ -547,6 +550,10 @@ class HomeFragment : Fragment() {
                         runs += AdviceRunLog.Run(item, outcomeRow, context)
                     }
                     persistAdviceLog(appContext, runs)
+                    val stashPath = LigmarRepository.stashPathFromSettings(appContext)
+                    val characterPaths = CharacterRole.entries.map {
+                        AdvisorSettings.characterNotePath(appContext, it)
+                    }
                     val state = AquilumReadinessProbe.check(api, characterPaths + stashPath)
                     AdviceRun(rows, context.characters.size, state)
                 }

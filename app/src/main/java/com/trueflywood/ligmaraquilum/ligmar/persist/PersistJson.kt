@@ -70,6 +70,10 @@ object PersistJson {
         aquilumNotePath = o.str("aquilumNotePath"),
     )
 
+    fun statJson(s: ParsedStat): JSONObject = stat(s)
+
+    fun statFromJson(o: JSONObject): ParsedStat = stat(o)
+
     private fun stat(s: ParsedStat): JSONObject = JSONObject()
         .put("key", s.key)
         .put("label", s.label)

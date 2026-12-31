@@ -157,6 +157,21 @@ class CharacterStatsFragment : Fragment() {
 
     private fun loadAll() {
         if (busy) return
+        val context = requireContext()
+        val workspace = AdvisorSettings.workspace(context)
+        val configured = CharacterRole.entries.associateWith { AdvisorSettings.characterNotePath(context, it) }
+        val client = api
+        val current = CharacterStatsWriter { method, arguments -> client.call(method, arguments, workspace) }
+        writer = current
+        val saved = AdviceSnapshotLoader.restore(context)
+        if (saved != null) {
+            state.clear()
+            pageProblem = null
+            tabsFromSnapshot(saved, configured).forEach { (role, card) -> state[role] = Tab(card) }
+            restoreSavedReviews()
+            render()
+            return
+        }
         if (!api.discover().found) {
             showPageProblem(getString(R.string.character_stats_no_aquilum))
             return
@@ -166,27 +181,46 @@ class CharacterStatsFragment : Fragment() {
             requestAccess.launch(AquilumApi.PERMISSION)
             return
         }
-        val context = requireContext()
-        val workspace = AdvisorSettings.workspace(context)
-        val configured = CharacterRole.entries.associateWith { AdvisorSettings.characterNotePath(context, it) }
-        val client = api
-        val current = CharacterStatsWriter { method, arguments -> client.call(method, arguments, workspace) }
-        writer = current
         state.clear()
         pageProblem = getString(R.string.character_stats_loading)
         busy = true
         render()
         viewLifecycleOwner.lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.IO) { runCatching { current.load(configured) } }
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { AdviceSnapshotLoader.current(context, api) }
+            }
             busy = false
-            loaded.onSuccess { cards ->
+            loaded.onSuccess { snap ->
                 pageProblem = null
-                cards.forEach { (role, card) -> state[role] = Tab(card) }
+                tabsFromSnapshot(snap, configured).forEach { (role, card) -> state[role] = Tab(card) }
                 restoreSavedReviews()
             }.onFailure { error ->
                 pageProblem = error.message ?: error.toString()
             }
             render()
+        }
+    }
+
+    private fun tabsFromSnapshot(
+        snap: com.trueflywood.ligmaraquilum.ligmar.advice.AdviceSnapshot,
+        configured: Map<CharacterRole, String>,
+    ): Map<CharacterRole, CharacterStatsWriter.Loaded> {
+        return CharacterRole.entries.associateWith { role ->
+            val path = configured[role]?.trim().orEmpty().ifEmpty {
+                snap.characterPaths.firstOrNull {
+                    it.substringAfterLast('/').removeSuffix(".md") == role.displayName
+                }.orEmpty()
+            }
+            val markdown = snap.notes[path]
+            if (path.isEmpty() || markdown == null) {
+                CharacterStatsWriter.Loaded.Unavailable("Карточка «${role.displayName}» не прочитана.")
+            } else {
+                when (val reading = CharacterStatsFormat.read(markdown, path)) {
+                    is CharacterStatsFormat.Reading.Ok -> CharacterStatsWriter.Loaded.Card(path, reading.fields)
+                    is CharacterStatsFormat.Reading.Unsupported ->
+                        CharacterStatsWriter.Loaded.Unavailable("${reading.reason} Карточку нельзя безопасно изменить: $path")
+                }
+            }
         }
     }
 
@@ -206,11 +240,46 @@ class CharacterStatsFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
-                    if (path != null) current.loadCard(path) else current.load(configured).getValue(role)
+                    if (path != null) {
+                        val markdown = LigmarRepository(api).readNoteMarkdown(path).value
+                            ?: error("Не удалось прочитать $path")
+                        val card = when (val reading = CharacterStatsFormat.read(markdown, path)) {
+                            is CharacterStatsFormat.Reading.Ok ->
+                                CharacterStatsWriter.Loaded.Card(path, reading.fields)
+                            is CharacterStatsFormat.Reading.Unsupported ->
+                                CharacterStatsWriter.Loaded.Unavailable(
+                                    "${reading.reason} Карточку нельзя безопасно изменить: $path",
+                                )
+                        }
+                        card to markdown
+                    } else {
+                        current.load(configured).getValue(role) to null
+                    }
                 }
             }
             busy = false
-            state[role] = Tab(loaded.getOrElse { CharacterStatsWriter.Loaded.Unavailable(it.message ?: it.toString()) })
+            val (card, markdown) = loaded.getOrElse {
+                CharacterStatsWriter.Loaded.Unavailable(it.message ?: it.toString()) to null
+            }
+            state[role] = Tab(card)
+            if (card is CharacterStatsWriter.Loaded.Card && markdown != null) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val updated = com.trueflywood.ligmaraquilum.ligmar.advice.AdviceSnapshots.replaceCard(
+                            stateRoot,
+                            card.path,
+                            markdown,
+                        )
+                        if (updated != null) {
+                            val enriched = LigmarRepository(api).enrichReservePeers(updated.context)
+                            com.trueflywood.ligmaraquilum.ligmar.advice.AdviceSnapshots.replace(
+                                stateRoot,
+                                updated.copy(context = enriched),
+                            )
+                        }
+                    }
+                }
+            }
             render()
         }
     }
@@ -428,31 +497,46 @@ class CharacterStatsFragment : Fragment() {
         tab.status = getString(R.string.character_stats_writing)
         refreshControls()
         viewLifecycleOwner.lifecycleScope.launch {
-            val (outcome, reloaded) = withContext(Dispatchers.IO) {
-                val result = runCatching { current.commit(plan) }
-                val again = if (result.getOrNull() is CharacterStatsWriter.Outcome.Saved) {
-                    runCatching { current.loadCard(plan.path) }.getOrElse {
-                        CharacterStatsWriter.Loaded.Unavailable(it.message ?: it.toString())
-                    }
-                } else {
-                    null
-                }
-                result to again
+            val outcome = withContext(Dispatchers.IO) { runCatching { current.commit(plan) } }
+            val snap = if (outcome.getOrNull() is CharacterStatsWriter.Outcome.Saved) {
+                withContext(Dispatchers.IO) { runCatching { AdviceSnapshotLoader.reload(requireContext(), api) } }
+            } else {
+                null
             }
             busy = false
             val text = outcome.fold(
                 onSuccess = CharacterStatsText::outcome,
                 onFailure = { getString(R.string.character_stats_failed, it.message ?: it.toString()) },
             )
-            val next = reloaded?.let(::Tab) ?: tab
-            next.status = text
-            state[role] = next
+            if (snap?.isSuccess == true) {
+                val configured = CharacterRole.entries.associateWith {
+                    AdvisorSettings.characterNotePath(requireContext(), it)
+                }
+                tabsFromSnapshot(snap.getOrThrow(), configured).forEach { (r, card) ->
+                    val old = state[r]
+                    state[r] = Tab(card).also {
+                        it.status = if (r == role) text else old?.status
+                        it.review = old?.review
+                        it.advice = old?.advice
+                    }
+                }
+            } else {
+                tab.status = text
+            }
             render()
-            if (outcome.getOrNull() is CharacterStatsWriter.Outcome.Saved) showReview(role, next, plan)
+            val next = state[role] ?: tab
+            if (outcome.getOrNull() is CharacterStatsWriter.Outcome.Saved) {
+                if (snap?.isSuccess == true) {
+                    showReview(role, next, plan)
+                } else {
+                    next.status = "$text\n\nНе удалось перечитать снимок: ${snap?.exceptionOrNull()?.message ?: "нет данных"}"
+                    render()
+                }
+            }
         }
     }
 
-    /** Советы после сохранения. Читает базу и ничего в неё не пишет. */
+    /** Советы после сохранения. Считает по снимку и ничего в базу не пишет. */
     private fun showReview(role: CharacterRole, tab: Tab, plan: CharacterStatsWriter.Plan) {
         val app = requireContext().applicationContext
         val client = api
@@ -462,9 +546,7 @@ class CharacterStatsFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val paths = CharacterRole.entries.map { AdvisorSettings.characterNotePath(app, it) }
-                    val loaded = LigmarRepository(client).loadAdviceContext(LigmarRepository.stashPathFromSettings(app), paths)
-                    val context = loaded.value ?: error(loaded.error ?: "нет данных")
+                    val context = AdviceSnapshotLoader.adviceContext(app, client)
                     val card = context.characters.firstOrNull { it.notePath == plan.path }
                         ?: context.characters.firstOrNull { it.name == plan.path.substringAfterLast('/').removeSuffix(".md") }
                         ?: error("карточка ${plan.path} не прочитана")
@@ -472,7 +554,7 @@ class CharacterStatsFragment : Fragment() {
                         level = plan.original[CharacterStat.LEVEL],
                         base = plan.original.filterKeys { it != CharacterStat.LEVEL }.mapKeys { it.key.label },
                     )
-                    val ctx = context.copy(profileByClass = AdvisorSettings.adviceProfileByClass(app))
+                    val ctx = context
                     val advisor = StatsChangeAdvisor()
                     advisor.nextStep(card.name, before, ctx, InventoryFlow.possible(inventory, advisor, ctx))
                         ?: error("персонаж не найден")
@@ -514,20 +596,19 @@ class CharacterStatsFragment : Fragment() {
                 tab.advice = null
             }
             refreshControls()
-            val paths = state.mapNotNull { (r, t) -> t.draft?.card?.path?.let { r to it } }
             viewLifecycleOwner.lifecycleScope.launch {
-                val loaded = withContext(Dispatchers.IO) {
-                    paths.map { (r, p) ->
-                        r to runCatching { current.loadCard(p) }
-                            .getOrElse { CharacterStatsWriter.Loaded.Unavailable(it.message ?: it.toString()) }
+                val snap = AdviceSnapshotLoader.restore(requireContext())
+                if (snap != null) {
+                    val configured = CharacterRole.entries.associateWith {
+                        AdvisorSettings.characterNotePath(requireContext(), it)
                     }
-                }
-                for ((r, card) in loaded) {
-                    val old = state[r] ?: continue
-                    state[r] = Tab(card).also {
-                        it.status = old.status
-                        it.review = old.review
-                        it.advice = old.advice
+                    tabsFromSnapshot(snap, configured).forEach { (r, card) ->
+                        val old = state[r] ?: return@forEach
+                        state[r] = Tab(card).also {
+                            it.status = old.status
+                            it.review = old.review
+                            it.advice = old.advice
+                        }
                     }
                 }
                 render()

@@ -22,6 +22,7 @@ import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryEntry
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryFormat
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryOwner
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshot
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshotFactory
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryText
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
 import com.trueflywood.ligmaraquilum.ligmar.inventory.Move
@@ -173,8 +174,8 @@ class InventoryFlow(
                 }
             }
             val text = InventoryText.outcome(outcome)
-            if (outcome.touched) host.written(outcome)
             if (!outcome.ok) {
+                if (outcome.touched && fragment.view != null) host.written(outcome)
                 setRunning(false)
                 if (fragment.view != null) notice(host, InventoryText.REFUSED, text) else host.status(text)
                 return@launch
@@ -182,11 +183,13 @@ class InventoryFlow(
             host.status("$text\n\nПересчитываю советы…")
             val review = withContext(Dispatchers.IO) {
                 runCatching {
+                    AdviceSnapshotLoader.reload(app, api)
                     val ctx = adviceContext(app, api)
                     val advisor = StatsChangeAdvisor()
                     advisor.nextStepAfterMove(plan.scope, ctx, previous, possible(w, advisor, ctx))
                 }
             }
+            if (fragment.view != null) host.written(outcome)
             setRunning(false)
             review.onSuccess {
                 host.status(text)
@@ -205,7 +208,10 @@ class InventoryFlow(
         val fallback = AdvisorSettings.selectedCharacter(context).displayName
         val askSlot = InventoryWriter.needsSlot(item) && item.aquilumNotePath == null
         fun complete(added: ParsedItem) = AddItemChoice.withEquipFor(outcome, advised, added) { adviceContext(app, api) }
-        background(host, "Читаю инвентарь…", { w.load() to if (askSlot) outcome else complete(item) }) { (snapshot, known) ->
+        background(host, "Читаю инвентарь…", {
+            val snap = AdviceSnapshotLoader.current(app, api)
+            InventorySnapshotFactory.fromAdvice(snap) to if (askSlot) outcome else complete(item)
+        }) { (snapshot, known) ->
             host.status("")
             if (askSlot) {
                 val slots = InventoryWriter.gearSlots
@@ -320,11 +326,7 @@ class InventoryFlow(
         fun possible(w: InventoryWriter, advisor: StatsChangeAdvisor, ctx: AdviceContext): (List<Move>) -> Move? =
             { moves -> runCatching { w.firstPossible(moves) }.getOrElse { advisor.possibleIn(ctx)(moves) } }
 
-        fun adviceContext(app: Context, api: AquilumApi): AdviceContext {
-            val paths = CharacterRole.entries.map { AdvisorSettings.characterNotePath(app, it) }
-            val loaded = LigmarRepository(api).loadAdviceContext(LigmarRepository.stashPathFromSettings(app), paths)
-            val ctx = loaded.value ?: error(loaded.error ?: "нет данных")
-            return ctx.copy(profileByClass = AdvisorSettings.adviceProfileByClass(app))
-        }
+        fun adviceContext(app: Context, api: AquilumApi): AdviceContext =
+            AdviceSnapshotLoader.adviceContext(app, api)
     }
 }

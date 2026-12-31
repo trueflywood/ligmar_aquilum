@@ -20,6 +20,7 @@ import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryEntry
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryFormat
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryOwner
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshot
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshotFactory
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryWriter
 import com.trueflywood.ligmaraquilum.ligmar.inventory.Place
 import com.trueflywood.ligmaraquilum.ligmar.model.LigmarClassMatcher
@@ -64,7 +65,7 @@ class InventoryFragment : Fragment() {
 
         override fun written(outcome: InventoryWriter.Outcome) {
             review(null)
-            load(keepStatus = true)
+            showSnapshot(keepStatus = true)
         }
     }
 
@@ -137,7 +138,7 @@ class InventoryFragment : Fragment() {
         reload.setOnClickListener {
             if (!flow.busy) {
                 host.review(null)
-                load()
+                load(forceRead = true)
             }
         }
         restoreSavedState()
@@ -154,8 +155,14 @@ class InventoryFragment : Fragment() {
         super.onDestroyView()
     }
 
-    private fun load(keepStatus: Boolean = false) {
+    private fun load(keepStatus: Boolean = false, forceRead: Boolean = false) {
         if (loading) return
+        val app = requireContext().applicationContext
+        val saved = if (forceRead) null else AdviceSnapshotLoader.restore(app)
+        if (saved != null) {
+            showSnapshot(keepStatus)
+            return
+        }
         if (!api.discover().found) {
             host.status(getString(R.string.character_stats_no_aquilum))
             return
@@ -165,12 +172,16 @@ class InventoryFragment : Fragment() {
             requestAccess.launch(AquilumApi.PERMISSION)
             return
         }
-        val writer = flow.writer()
         loading = true
         reload.isEnabled = false
         if (!keepStatus) host.status(getString(R.string.inventory_loading))
         viewLifecycleOwner.lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { writer.load() } }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val snap = if (forceRead) AdviceSnapshotLoader.reload(app, api) else AdviceSnapshotLoader.current(app, api)
+                    InventorySnapshotFactory.fromAdvice(snap)
+                }
+            }
             loading = false
             reload.isEnabled = !flow.busy
             result.onSuccess { snap ->
@@ -179,6 +190,14 @@ class InventoryFragment : Fragment() {
                 bindTabs(snap)
             }.onFailure { host.status(it.message ?: it.toString()) }
         }
+    }
+
+    private fun showSnapshot(keepStatus: Boolean) {
+        val saved = AdviceSnapshotLoader.restore(requireContext()) ?: return
+        val snap = InventorySnapshotFactory.fromAdvice(saved)
+        snapshot = snap
+        if (!keepStatus) host.status("")
+        bindTabs(snap)
     }
 
     private fun bindTabs(snap: InventorySnapshot) {
