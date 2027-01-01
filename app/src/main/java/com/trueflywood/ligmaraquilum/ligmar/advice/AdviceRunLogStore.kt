@@ -12,7 +12,23 @@ object AdviceRunLogStore {
     fun write(root: File, text: String): File {
         val out = file(root)
         out.parentFile?.mkdirs()
-        out.writeText(text, Charsets.UTF_8)
+        val icons = com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryIconLog.sectionOf(
+            if (out.isFile) out.readText(Charsets.UTF_8) else null,
+        )
+        val body = com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryIconLog.stripSection(text).trimEnd()
+        out.writeText(if (icons == null) "$body\n" else "$body\n\n${icons.trimEnd()}\n", Charsets.UTF_8)
+        return out
+    }
+
+    /** Дописывает или заменяет раздел иконок, не стирая текст совета. */
+    fun writeIconSection(root: File, section: String): File {
+        val out = file(root)
+        out.parentFile?.mkdirs()
+        val current = if (out.isFile) out.readText(Charsets.UTF_8) else null
+        out.writeText(
+            com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryIconLog.replaceSection(current, section),
+            Charsets.UTF_8,
+        )
         return out
     }
 

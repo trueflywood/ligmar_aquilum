@@ -17,9 +17,12 @@ import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.tabs.TabLayout
+import com.trueflywood.ligmaraquilum.ligmar.advice.AdviceRunLogStore
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryEntry
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryFormat
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryIconLog
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryIconTrace
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryImageLink
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryOwner
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshot
@@ -232,19 +235,60 @@ class InventoryFragment : Fragment() {
             items.addView(label("${getString(R.string.inventory_unsupported)} $it"))
             return
         }
+        val shown = if (owner.stash) {
+            owner.entries
+        } else {
+            owner.entries.filter { it.ref.place == Place.EQUIPPED } +
+                owner.entries.filter { it.ref.place == Place.BACKPACK }
+        }
+        val generation = renderGeneration
+        val traces = MutableList<InventoryIconTrace?>(shown.size) { null }
+        val pending = shown.count { InventoryImageLink.path(it.cells.image) != null }
+        var left = pending
+        fun publish() {
+            if (generation != renderGeneration || !isAdded) return
+            val ready = traces.mapIndexed { index, trace ->
+                trace ?: skipped(owner.path, shown[index])
+            }
+            val version = runCatching {
+                requireContext().packageManager.getPackageInfo(requireContext().packageName, 0).versionName
+            }.getOrNull().orEmpty().ifBlank { "?" }
+            AdviceRunLogStore.writeIconSection(
+                requireContext().applicationContext.filesDir,
+                InventoryIconLog.format(
+                    appVersion = version,
+                    workspace = AdvisorSettings.workspace(requireContext()),
+                    traces = ready,
+                ),
+            )
+        }
+        fun remember(entry: InventoryEntry, trace: InventoryIconTrace, loaded: Boolean) {
+            val index = shown.indexOf(entry)
+            if (index >= 0) traces[index] = trace
+            if (!loaded) return
+            left -= 1
+            if (left == 0) publish()
+        }
+        if (pending == 0) publish()
         if (owner.stash) {
-            section(snap, owner, "Содержимое (${owner.entries.size})", owner.entries)
+            section(snap, owner, "Содержимое (${owner.entries.size})", owner.entries, generation, ::remember)
         } else {
             items.addView(label("Вместимость: ${owner.used}/${InventoryFormat.CAPACITY}", bold = true))
-            section(snap, owner, "Надетое", owner.entries.filter { it.ref.place == Place.EQUIPPED })
-            section(snap, owner, "Рюкзак", owner.entries.filter { it.ref.place == Place.BACKPACK })
+            section(snap, owner, "Надетое", owner.entries.filter { it.ref.place == Place.EQUIPPED }, generation, ::remember)
+            section(snap, owner, "Рюкзак", owner.entries.filter { it.ref.place == Place.BACKPACK }, generation, ::remember)
         }
     }
 
-    private fun section(snap: InventorySnapshot, owner: InventoryOwner, title: String, entries: List<InventoryEntry>) {
+    private fun section(
+        snap: InventorySnapshot,
+        owner: InventoryOwner,
+        title: String,
+        entries: List<InventoryEntry>,
+        generation: Int,
+        remember: (InventoryEntry, InventoryIconTrace, Boolean) -> Unit,
+    ) {
         items.addView(label(title, bold = true).apply { setPadding(0, dp(12), 0, dp(4)) })
         if (entries.isEmpty()) items.addView(label("Пусто"))
-        val generation = renderGeneration
         for (e in entries) {
             val row = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -282,14 +326,45 @@ class InventoryFragment : Fragment() {
             }
             items.addView(row)
             val path = InventoryImageLink.path(e.cells.image)
-            if (path != null) bindIcon(icon, path, generation)
+            if (path == null) {
+                remember(e, skipped(owner.path, e), false)
+            } else {
+                bindIcon(icon, path, generation, owner.path, e) { trace -> remember(e, trace, true) }
+            }
         }
     }
 
-    private fun bindIcon(icon: ImageView, path: String, generation: Int) {
+    private fun skipped(notePath: String, entry: InventoryEntry) = InventoryIconTrace(
+        notePath = notePath,
+        place = placeLabel(entry.ref.place),
+        label = entry.cells.label,
+        cell = entry.cells.image,
+        file = null,
+        exportCalled = false,
+        error = "в ячейке нет имени файла картинки",
+    )
+
+    private fun placeLabel(place: Place): String = when (place) {
+        Place.EQUIPPED -> "надето"
+        Place.BACKPACK -> "рюкзак"
+        Place.STASH -> "тайник"
+    }
+
+    private fun bindIcon(
+        icon: ImageView,
+        path: String,
+        generation: Int,
+        notePath: String,
+        entry: InventoryEntry,
+        done: (InventoryIconTrace) -> Unit,
+    ) {
         viewLifecycleOwner.lifecycleScope.launch {
-            val bitmap = withContext(Dispatchers.IO) { icons.bitmap(path) } ?: return@launch
+            val outcome = withContext(Dispatchers.IO) {
+                icons.load(path, notePath, placeLabel(entry.ref.place), entry.cells.label, entry.cells.image)
+            }
+            done(outcome.trace)
             if (!isAdded || view == null || generation != renderGeneration) return@launch
+            val bitmap = outcome.bitmap ?: return@launch
             icon.setImageBitmap(bitmap)
             icon.visibility = View.VISIBLE
         }

@@ -257,6 +257,7 @@ class HomeFragment : Fragment() {
             refreshReadiness()
             if (screenshots.isNotEmpty() && lastRecognizedCards.isNotEmpty()) startRecognition()
         }
+        refreshExportAdviceLogButton()
     }
 
     fun receiveShareIntent(intent: Intent) {
