@@ -352,7 +352,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 ### Фаза 7 — Релизный контур — `in_progress` (signing slice done)
 
 - [x] Подпись release не debug-keystore: `signingConfigs.release` из env (`KEYSTORE_BASE64` / `KEYSTORE_FILE` + пароли). См. [docs/SIGNING.md](SIGNING.md). С v0.1.37 APK на GitHub — release-подпись.
-- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 106 / `0.1.105`).
+- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 107 / `0.1.106`).
 - [x] GitHub Actions (`.github/workflows/ci.yml`): тесты на push и PR в `main`; при подъёме `versionName` в коммите — сборка, подпись из секретов репозитория, проверка APK и GitHub Release.
 - [ ] Краткий `docs/QA.md`: матрица проверок на 1–2 устройствах.
 - [ ] Тег v0.2.0 после фаз 1–4; срок v0.3.0 определяет владелец (фаза 5 пропущена).
@@ -387,6 +387,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 | `list_folders` | поиск существующей папки слота |
 | `create_note` / `update_note` (`findReplace`) | сохранение предмета, характеристик персонажа и инвентаря после подтверждения (фаза 6) |
 | `import_image` | файл иконки предмета перед записью нового варианта (ветка Aquilum `cursor/api-import-image-96ea`) |
+| `export_image` | чтение файла иконки для экрана «Инвентарь» (ветка Aquilum `cursor/api-image-methods-8b74`) |
 | `delete_note` и прочая запись | не используется |
 
 Discovery: `resolveContentProvider("com.dmitriy.aquilum.api")`  
@@ -495,3 +496,4 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2026-12-31 | 2b | v0.1.103: диапазон Защиты не теряется, если OCR оставляет после `[34 - 81]` хвост `‘`. |
 | 2026-12-31 | 2b | v0.1.104: «Мир: II» на второй карточке «Легкое наголовье» не становится миром I, когда OCR читает «Мир: 1». Одна палочка по-прежнему мир I. |
 | 2026-12-31 | 4 | v0.1.105: снимок карточек, тайника и чертежей читается при распознавании и после записи характеристик или инвентаря; совет и экраны считают по снимку, открытие приложения базу не перечитывает. |
+| 2027-01-01 | 4 | v0.1.106: на экране «Инвентарь» слева от вещи показывается иконка; файл читается из Aquilum методом `export_image`. |

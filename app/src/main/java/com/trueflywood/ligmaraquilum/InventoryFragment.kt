@@ -2,10 +2,12 @@ package com.trueflywood.ligmaraquilum
 
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +20,7 @@ import com.google.android.material.tabs.TabLayout
 import com.trueflywood.ligmaraquilum.ligmar.advice.StatsReview
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryEntry
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryFormat
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryImageLink
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryOwner
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshot
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventorySnapshotFactory
@@ -32,6 +35,7 @@ import kotlinx.coroutines.withContext
 /** Список вещей персонажей и тайника с ручными перемещениями. */
 class InventoryFragment : Fragment() {
     private lateinit var api: AquilumApi
+    private lateinit var icons: InventoryImageLoader
     private lateinit var flow: InventoryFlow
     private lateinit var tabs: TabLayout
     private lateinit var scroll: NestedScrollView
@@ -43,6 +47,7 @@ class InventoryFragment : Fragment() {
     private var snapshot: InventorySnapshot? = null
     private var selected: String? = null
     private var loading = false
+    private var renderGeneration = 0
 
     private var lastStatus: String? = null
     private var lastReview: StatsReview? = null
@@ -116,6 +121,7 @@ class InventoryFragment : Fragment() {
         }
         ViewCompat.requestApplyInsets(root)
         api = AquilumApi(requireContext().applicationContext)
+        icons = InventoryImageLoader(requireContext().applicationContext, api)
         tabs = view.findViewById(R.id.inventoryTabs)
         scroll = view.findViewById(R.id.inventoryScroll)
         status = view.findViewById(R.id.inventoryStatus)
@@ -138,6 +144,7 @@ class InventoryFragment : Fragment() {
         reload.setOnClickListener {
             if (!flow.busy) {
                 host.review(null)
+                icons.forgetFailures()
                 load(forceRead = true)
             }
         }
@@ -215,6 +222,7 @@ class InventoryFragment : Fragment() {
     }
 
     private fun render() {
+        renderGeneration++
         items.removeAllViews()
         val snap = snapshot ?: return
         val owner = snap.owners.firstOrNull { it.path == selected } ?: return
@@ -236,21 +244,35 @@ class InventoryFragment : Fragment() {
     private fun section(snap: InventorySnapshot, owner: InventoryOwner, title: String, entries: List<InventoryEntry>) {
         items.addView(label(title, bold = true).apply { setPadding(0, dp(12), 0, dp(4)) })
         if (entries.isEmpty()) items.addView(label("Пусто"))
+        val generation = renderGeneration
         for (e in entries) {
             val row = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), dp(6), dp(8), dp(6))
                 setBackgroundColor(0x12000000)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { topMargin = dp(4) }
             }
+            val icon = ImageView(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(52)).apply { marginEnd = dp(8) }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = getString(R.string.inventory_icon_cd)
+                visibility = View.GONE
+            }
+            val text = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
             val head = if (e.slotLabel.isEmpty()) e.cells.label else "${e.slotLabel}: ${e.cells.label}"
-            row.addView(label(head, bold = true))
+            text.addView(label(head, bold = true))
             val params = InventoryFormat.plain(e.cells.params)
-            if (params.isNotEmpty()) row.addView(label(params))
+            if (params.isNotEmpty()) text.addView(label(params))
             val req = InventoryFormat.plain(e.cells.requirements)
-            if (req.isNotEmpty()) row.addView(label("Требования: $req"))
+            if (req.isNotEmpty()) text.addView(label("Требования: $req"))
+            row.addView(icon)
+            row.addView(text)
             if (e.movable) {
                 row.isClickable = true
                 row.isFocusable = true
@@ -259,6 +281,17 @@ class InventoryFragment : Fragment() {
                 row.alpha = 0.5f
             }
             items.addView(row)
+            val path = InventoryImageLink.path(e.cells.image)
+            if (path != null) bindIcon(icon, path, generation)
+        }
+    }
+
+    private fun bindIcon(icon: ImageView, path: String, generation: Int) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val bitmap = withContext(Dispatchers.IO) { icons.bitmap(path) } ?: return@launch
+            if (!isAdded || view == null || generation != renderGeneration) return@launch
+            icon.setImageBitmap(bitmap)
+            icon.visibility = View.VISIBLE
         }
     }
 

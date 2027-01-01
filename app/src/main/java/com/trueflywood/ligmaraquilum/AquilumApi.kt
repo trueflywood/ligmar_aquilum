@@ -143,6 +143,13 @@ class AquilumApi(private val context: Context) {
         return call("read_note", args)
     }
 
+    /**
+     * Картинка из базы. Байты в JSON не приходят: на Android в ответе `uri`
+     * с временным правом чтения для этого приложения.
+     */
+    fun exportImage(path: String): Response =
+        call("export_image", JSONObject().put("path", path))
+
     fun parseWorkspaces(response: Response): List<Workspace> {
         if (!response.ok) return emptyList()
         val root = response.result as? JSONObject ?: return emptyList()

@@ -76,6 +76,7 @@
     <string name="inventory_wait_advice">Дождитесь совета, чтобы выбрать получателя.</string>
     <string name="inventory_loading">Читаю инвентарь…</string>
     <string name="inventory_hint">Нажмите на вещь, чтобы выбрать действие.</string>
+    <string name="inventory_icon_cd">Иконка предмета</string>
     <string name="inventory_unsupported">Эту заметку нельзя безопасно изменить.</string>
     <string name="inventory_review_note">Советы после перемещения</string>
     <string name="character_stats_minus">−</string>
