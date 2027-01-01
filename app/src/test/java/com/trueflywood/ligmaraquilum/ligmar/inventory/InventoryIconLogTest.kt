@@ -76,6 +76,36 @@ class InventoryIconLogTest {
         assertTrue(text.contains("uri: content://com.dmitriy.aquilum.api/export/token/молот-эпический-iv.png"))
         assertTrue(text.contains("поток: да"))
         assertTrue(text.contains("картинка: да"))
+        assertFalse(text.contains("ошибка потока:"))
+    }
+
+    @Test
+    fun ok_export_prints_saved_stream_error() {
+        val text = InventoryIconLog.format(
+            appVersion = "0.1.108",
+            workspace = null,
+            traces = listOf(
+                InventoryIconTrace(
+                    notePath = "Ligmar Online/Персонажи/Маг(PvE).md",
+                    place = "надето",
+                    label = "Посох (Редкий III)",
+                    cell = "![[посох-редкий-iii.png]]",
+                    file = "посох-редкий-iii.png",
+                    exportCalled = true,
+                    responseOk = true,
+                    uri = "content://com.dmitriy.aquilum.api/export/token/посох-редкий-III.png",
+                    streamOpened = false,
+                    decoded = false,
+                    error = "Нет временного права чтения этой картинки",
+                ),
+            ),
+        )
+        assertTrue(text.contains("ответ: ok"))
+        assertTrue(text.contains("uri: content://com.dmitriy.aquilum.api/export/token/посох-редкий-III.png"))
+        assertTrue(text.contains("поток: нет"))
+        assertTrue(text.contains("ошибка потока: Нет временного права чтения этой картинки"))
+        assertTrue(text.contains("картинка: нет"))
+        assertFalse(text.contains("PNG"))
     }
 
     @Test

@@ -45,6 +45,7 @@ object InventoryIconLog {
             appendLine("  ответ: ${answer(trace)}")
             appendLine("  uri: ${trace.uri?.let(::oneLine) ?: "нет"}")
             appendLine("  поток: ${flag(trace.streamOpened)}")
+            streamError(trace)?.let { appendLine("  ошибка потока: $it") }
             appendLine("  картинка: ${flag(trace.decoded)}")
         }
     }.trimEnd() + "\n"
@@ -74,6 +75,13 @@ object InventoryIconLog {
         !trace.error.isNullOrBlank() -> "ошибка: ${oneLine(trace.error)}"
         trace.exportCalled -> "ошибка: пустой ответ"
         else -> "нет"
+    }
+
+    /** Ошибка открытия `content://` уже лежит в [InventoryIconTrace.error]; при ответе ok её надо показать отдельно. */
+    private fun streamError(trace: InventoryIconTrace): String? {
+        if (trace.streamOpened != false) return null
+        val error = trace.error?.takeIf { it.isNotBlank() } ?: return null
+        return oneLine(error)
     }
 
     private fun flag(value: Boolean?): String = when (value) {
