@@ -10,7 +10,8 @@ import com.trueflywood.ligmaraquilum.ligmar.model.Slot
 import org.json.JSONObject
 
 /**
- * Сохранение распознанного предмета в `Ligmar Online/Предметы/<слот>/<название>.md`.
+ * Сохранение распознанного предмета в каталог `Ligmar Online/Предметы/`.
+ * Экипировка: `Предметы/<слот>/<название>.md`. Зелье: корень `Предметы/<название>.md`.
  * [prepare] только читает базу. Пишет только [commit], который UI вызывает после подтверждения.
  * Перед заметкой [commit] кладёт в базу файл иконки [image], если Aquilum умеет `import_image`.
  */
@@ -208,17 +209,28 @@ class ItemNoteWriter(private val transport: Transport, private val image: ItemIm
         val sameName = notes.filter { ParsedItemEnricher.normalizeName(baseName(it)) == wanted }
 
         val slot = resolveSlot(item)
-        val folder = if (slot == Slot.UNKNOWN || slot == Slot.OTHER) {
-            val only = sameName.singleOrNull()?.removePrefix(prefix)
-            if (only == null || !only.contains('/')) refuse("Не удалось распознать слот предмета.")
-            only.substringBefore('/')
-        } else {
-            slotFolder(slot, item.slotLabel, slotFolders)
+        val potionRoot = slot == Slot.POTION
+        val folder = when {
+            potionRoot -> ""
+            slot == Slot.UNKNOWN || slot == Slot.OTHER -> {
+                val only = sameName.singleOrNull()?.removePrefix(prefix)
+                if (only == null || !only.contains('/')) refuse("Не удалось распознать слот предмета.")
+                only.substringBefore('/')
+            }
+            else -> slotFolder(slot, item.slotLabel, slotFolders)
         }
 
-        val inFolder = sameName.filter { it.startsWith("$prefix$folder/") }
+        val inFolder = if (potionRoot) {
+            sameName.filter { note ->
+                val rest = note.removePrefix(prefix)
+                rest.isNotEmpty() && !rest.contains('/')
+            }
+        } else {
+            sameName.filter { it.startsWith("$prefix$folder/") }
+        }
         if (inFolder.size > 1) {
-            refuse("В папке «$folder» несколько заметок «$name».")
+            val place = if (potionRoot) LigmarRepository.ITEMS_FOLDER else folder
+            refuse("В папке «$place» несколько заметок «$name».")
         }
         val existing = inFolder.singleOrNull()
         if (existing == null && sameName.isNotEmpty()) {
@@ -228,15 +240,17 @@ class ItemNoteWriter(private val transport: Transport, private val image: ItemIm
         val canSync = "sync_now" in tools
         if (existing == null) {
             val icon = ItemNoteFormat.iconFor(name, variant)
+            val path = if (potionRoot) "$prefix$name.md" else "$prefix$folder/$name.md"
+            val noteSlot = if (potionRoot) SLOT_FOLDERS.getValue(Slot.POTION) else folder
             return Preparation.Ready(
                 Plan(
                     item = item,
                     vaultRoot = root,
-                    path = "$prefix$folder/$name.md",
+                    path = path,
                     variant = variant,
                     icon = icon,
                     iconReused = false,
-                    change = Change.Create(ItemNoteFormat.newNote(name, folder, variant)),
+                    change = Change.Create(ItemNoteFormat.newNote(name, noteSlot, variant)),
                     canSync = canSync,
                     image = imageTarget(tools, icon, reused = false, folders = allFolders),
                 ),

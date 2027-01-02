@@ -225,6 +225,98 @@ class ItemNoteWriterTest {
         assertEquals("Ligmar Online/Предметы/Шлем/Тяжёлый шлем.md", plan(ItemNoteWriter(api), item).path)
     }
 
+    private fun flask(
+        name: String = "Флакон здоровья",
+        power: Int = 192,
+    ) = ParsedItem(
+        name = name,
+        power = power,
+        slotLabel = "Зелье",
+        slot = Slot.POTION,
+        tier = ItemRank.IV,
+        quality = ItemQuality.EPIC,
+        kind = "potion",
+        requirements = ParsedRequirements(
+            world = ItemRank.I,
+            level = 20,
+            healthPowder = if (name.contains("маны")) null else 12,
+            manaPowder = if (name.contains("маны")) 12 else null,
+        ),
+    )
+
+    private fun flaskNote(name: String, power: Int) = """
+        ---
+        name: $name
+        category: зелье
+        ---
+
+        # $name
+
+        ![[${name.lowercase().replace(' ', '-')}-эпический-iv.png]]
+
+        ## Слот
+        [[Зелье]]
+
+        ## Варианты
+        | Изображение | Качество | Параметры | Требования |
+        | --- | --- | --- | --- |
+        | ![[icon.png]] | Эпический IV | Мощь: $power | Мир: I, Уровень: 20${if (name.contains("маны")) ", Порошок маны: 12" else ", Порошок здоровья: 12"} |
+        | <!--q-empty--> | <!--q-empty--> | <!--q-empty--> | <!--q-empty--> |
+        <!--q-table:{"merges":[],"rows":[40,40],"cols":[131,99,210,130]}-->
+    """.trimIndent()
+
+    @Test
+    fun flask_root_note_is_used_without_zelye_folder() {
+        val path = "Ligmar Online/Предметы/Флакон здоровья.md"
+        val api = FakeAquilum().apply { notes[path] = flaskNote("Флакон здоровья", 192) }
+        assertFalse(api.folders.any { it.endsWith("/Зелье") })
+        val result = ItemNoteWriter(api).prepare(flask())
+        assertEquals(ItemNoteWriter.Preparation.AlreadySaved(path), result)
+        assertTrue(api.writes().isEmpty())
+    }
+
+    @Test
+    fun flask_other_parameters_add_row_to_root_note() {
+        val path = "Ligmar Online/Предметы/Флакон здоровья.md"
+        val api = FakeAquilum().apply {
+            folders += "Ligmar Online/Предметы/Зелье"
+            notes[path] = flaskNote("Флакон здоровья", 100)
+        }
+        val plan = plan(ItemNoteWriter(api), flask())
+        assertEquals(path, plan.path)
+        assertTrue(plan.change is ItemNoteWriter.Change.AddRow)
+    }
+
+    @Test
+    fun mana_flask_new_note_is_created_in_items_root() {
+        val api = FakeAquilum()
+        val writer = ItemNoteWriter(api)
+        val plan = plan(writer, flask(name = "Флакон маны"))
+        assertEquals("Ligmar Online/Предметы/Флакон маны.md", plan.path)
+        assertTrue(plan.change is ItemNoteWriter.Change.Create)
+        val created = (plan.change as ItemNoteWriter.Change.Create).content
+        assertTrue(created.contains("category: зелье"))
+        assertTrue(created.contains("[[Зелье]]"))
+
+        val saved = writer.commit(plan) as ItemNoteWriter.Outcome.Saved
+        assertTrue(saved.created)
+        assertTrue(api.notes.containsKey(plan.path))
+        assertTrue(api.notes.keys.none { it.contains("/Зелье/") })
+    }
+
+    @Test
+    fun flask_note_only_in_zelye_folder_is_refused() {
+        val nested = "Ligmar Online/Предметы/Зелье/Флакон здоровья.md"
+        val api = FakeAquilum().apply {
+            folders += "Ligmar Online/Предметы/Зелье"
+            notes[nested] = flaskNote("Флакон здоровья", 192)
+        }
+        val result = ItemNoteWriter(api).prepare(flask())
+        assertTrue(result is ItemNoteWriter.Preparation.Refused)
+        assertTrue((result as ItemNoteWriter.Preparation.Refused).message.contains(nested))
+        assertTrue(api.writes().isEmpty())
+    }
+
     @Test
     fun missing_folder_table_or_method_refuses() {
         val api = FakeAquilum()
