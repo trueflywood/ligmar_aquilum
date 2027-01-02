@@ -109,6 +109,35 @@ class InventoryIconLogTest {
     }
 
     @Test
+    fun retry_after_duplicate_name_keeps_first_refusal() {
+        val text = InventoryIconLog.format(
+            appVersion = "0.1.109",
+            workspace = null,
+            traces = listOf(
+                InventoryIconTrace(
+                    notePath = "Ligmar Online/Персонажи/Жрец.md",
+                    place = "надето",
+                    label = "Волшебная мантия (Эпический III — скрытность)",
+                    cell = "![[волшебная-мантия-эпический-iii.png]]",
+                    file = "волшебная-мантия-эпический-iii.png",
+                    exportCalled = true,
+                    responseOk = true,
+                    firstError = "Несколько картинок с таким именем, укажите путь: Files/волшебная-мантия-эпический-iii.png, Ligmar Online/Files/волшебная-мантия-эпический-iii.png",
+                    retryPath = "Ligmar Online/Files/волшебная-мантия-эпический-iii.png",
+                    retryOk = true,
+                    uri = "content://com.dmitriy.aquilum.api/export/token/мантия.png",
+                    streamOpened = true,
+                    decoded = true,
+                ),
+            ),
+        )
+        assertTrue(text.contains("ответ: ошибка: Несколько картинок с таким именем, укажите путь: Files/волшебная-мантия-эпический-iii.png, Ligmar Online/Files/волшебная-мантия-эпический-iii.png"))
+        assertTrue(text.contains("повтор export_image: Ligmar Online/Files/волшебная-мантия-эпический-iii.png"))
+        assertTrue(text.contains("ответ повтора: ok"))
+        assertTrue(text.contains("картинка: да"))
+    }
+
+    @Test
     fun advice_rewrite_keeps_icon_section() {
         val root = File.createTempFile("advice-log", "dir").apply {
             delete()

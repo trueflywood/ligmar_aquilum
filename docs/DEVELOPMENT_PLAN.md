@@ -352,7 +352,7 @@ UI: текущий XML / Share-галерея можно оставить до �
 ### Фаза 7 — Релизный контур — `in_progress` (signing slice done)
 
 - [x] Подпись release не debug-keystore: `signingConfigs.release` из env (`KEYSTORE_BASE64` / `KEYSTORE_FILE` + пароли). См. [docs/SIGNING.md](SIGNING.md). С v0.1.37 APK на GitHub — release-подпись.
-- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 109 / `0.1.108`).
+- [x] `versionCode`/`versionName` bump при каждом публичном APK (сейчас 110 / `0.1.109`).
 - [x] GitHub Actions (`.github/workflows/ci.yml`): тесты на push и PR в `main`; при подъёме `versionName` в коммите — сборка, подпись из секретов репозитория, проверка APK и GitHub Release.
 - [ ] Краткий `docs/QA.md`: матрица проверок на 1–2 устройствах.
 - [ ] Тег v0.2.0 после фаз 1–4; срок v0.3.0 определяет владелец (фаза 5 пропущена).
@@ -499,3 +499,4 @@ Permission: `com.dmitriy.aquilum.permission.ACCESS_API` (dangerous + тумбл�
 | 2027-01-01 | 4 | v0.1.106: на экране «Инвентарь» слева от вещи показывается иконка; файл читается из Aquilum методом `export_image`. |
 | 2027-01-02 | 4 | v0.1.107: лог совета пишет ход загрузки иконок инвентаря — ячейка, файл, `export_image`, URI, поток и декодирование. |
 | 2027-01-02 | 4 | v0.1.108: если `export_image` ответил ok, а поток `content://` не открылся, раздел иконок печатает сохранённый текст ошибки открытия. |
+| 2027-01-02 | 4 | v0.1.109: если имя иконки в базе не одно, `export_image` повторяется с путём из отказа, ближайшим к заметке; без путей в отказе повтор не делается. |

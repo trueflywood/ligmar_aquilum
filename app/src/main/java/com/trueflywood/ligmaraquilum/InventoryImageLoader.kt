@@ -5,17 +5,20 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryIconTrace
+import com.trueflywood.ligmaraquilum.ligmar.inventory.InventoryImageRetry
 import org.json.JSONObject
 
 /**
  * Читает иконку предмета из Aquilum методом `export_image`.
  * Файл приходит по локальному `content://` URI, сеть не используется.
  * Ошибка, отсутствие файла или старый Aquilum без метода — картинки нет, экран не ломается.
+ * Если имя файла в базе не одно, один раз повторяет вызов с путём из текста отказа.
  * Ход каждой попытки остаётся в [Outcome.trace] для лога совета.
  */
 class InventoryImageLoader(
     context: Context,
-    private val api: AquilumApi,
+    api: AquilumApi,
+    private val exportImage: (String) -> AquilumApi.Response = api::exportImage,
 ) {
     data class Outcome(
         val bitmap: Bitmap?,
@@ -42,8 +45,9 @@ class InventoryImageLoader(
                 ),
             )
         }
+        val key = cacheKey(notePath, path)
         synchronized(cached) {
-            cached[path]?.let { hit ->
+            cached[key]?.let { hit ->
                 return hit.copy(
                     trace = hit.trace.copy(
                         notePath = notePath,
@@ -58,7 +62,7 @@ class InventoryImageLoader(
         }
         val loaded = fetch(path, notePath, place, label, cell)
         synchronized(cached) {
-            cached[path] = loaded
+            cached[key] = loaded
         }
         return loaded
     }
@@ -79,63 +83,91 @@ class InventoryImageLoader(
     ): Outcome {
         val base = blank(notePath, place, label, cell, path).copy(exportCalled = true)
         return try {
-            val response = api.exportImage(path)
-            if (!response.ok) {
-                val error = response.error?.takeIf { it.isNotBlank() } ?: "export_image ответил без текста ошибки"
+            val first = exportImage(path)
+            if (!first.ok) {
+                val error = first.error?.takeIf { it.isNotBlank() } ?: "export_image ответил без текста ошибки"
                 if (error.contains("Неизвестный инструмент")) missingMethod = true
-                return Outcome(null, base.copy(responseOk = false, error = error))
+                val retryPath = InventoryImageRetry.closest(error, notePath)
+                    ?.takeIf { it != path }
+                    ?: return Outcome(null, base.copy(responseOk = false, error = error))
+                return retry(base, error, retryPath)
             }
-            val result = response.result as? JSONObject
-                ?: return Outcome(null, base.copy(responseOk = true, error = "в ответе export_image нет объекта result"))
-            val uri = result.optString("uri").trim()
-            if (!uri.startsWith("content://")) {
-                return Outcome(
-                    null,
-                    base.copy(responseOk = true, uri = uri.ifBlank { null }, error = "в ответе нет content:// uri"),
-                )
+            decode(base, first)
+        } catch (error: Exception) {
+            Outcome(null, base.copy(error = error.message ?: error.toString()))
+        }
+    }
+
+    private fun retry(base: InventoryIconTrace, firstError: String, retryPath: String): Outcome {
+        val traced = base.copy(
+            responseOk = false,
+            error = firstError,
+            firstError = firstError,
+            retryPath = retryPath,
+        )
+        return try {
+            val second = exportImage(retryPath)
+            if (!second.ok) {
+                val error = second.error?.takeIf { it.isNotBlank() } ?: "export_image ответил без текста ошибки"
+                if (error.contains("Неизвестный инструмент")) missingMethod = true
+                return Outcome(null, traced.copy(retryOk = false, retryError = error, error = error))
             }
-            val bytes = try {
-                app.contentResolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() }
-            } catch (error: Exception) {
-                return Outcome(
-                    null,
-                    base.copy(
-                        responseOk = true,
-                        uri = uri,
-                        streamOpened = false,
-                        error = error.message ?: error.toString(),
-                    ),
-                )
-            } ?: return Outcome(
+            decode(traced.copy(retryOk = true), second)
+        } catch (error: Exception) {
+            val text = error.message ?: error.toString()
+            Outcome(null, traced.copy(retryOk = false, retryError = text, error = text))
+        }
+    }
+
+    private fun decode(base: InventoryIconTrace, response: AquilumApi.Response): Outcome {
+        val result = response.result as? JSONObject
+            ?: return Outcome(null, base.copy(responseOk = true, error = "в ответе export_image нет объекта result"))
+        val uri = result.optString("uri").trim()
+        if (!uri.startsWith("content://")) {
+            return Outcome(
                 null,
-                base.copy(responseOk = true, uri = uri, streamOpened = false, error = "поток content:// не открылся"),
+                base.copy(responseOk = true, uri = uri.ifBlank { null }, error = "в ответе нет content:// uri"),
             )
-            if (bytes.isEmpty() || bytes.size > MAX_BYTES) {
-                return Outcome(
-                    null,
-                    base.copy(
-                        responseOk = true,
-                        uri = uri,
-                        streamOpened = true,
-                        decoded = false,
-                        error = if (bytes.isEmpty()) "поток пустой" else "картинка больше 8 МБ",
-                    ),
-                )
-            }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            Outcome(
-                bitmap,
+        }
+        val bytes = try {
+            app.contentResolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() }
+        } catch (error: Exception) {
+            return Outcome(
+                null,
+                base.copy(
+                    responseOk = true,
+                    uri = uri,
+                    streamOpened = false,
+                    error = error.message ?: error.toString(),
+                ),
+            )
+        } ?: return Outcome(
+            null,
+            base.copy(responseOk = true, uri = uri, streamOpened = false, error = "поток content:// не открылся"),
+        )
+        if (bytes.isEmpty() || bytes.size > MAX_BYTES) {
+            return Outcome(
+                null,
                 base.copy(
                     responseOk = true,
                     uri = uri,
                     streamOpened = true,
-                    decoded = bitmap != null,
-                    error = if (bitmap == null) "картинка не декодировалась" else null,
+                    decoded = false,
+                    error = if (bytes.isEmpty()) "поток пустой" else "картинка больше 8 МБ",
                 ),
             )
-        } catch (error: Exception) {
-            Outcome(null, base.copy(error = error.message ?: error.toString()))
         }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        return Outcome(
+            bitmap,
+            base.copy(
+                responseOk = true,
+                uri = uri,
+                streamOpened = true,
+                decoded = bitmap != null,
+                error = if (bitmap == null) "картинка не декодировалась" else null,
+            ),
+        )
     }
 
     private fun blank(
@@ -152,6 +184,8 @@ class InventoryImageLoader(
         file = path,
         exportCalled = false,
     )
+
+    private fun cacheKey(notePath: String, path: String) = "$notePath\n$path"
 
     private companion object {
         const val MAX_BYTES = 8 * 1024 * 1024

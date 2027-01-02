@@ -18,6 +18,10 @@ data class InventoryIconTrace(
     val uri: String? = null,
     val streamOpened: Boolean? = null,
     val decoded: Boolean? = null,
+    val firstError: String? = null,
+    val retryPath: String? = null,
+    val retryOk: Boolean? = null,
+    val retryError: String? = null,
 )
 
 /** Текстовый раздел лога совета: почему иконка инвентаря показалась или нет. */
@@ -43,6 +47,10 @@ object InventoryIconLog {
             appendLine("  файл: ${trace.file ?: "нет"}")
             appendLine("  вызов export_image: ${yesNo(trace.exportCalled)}${if (trace.fromCache) " (кэш)" else ""}")
             appendLine("  ответ: ${answer(trace)}")
+            trace.retryPath?.let { path ->
+                appendLine("  повтор export_image: ${oneLine(path)}")
+                appendLine("  ответ повтора: ${retryAnswer(trace)}")
+            }
             appendLine("  uri: ${trace.uri?.let(::oneLine) ?: "нет"}")
             appendLine("  поток: ${flag(trace.streamOpened)}")
             streamError(trace)?.let { appendLine("  ошибка потока: $it") }
@@ -67,14 +75,26 @@ object InventoryIconLog {
         return if (at < 0) null else text.substring(at)
     }
 
-    private fun answer(trace: InventoryIconTrace): String = when {
-        !trace.exportCalled && trace.file == null ->
-            trace.error?.let { "ошибка: ${oneLine(it)}" } ?: "нет"
-        !trace.exportCalled && trace.fromCache -> if (trace.decoded == true) "ok" else oneLine(trace.error ?: "кэш без картинки")
-        trace.responseOk == true -> "ok"
-        !trace.error.isNullOrBlank() -> "ошибка: ${oneLine(trace.error)}"
-        trace.exportCalled -> "ошибка: пустой ответ"
-        else -> "нет"
+    private fun answer(trace: InventoryIconTrace): String {
+        val first = trace.firstError?.takeIf { it.isNotBlank() }
+        if (first != null) {
+            return if (!trace.exportCalled && trace.fromCache) oneLine(first) else "ошибка: ${oneLine(first)}"
+        }
+        return when {
+            !trace.exportCalled && trace.file == null ->
+                trace.error?.let { "ошибка: ${oneLine(it)}" } ?: "нет"
+            !trace.exportCalled && trace.fromCache -> if (trace.decoded == true) "ok" else oneLine(trace.error ?: "кэш без картинки")
+            trace.responseOk == true -> "ok"
+            !trace.error.isNullOrBlank() -> "ошибка: ${oneLine(trace.error)}"
+            trace.exportCalled -> "ошибка: пустой ответ"
+            else -> "нет"
+        }
+    }
+
+    private fun retryAnswer(trace: InventoryIconTrace): String = when {
+        trace.retryOk == true -> "ok"
+        !trace.retryError.isNullOrBlank() -> "ошибка: ${oneLine(trace.retryError)}"
+        else -> "ошибка: пустой ответ"
     }
 
     /** Ошибка открытия `content://` уже лежит в [InventoryIconTrace.error]; при ответе ok её надо показать отдельно. */
